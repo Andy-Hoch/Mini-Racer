@@ -1,0 +1,326 @@
+import * as THREE from "three";
+import {
+  CARS,
+  carById,
+  createWorld,
+  DT,
+  resetRacer,
+  stepWorld,
+  TRACKS,
+  type Lighting,
+  type RacerSetup,
+  type Track,
+  type World,
+} from "@mini-racer/sim";
+import { CarView } from "./render/carView";
+import { FollowCamera } from "./render/followCamera";
+import { PropsView } from "./render/propsView";
+import { Skidmarks } from "./render/skidmarks";
+import { TrackView } from "./render/trackView";
+import { getTrack } from "./tracks";
+import { Keyboard } from "./input";
+import { Hud } from "./ui/hud";
+
+export type Difficulty = "easy" | "normal" | "hard";
+
+export interface RaceSettings {
+  trackId: string;
+  carId: string;
+  color: number;
+  opponents: number;
+  difficulty: Difficulty;
+  laps: number;
+}
+
+const DIFFICULTY: Record<Difficulty, { skill: [number, number]; rubber: number; label: string }> = {
+  easy: { skill: [0.2, 0.45], rubber: 0.5, label: "Leicht" },
+  normal: { skill: [0.5, 0.75], rubber: 1, label: "Normal" },
+  hard: { skill: [0.8, 1], rubber: 1.2, label: "Schwer" },
+};
+
+const RIVALS = [
+  { name: "Turbo-Tina", color: 0x2d9cdb },
+  { name: "Rudi Rost", color: 0xf2994a },
+  { name: "Kurven-Kalle", color: 0x27ae60 },
+  { name: "Drift-Doris", color: 0xbb6bd9 },
+  { name: "Speedy Sepp", color: 0xf2c94c },
+];
+
+export class Game {
+  readonly keyboard = new Keyboard();
+  onRaceEnd: ((world: World, playerId: number) => void) | null = null;
+  onPauseRequest: (() => void) | null = null;
+
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private cam = new FollowCamera();
+  private sun: THREE.DirectionalLight;
+  private hemi = new THREE.HemisphereLight(0xeaf6ff, 0x4a6b33, 1.6);
+  private hud: Hud;
+
+  private track: Track | null = null;
+  private trackView: TrackView | null = null;
+  private props: PropsView | null = null;
+  private skid = new Skidmarks();
+
+  private world: World | null = null;
+  private views: CarView[] = [];
+  private playerId = -1;
+  private mode: "attract" | "race" = "attract";
+  private paused = false;
+  private acc = 0;
+  private last = performance.now();
+  private finishTimer = -1;
+  private ended = false;
+  private lastSettings: RaceSettings | null = null;
+
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+
+    this.scene.background = new THREE.Color(0x6fb04a);
+    this.scene.add(this.hemi);
+    this.sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -110;
+    sc.right = 110;
+    sc.top = 110;
+    sc.bottom = -110;
+    sc.near = 1;
+    sc.far = 400;
+    this.sun.shadow.bias = -0.0004;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.skid.mesh);
+
+    this.hud = new Hud(ui);
+
+    window.addEventListener("resize", () => this.resize());
+    this.resize();
+
+    this.keyboard.on("KeyR", () => {
+      if (this.mode !== "race" || this.paused || !this.world) return;
+      const me = this.world.racers[this.playerId];
+      if (this.world.phase === "racing" && !me.finished) resetRacer(this.world, me);
+    });
+    this.keyboard.on("Escape", () => {
+      if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
+    });
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        this.cam.zoom = Math.min(1.8, Math.max(0.55, this.cam.zoom * (e.deltaY > 0 ? 1.08 : 0.92)));
+      },
+      { passive: true },
+    );
+
+    requestAnimationFrame(this.frame);
+  }
+
+  get debugWorld(): World | null {
+    return this.world;
+  }
+
+  /** Test helper: advance the sim synchronously (works even when the tab is throttled). */
+  debugAdvance(seconds: number): void {
+    const ticks = Math.round(seconds / DT);
+    for (let i = 0; i < ticks; i++) this.tick();
+    this.acc = 0;
+    const f = this.world!.racers[this.focusId()];
+    this.cam.snap(f.state.x + f.state.vx * 0.5, f.state.y + f.state.vy * 0.5);
+  }
+
+  private resize(): void {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    this.renderer.setSize(w, h, false);
+    this.cam.resize(w, h);
+  }
+
+  private loadTrack(trackId: string): Track {
+    if (this.track?.def.id === trackId) return this.track;
+    if (this.trackView) this.scene.remove(this.trackView.group);
+    if (this.props) this.scene.remove(this.props.group);
+    this.track = getTrack(trackId);
+    this.trackView = new TrackView(this.track);
+    this.props = new PropsView(this.track);
+    this.scene.add(this.trackView.group, this.props.group);
+    const th = this.track.def.theme;
+    this.scene.background = new THREE.Color(th.ground?.[0] ?? th.grass);
+    this.applyLighting(th.lighting ?? "outdoor");
+    return this.track;
+  }
+
+  private applyLighting(mode: Lighting): void {
+    const L = {
+      outdoor: { sky: 0xeaf6ff, floor: 0x4a6b33, hemi: 1.6, sun: 0xfff4e0, sunI: 2.6, exp: 1.05 },
+      indoor: { sky: 0xfff8ee, floor: 0x8a7a66, hemi: 1.9, sun: 0xfff1dc, sunI: 2.0, exp: 1.0 },
+      cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
+    }[mode];
+    this.hemi.color.setHex(L.sky);
+    this.hemi.groundColor.setHex(L.floor);
+    this.hemi.intensity = L.hemi;
+    this.sun.color.setHex(L.sun);
+    this.sun.intensity = L.sunI;
+    this.renderer.toneMappingExposure = L.exp;
+  }
+
+  private setWorld(world: World, playerId: number): void {
+    for (const v of this.views) {
+      this.scene.remove(v.group);
+      v.dispose();
+    }
+    this.views = world.racers.map((r) => {
+      const v = new CarView(r.car.shape, r.color);
+      this.scene.add(v.group);
+      v.update(r, 1);
+      return v;
+    });
+    this.world = world;
+    this.playerId = playerId;
+    this.skid.clear();
+    this.acc = 0;
+    this.finishTimer = -1;
+    this.ended = false;
+    const focus = world.racers[Math.max(0, playerId)];
+    this.cam.snap(focus.state.x, focus.state.y);
+  }
+
+  /** Computer-only race running behind the menu. */
+  startAttract(): void {
+    const track = this.loadTrack(TRACKS[Math.floor(Math.random() * TRACKS.length)].id);
+    const racers: RacerSetup[] = CARS.map((car, i) => ({
+      name: car.name,
+      isPlayer: false,
+      car,
+      color: car.defaultColor,
+      aiSkill: 0.55 + (i % 3) * 0.15,
+    }));
+    const world = createWorld({ track, racers, totalLaps: 999, seed: Date.now() & 0xffff, skipCountdown: true });
+    this.mode = "attract";
+    this.paused = false;
+    this.setWorld(world, -1);
+    this.hud.show(false);
+  }
+
+  startRace(s: RaceSettings): void {
+    this.lastSettings = s;
+    const track = this.loadTrack(s.trackId);
+    const diff = DIFFICULTY[s.difficulty];
+    const seed = (Date.now() & 0xffff) + 1;
+    const pool = CARS.filter((c) => c.id !== "rakete" || s.difficulty === "hard");
+    const racers: RacerSetup[] = [];
+    // Player starts at the back of the grid: more overtaking, more fun.
+    for (let i = 0; i < s.opponents; i++) {
+      const rival = RIVALS[i % RIVALS.length];
+      const car = pool[(i * 7 + seed) % pool.length];
+      const t = s.opponents > 1 ? i / (s.opponents - 1) : 0.5;
+      racers.push({
+        name: rival.name,
+        isPlayer: false,
+        car,
+        color: rival.color,
+        aiSkill: diff.skill[1] - (diff.skill[1] - diff.skill[0]) * t,
+      });
+    }
+    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color });
+    const world = createWorld({ track, racers, totalLaps: s.laps, seed, rubberBand: diff.rubber });
+    this.mode = "race";
+    this.paused = false;
+    this.setWorld(world, racers.length - 1);
+    this.hud.show(true);
+  }
+
+  restart(): void {
+    if (this.lastSettings) this.startRace(this.lastSettings);
+  }
+
+  setPaused(on: boolean): void {
+    this.paused = on;
+    this.last = performance.now();
+  }
+
+  private tick(): void {
+    const w = this.world!;
+    const inputs = this.playerId >= 0 ? { [this.playerId]: this.keyboard.read() } : {};
+    stepWorld(w, inputs, DT);
+    this.skid.update(w.racers);
+
+    for (const e of w.events) {
+      if (e.type === "impact" && e.racer === this.focusId()) this.cam.bump(Math.min(0.9, (e.strength ?? 0) / 25));
+      if (this.mode !== "race") continue;
+      if (e.type === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
+      if (e.racer !== this.playerId) continue;
+      const me = w.racers[this.playerId];
+      if (e.type === "lap") {
+        const last = me.lapTimes[me.lapTimes.length - 1];
+        const best = last <= me.bestLap + 1e-9 && me.lapTimes.length > 1;
+        const final = me.lap === w.totalLaps;
+        this.hud.message(
+          `${final ? "Letzte Runde!" : `Runde ${me.lap}`}${best ? '<small>Schnellste Runde!</small>' : ""}`,
+          1800,
+        );
+      }
+      if (e.type === "finish") {
+        this.hud.message(`Ziel!<small>Platz ${me.place}</small>`, 3000);
+        this.finishTimer = w.time;
+      }
+    }
+
+    // Results once everyone is through, or a few seconds after the player finished.
+    if (this.mode === "race" && this.finishTimer >= 0 && !this.ended) {
+      if (w.phase === "done" || w.time - this.finishTimer > 8) {
+        this.ended = true;
+        this.onRaceEnd?.(w, this.playerId);
+      }
+    }
+  }
+
+  private focusId(): number {
+    const w = this.world!;
+    if (this.playerId >= 0) return this.playerId;
+    return w.racers.find((r) => r.place === 1)?.id ?? 0;
+  }
+
+  private frame = (now: number): void => {
+    requestAnimationFrame(this.frame);
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    const w = this.world;
+    if (!w) return;
+
+    if (!this.paused) {
+      this.acc += dt;
+      while (this.acc >= DT) {
+        this.tick();
+        this.acc -= DT;
+      }
+    }
+    const alpha = this.paused ? 1 : this.acc / DT;
+
+    w.racers.forEach((r, i) => this.views[i].update(r, alpha));
+    const f = w.racers[this.focusId()];
+    const fx = f.prev.x + (f.state.x - f.prev.x) * alpha;
+    const fy = f.prev.y + (f.state.y - f.prev.y) * alpha;
+    this.cam.update(fx, fy, f.state.vx, f.state.vy, this.paused ? 0 : dt);
+
+    const t = this.cam.target;
+    this.sun.position.set(t.x - 40, 120, -t.y - 50);
+    this.sun.target.position.set(t.x, 0, -t.y);
+    this.props?.update(
+      w.racers.map((r) => r.state),
+      dt,
+    );
+    this.trackView?.animate(now / 1000);
+    if (this.mode === "race") this.hud.update(w, this.playerId);
+    this.renderer.render(this.scene, this.cam.camera);
+  };
+}
+
+export { DIFFICULTY };

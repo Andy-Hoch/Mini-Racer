@@ -1,0 +1,50 @@
+import type { TrackDef } from "../../track";
+
+/** Beginner track: wide road, trees in the runoff, one chicane, one long hairpin. */
+export const WALDPARK: TrackDef = {
+  id: "waldpark",
+  name: "Waldpark",
+  description: "Die große Runde im Grünen: breite Straße, Bäume am Rand, eine lange Haarnadel.",
+  points: [
+    [-30, -93],
+    [40, -93],
+    [100, -82],
+    [145, -45],
+    [152, 12],
+    [122, 62, 7.5],
+    [72, 72, 7],
+    [42, 42, 7],
+    [2, 32, 7.5],
+    [-30, 60],
+    [-62, 100],
+    [-112, 106],
+    [-152, 72],
+    [-154, 12],
+    [-138, -48],
+    [-95, -88],
+  ],
+  halfWidth: 8,
+  runoff: 7,
+  checkpointCount: 12,
+  defaultLaps: 3,
+  theme: {
+    grass: 0x6fb04a,
+    grassPatch: 0x5e9c3e,
+    road: 0x55585e,
+    curbA: 0xe0412f,
+    curbB: 0xf4f1ea,
+    barrierA: 0xe0412f,
+    barrierB: 0xf4f1ea,
+  },
+  props: [
+    { kind: "tires", x: 172, y: -20 },
+    { kind: "rock", x: 22, y: 52, scale: 1.2 },
+  ],
+  scatter: {
+    seed: 42,
+    outside: 420,
+    runoffObstacles: 26,
+    kinds: ["tree", "tree", "pine", "pine", "bush", "rock"],
+    margin: 2.5,
+  },
+};

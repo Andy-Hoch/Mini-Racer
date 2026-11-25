@@ -1,0 +1,138 @@
+import type { Body } from "./collision";
+import type { CarParams } from "./car";
+import { wrapAngle } from "./math";
+
+export interface Input {
+  throttle: boolean;
+  /** Handbrake: brakes and kills grip; reverses when nearly stopped. */
+  brake: boolean;
+  /** +1 = turn left (counter-clockwise), -1 = turn right. */
+  steer: -1 | 0 | 1;
+  item: boolean;
+}
+
+export const NO_INPUT: Input = { throttle: false, brake: false, steer: 0, item: false };
+
+export interface CarState extends Body {
+  /** Orientation in radians. Only steering input changes it, never collisions. */
+  heading: number;
+}
+
+export interface Surface {
+  grip: number;
+  drag: number;
+  speedFactor: number;
+}
+
+export type SurfaceId = "road" | "grass" | "carpet" | "mat" | "tiles" | "wood" | "slick" | "flour";
+
+export const SURFACES: Record<SurfaceId, Surface> = {
+  road: { grip: 1, drag: 0, speedFactor: 1 },
+  grass: { grip: 0.8, drag: 5, speedFactor: 0.6 },
+  /** Fluffy carpet next to a play mat: slows you down. */
+  carpet: { grip: 0.9, drag: 5, speedFactor: 0.6 },
+  /** Bath mat: even slower. */
+  mat: { grip: 0.9, drag: 7, speedFactor: 0.5 },
+  /** Bare floor next to the taped track: almost as fast, a bit slippery. */
+  tiles: { grip: 0.75, drag: 1.5, speedFactor: 0.85 },
+  wood: { grip: 0.85, drag: 1.5, speedFactor: 0.85 },
+  /** Milk, soap, coffee: nearly no grip at all. */
+  slick: { grip: 0.15, drag: 0, speedFactor: 1 },
+  /** A heap of flour: sticky and slow. */
+  flour: { grip: 0.7, drag: 14, speedFactor: 0.4 },
+};
+
+export const ROAD: Surface = SURFACES.road;
+export const GRASS: Surface = SURFACES.grass;
+
+/** Global knobs for the debug panel. */
+export const physicsTuning = {
+  accelScale: 1,
+  speedScale: 1,
+  turnScale: 1,
+  gripScale: 1,
+  /** How much lost sideways speed is turned into forward speed (keeps drifts fun, not punishing). */
+  driftConserve: 0.55,
+  /** Grip multiplier while the handbrake is held. */
+  handbrakeGrip: 0.3,
+  brakeDecel: 14,
+  reverseAccel: 9,
+  reverseMax: 9,
+  rolling: 2.5,
+  /** Turn rate share available when standing still (arcade: you can always rotate). */
+  standstillTurn: 0.55,
+};
+
+/**
+ * Advances one car by dt. The heading changes only through `input.steer`.
+ * Velocity is split into a forward and a sideways part; the sideways part
+ * dies off slowly (low grip = long drifts), so the car always slides in the
+ * direction it was already travelling while it swings towards its heading.
+ */
+export function stepCar(
+  car: CarState,
+  input: Input,
+  p: CarParams,
+  surf: Surface,
+  dt: number,
+  speedMul = 1,
+): void {
+  const T = physicsTuning;
+  const speed = Math.hypot(car.vx, car.vy);
+
+  // 1. Orientation: the only place heading is changed.
+  const turnFactor = Math.min(1, T.standstillTurn + speed / 10);
+  car.heading = wrapAngle(car.heading + input.steer * p.turnRate * T.turnScale * turnFactor * dt);
+
+  const fx = Math.cos(car.heading);
+  const fy = Math.sin(car.heading);
+  const lx = -fy;
+  const ly = fx;
+  let vf = car.vx * fx + car.vy * fy;
+  const vl = car.vx * lx + car.vy * ly;
+
+  const maxSpeed = p.maxSpeed * T.speedScale * surf.speedFactor * speedMul;
+
+  // 2. Throttle, handbrake, reverse.
+  if (input.brake) {
+    if (vf > 0.5) vf = Math.max(0, vf - T.brakeDecel * dt);
+    else if (!input.throttle) vf = Math.max(-T.reverseMax, vf - T.reverseAccel * dt);
+  }
+  if (input.throttle && !(input.brake && vf > 0.5)) {
+    if (vf < maxSpeed) {
+      const headroom = 1 - Math.max(0, vf) / maxSpeed;
+      vf += p.accel * T.accelScale * dt * (0.35 + 0.65 * headroom);
+    }
+  } else if (input.throttle && input.brake) {
+    // Gas + handbrake: power-slide, keep some push.
+    vf += p.accel * T.accelScale * dt * 0.3;
+  }
+
+  // 3. Rolling resistance and surface drag.
+  const resist = (input.throttle || input.brake ? 0 : T.rolling) + surf.drag;
+  if (resist > 0) {
+    const d = Math.min(Math.abs(vf), resist * dt);
+    vf -= Math.sign(vf) * d;
+  }
+
+  // 4. Soft speed cap (lets collisions and boosts overshoot briefly).
+  if (vf > maxSpeed) vf = maxSpeed + (vf - maxSpeed) * Math.exp(-3 * dt);
+
+  // 5. Sideways grip: the drift.
+  const g = p.grip * T.gripScale * surf.grip * (input.brake ? T.handbrakeGrip : 1);
+  const newVl = vl * Math.exp(-g * dt);
+  const lost = Math.abs(vl) - Math.abs(newVl);
+  if (vf > 1) vf += lost * T.driftConserve;
+
+  car.vx = fx * vf + lx * newVl;
+  car.vy = fy * vf + ly * newVl;
+
+  // 6. Integrate.
+  car.x += car.vx * dt;
+  car.y += car.vy * dt;
+}
+
+/** Sideways speed relative to the car's heading (how hard it is drifting). */
+export function slipSpeed(car: CarState): number {
+  return -car.vx * Math.sin(car.heading) + car.vy * Math.cos(car.heading);
+}

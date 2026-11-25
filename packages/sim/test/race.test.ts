@@ -1,0 +1,140 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildTrack,
+  CARS,
+  carById,
+  createWorld,
+  DT,
+  NO_INPUT,
+  stepWorld,
+  TRACKS,
+  type World,
+} from "../src";
+
+describe("tracks", () => {
+  for (const def of TRACKS) {
+    it(`${def.name}: sensible length, obstacles stay off the road`, () => {
+      const t = buildTrack(def);
+      if (def.id === "waldpark") expect(t.length).toBeGreaterThan(800);
+      else {
+        expect(t.length).toBeGreaterThan(400);
+        expect(t.length).toBeLessThan(700);
+      }
+      for (const p of t.props) {
+        for (const c of p.colliders) {
+          let best = Infinity;
+          for (let i = 0; i < t.count; i++) best = Math.min(best, Math.hypot(t.xs[i] - c.x, t.ys[i] - c.y));
+          expect(best - c.r, `${p.kind} at ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBeGreaterThan(def.halfWidth + 0.2);
+        }
+      }
+    });
+
+    it(`${def.name}: barriers never cut into the drivable corridor`, () => {
+      const t = buildTrack(def);
+      // Every barrier point must be at least (halfWidth + runoff) away from the whole centreline,
+      // otherwise corners are too tight and the barrier folds over itself.
+      // Small tolerance: samples are 2 m apart, so the measured distance wobbles a bit.
+      for (const line of [t.leftWall, t.rightWall]) {
+        line.forEach((p, k) => {
+          const need = t.hw[k] + def.runoff - 0.6;
+          let best = Infinity;
+          for (let i = 0; i < t.count; i++) best = Math.min(best, Math.hypot(t.xs[i] - p.x, t.ys[i] - p.y));
+          expect(best).toBeGreaterThan(need);
+        });
+      }
+    });
+  }
+});
+
+describe("lap counting", () => {
+  const track = buildTrack(TRACKS[0]);
+
+  /** Drives racer 0 sample by sample: each tick moves it from sample i to the next one. */
+  function teleportAlong(world: World, from: number, to: number, step = 1) {
+    const r = world.racers[0];
+    const n = track.count;
+    // Move between sample midpoints so gate lines (which sit on samples) are crossed cleanly.
+    const mid = (a: number, b: number) => ({
+      x: (track.xs[(a + n) % n] + track.xs[(b + n) % n]) / 2,
+      y: (track.ys[(a + n) % n] + track.ys[(b + n) % n]) / 2,
+    });
+    for (let i = from; i !== to; i = (i + step + n) % n) {
+      const a = mid(i - step, i);
+      const b = mid(i, i + step);
+      r.state.x = a.x;
+      r.state.y = a.y;
+      r.state.heading = Math.atan2(b.y - a.y, b.x - a.x);
+      // Slightly overshoot so speed caps or drag can't leave us short of the line.
+      r.state.vx = ((b.x - a.x) / DT) * 1.05;
+      r.state.vy = ((b.y - a.y) / DT) * 1.05;
+      stepWorld(world, { 0: NO_INPUT }, DT);
+    }
+  }
+
+  it("counts a lap only after every gate in order", () => {
+    const world = createWorld({
+      track,
+      totalLaps: 2,
+      racers: [{ name: "P", isPlayer: true, car: carById("flitzer"), color: 0 }],
+      skipCountdown: true,
+    });
+    const r = world.racers[0];
+    const start = track.count - 3;
+    teleportAlong(world, start, 5); // cross the start line
+    expect(r.lap).toBe(1);
+    teleportAlong(world, 5, start); // most of a lap
+    expect(r.lap).toBe(1);
+    teleportAlong(world, start, 5); // cross again -> lap 2
+    expect(r.lap).toBe(2);
+    expect(r.lapTimes.length).toBe(1);
+  });
+
+  it("does not count a lap when cutting back over the line", () => {
+    const world = createWorld({
+      track,
+      totalLaps: 3,
+      racers: [{ name: "P", isPlayer: true, car: carById("flitzer"), color: 0 }],
+      skipCountdown: true,
+    });
+    const r = world.racers[0];
+    teleportAlong(world, track.count - 3, 5);
+    expect(r.lap).toBe(1);
+    // Reverse back over the line and forward again.
+    teleportAlong(world, 5, track.count - 3, -1);
+    teleportAlong(world, track.count - 3, 5);
+    expect(r.lap).toBe(1);
+  });
+});
+
+describe("computer drivers", () => {
+  for (const def of TRACKS) {
+    it(`${def.name}: every car type finishes 3 laps on its own`, () => {
+      const track = buildTrack(def);
+      const world = createWorld({
+        track,
+        totalLaps: 3,
+        seed: 7,
+        racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.6 })),
+      });
+      const maxTicks = 60 * 60 * 6; // 6 minutes of game time
+      let ticks = 0;
+      while (world.phase !== "done" && ticks < maxTicks) {
+        stepWorld(world, {}, DT);
+        ticks++;
+      }
+      const unfinished = world.racers.filter((r) => !r.finished).map((r) => r.name);
+      expect(unfinished).toEqual([]);
+      if (process.env.RACE_REPORT) {
+        for (const r of [...world.racers].sort((a, b) => a.place - b.place)) {
+          console.info(
+            `${r.place}. ${r.name.padEnd(12)} total ${r.finishTime.toFixed(1)}s  laps ${r.lapTimes.map((l) => l.toFixed(1)).join(" / ")}`,
+          );
+        }
+      }
+      const best = Math.min(...world.racers.map((r) => r.bestLap));
+      // Sanity: a lap should take a sensible time.
+      expect(best).toBeGreaterThan(def.id === "waldpark" ? 15 : 8);
+      expect(best).toBeLessThan(def.id === "waldpark" ? 90 : 45);
+    }, 60_000);
+  }
+});

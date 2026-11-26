@@ -1,5 +1,6 @@
 import GUI from "lil-gui";
-import { collisionTuning, physicsTuning } from "@mini-racer/sim";
+import { aiTuning, collisionTuning, physicsTuning, raceTuning } from "@mini-racer/sim";
+import { markTuning } from "./render/skidmarks";
 
 /** Live physics knobs for tuning the driving feel. Toggle with G. */
 export function setupDebug(): void {
@@ -18,6 +19,19 @@ export function setupDebug(): void {
   c.add(collisionTuning, "bounce", 0, 1.2, 0.01).name("Abprallen (Bande/Baum)");
   c.add(collisionTuning, "carBounce", 0, 1.2, 0.01).name("Abprallen (Autos)");
   c.add(collisionTuning, "scrape", 0, 0.5, 0.01).name("Reibung beim Schrammen");
+  const r = gui.addFolder("Rennen");
+  r.add(raceTuning, "draftBoost", 0, 0.3, 0.01).name("Windschatten-Tempo +");
+  r.add(raceTuning, "draftRange", 6, 40, 1).name("Windschatten-Reichweite");
+  r.add(raceTuning, "coatSlickGrip", 0, 0.9, 0.01).name("Schmierreifen: Grip −");
+  r.add(raceTuning, "coatSlickTime", 0, 5, 0.1).name("Schmierreifen: Dauer s");
+  r.add(aiTuning, "mistakeChance", 0, 1, 0.01).name("KI-Fehler pro Kurve");
+  r.add(aiTuning, "passGap", 2, 8, 0.1).name("KI-Überholabstand");
+  const m = gui.addFolder("Reifenspuren");
+  m.add(markTuning, "rubberAlpha", 0, 0.1, 0.001).name("Abrieb pro Überfahrt");
+  m.add(markTuning, "rubberWidth", 0.2, 2, 0.05).name("Abrieb-Breite");
+  m.add(markTuning, "skidAlpha", 0, 1, 0.01).name("Driftspur-Deckkraft");
+  r.close();
+  m.close();
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyG" && !e.repeat) gui.show(gui._hidden);
   });

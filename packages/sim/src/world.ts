@@ -1,13 +1,17 @@
-import { collideBodies, collideCircle, collideSegment } from "./collision";
+import { collideBodies, collideCircle, collideSegment, type StaticCircle } from "./collision";
+import { carBody, carHitbox } from "./hitbox";
+import { collideCarProp, collideDynPair, collideDynStatic, createDynProps, dynCircles, stepDynProp, type DynProp } from "./dynamics";
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
-import { headingAt, lateralOffset, nearestSample, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
+import { headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
 export const COUNTDOWN_SECONDS = 3;
+/** Collision rounds per tick (cars, then walls and props). */
+const COLLISION_ROUNDS = 3;
 
 export interface RacerSetup {
   name: string;
@@ -60,6 +64,10 @@ export interface Racer {
   /** On a side road: lateral offset and half-width there. */
   scLat: number;
   scHalf: number;
+  /** Driving against the race direction (with a short delay so a spin does not trigger it). */
+  wrongWay: boolean;
+  /** Seconds the car has been pointing the wrong way (or the right way again). */
+  wrongTime: number;
 }
 
 export interface TyreCoat {
@@ -102,6 +110,11 @@ export interface World {
   events: WorldEvent[];
   finishOrder: number[];
   rubberBand: number;
+  /** Loose objects (marbles, blocks, ...): they start where the track puts them every race. */
+  props: DynProp[];
+  /** Obstacles on the road for the computer drivers: fixed islands plus wherever loose things lie now. */
+  islands: StaticCircle[];
+  blocked: ([number, number][] | null)[];
 }
 
 export interface WorldOptions {
@@ -115,34 +128,67 @@ export interface WorldOptions {
   skipCountdown?: boolean;
 }
 
-/** Grid slots behind the start line, two per row. */
-function gridSlot(track: Track, slot: number): { x: number; y: number; heading: number } {
-  const row = Math.floor(slot / 2);
-  const col = slot % 2;
-  const back = 7 + row * 8;
-  const i = (track.count - Math.round(back / track.spacing) + track.count) % track.count;
-  const side = (col === 0 ? 1 : -1) * Math.min(4, track.hw[i] * 0.45);
-  return {
-    x: track.xs[i] + track.nx[i] * side,
-    y: track.ys[i] + track.ny[i] * side,
-    heading: headingAt(track, i),
-  };
+/** Metres between grid rows (enough for the longest fully tuned car). */
+export const GRID_ROW_GAP = 8;
+/** Distance from the start line back to the pole car's centre. */
+const GRID_FIRST = 7;
+
+export interface GridSlot {
+  x: number;
+  y: number;
+  heading: number;
+  /** Unit vectors along the road and to the left there. */
+  tx: number;
+  ty: number;
+  nx: number;
+  ny: number;
+  /** Half the lane width a slot gets. */
+  halfLane: number;
+}
+
+/**
+ * Formula-1 style grid: two columns, pole on the left, the right column half
+ * a row further back. Positions are interpolated along the centreline, so the
+ * stagger is exact, not snapped to samples.
+ */
+export function gridSlots(track: Track, count: number): GridSlot[] {
+  const out: GridSlot[] = [];
+  for (let slot = 0; slot < count; slot++) {
+    const back = GRID_FIRST + (slot / 2) * GRID_ROW_GAP;
+    const left = slot % 2 === 0;
+    // Distance along the loop, counted backwards from the start (sample 0).
+    let target = track.length - back;
+    while (target < 0) target += track.length;
+    let i = 0;
+    while (i < track.count - 1 && track.s[i + 1] <= target) i++;
+    const j = (i + 1) % track.count;
+    const segLen = (j === 0 ? track.length : track.s[j]) - track.s[i] || 1;
+    const u = Math.max(0, Math.min(1, (target - track.s[i]) / segLen));
+    const lerp = (a: Float64Array) => a[i] + (a[j] - a[i]) * u;
+    const cx = lerp(track.xs);
+    const cy = lerp(track.ys);
+    let tx = lerp(track.tx);
+    let ty = lerp(track.ty);
+    const tl = Math.hypot(tx, ty) || 1;
+    tx /= tl;
+    ty /= tl;
+    const nx = -ty;
+    const ny = tx;
+    const hw = lerp(track.hw);
+    const side = (left ? 1 : -1) * Math.min(4, hw * 0.45);
+    out.push({ x: cx + nx * side, y: cy + ny * side, heading: Math.atan2(ty, tx), tx, ty, nx, ny, halfLane: Math.min(2.2, hw * 0.4) });
+  }
+  return out;
 }
 
 export function createWorld(opts: WorldOptions): World {
   const rng = mulberry32(opts.seed ?? 1);
+  const boxes = opts.racers.map((setup) => carHitbox(setup.car.shape, setup.tuning ?? NO_TUNING));
+  const slots = gridSlots(opts.track, opts.racers.length);
   const racers: Racer[] = opts.racers.map((setup, id) => {
-    const slot = gridSlot(opts.track, id);
+    const slot = slots[id];
     const params = carParams(setup.car, setup.tuning ?? NO_TUNING);
-    const state: CarState = {
-      x: slot.x,
-      y: slot.y,
-      vx: 0,
-      vy: 0,
-      heading: slot.heading,
-      radius: params.radius,
-      mass: params.mass,
-    };
+    const state: CarState = carBody(slot.x, slot.y, slot.heading, boxes[id], params.mass);
     return {
       id,
       name: setup.name,
@@ -174,9 +220,12 @@ export function createWorld(opts: WorldOptions): World {
       shortcut: -1,
       scLat: 0,
       scHalf: 0,
+      wrongWay: false,
+      wrongTime: 0,
     };
   });
-  return {
+  const props = createDynProps(opts.track);
+  const world: World = {
     track: opts.track,
     racers,
     totalLaps: opts.totalLaps,
@@ -187,7 +236,28 @@ export function createWorld(opts: WorldOptions): World {
     events: [],
     finishOrder: [],
     rubberBand: opts.rubberBand ?? 1,
+    props,
+    islands: opts.track.islands,
+    blocked: opts.track.blocked,
   };
+  refreshObstacles(world);
+  return world;
+}
+
+/** How often the computer drivers re-check where loose objects lie (ticks). */
+const OBSTACLE_REFRESH = 30;
+
+/** Fixed islands plus loose objects that currently lie on (or next to) the road. */
+function refreshObstacles(world: World): void {
+  const t = world.track;
+  const loose: StaticCircle[] = [];
+  for (const d of world.props) {
+    const i = nearestSample(t, d.x, d.y);
+    if (Math.hypot(d.x - t.xs[i], d.y - t.ys[i]) > t.hw[i] + d.radius + 1) continue;
+    loose.push(...dynCircles(d));
+  }
+  world.islands = loose.length ? [...t.islands, ...loose] : t.islands;
+  world.blocked = loose.length ? islandRanges(t, world.islands) : t.blocked;
 }
 
 /** Raw slipstream for `r` this tick: a car close ahead, roughly in its wake. */
@@ -217,7 +287,7 @@ export function resetRacer(world: World, r: Racer): void {
   const i = r.nearest;
   // Next to an island instead of on top of it.
   let off = 0;
-  for (const [lo, hi] of t.blocked[i] ?? []) {
+  for (const [lo, hi] of world.blocked[i] ?? []) {
     if (off < lo || off > hi) continue;
     const room = t.hw[i] - 2;
     off = room - hi > lo + room ? Math.min(room, hi + 0.5) : Math.max(-room, lo - 0.5);
@@ -227,8 +297,56 @@ export function resetRacer(world: World, r: Racer): void {
   r.state.vx = 0;
   r.state.vy = 0;
   r.state.heading = headingAt(t, i);
+  r.state.spin = 0;
   r.prev = { x: r.state.x, y: r.state.y, heading: r.state.heading };
   r.shortcut = -1;
+  r.wrongWay = false;
+  r.wrongTime = 0;
+}
+
+/** Wrong-way warning knobs. */
+export const wrongWayTuning = {
+  /** Heading · track direction below this counts as facing backwards. */
+  facing: -0.3,
+  minSpeed: 3,
+  /** Seconds facing backwards before the warning shows. */
+  onAfter: 0.7,
+  /** Seconds facing forward again before it goes away. */
+  offAfter: 0.3,
+};
+
+/**
+ * Sets `wrongWay` when the car is driving nose-first against the race
+ * direction for a moment. Reversing with the nose forward does not count.
+ */
+function updateWrongWay(world: World, r: Racer, dt: number): void {
+  const t = world.track;
+  let tx: number;
+  let ty: number;
+  if (r.shortcut >= 0) {
+    const sc = t.shortcuts[r.shortcut];
+    const q = projectOnPath(sc, r.state.x, r.state.y);
+    tx = sc.tx[q.i];
+    ty = sc.ty[q.i];
+  } else {
+    tx = t.tx[r.nearest];
+    ty = t.ty[r.nearest];
+  }
+  const s = r.state;
+  const facing = Math.cos(s.heading) * tx + Math.sin(s.heading) * ty;
+  const forwardSpeed = s.vx * Math.cos(s.heading) + s.vy * Math.sin(s.heading);
+  const W = wrongWayTuning;
+  const backwards = facing < W.facing && forwardSpeed > W.minSpeed;
+  // Count how long the opposite of the current state has been true.
+  if (r.wrongWay ? facing > 0 : backwards) {
+    r.wrongTime += dt;
+    if (r.wrongTime >= (r.wrongWay ? W.offAfter : W.onAfter)) {
+      r.wrongWay = !r.wrongWay;
+      r.wrongTime = 0;
+    }
+  } else {
+    r.wrongTime = 0;
+  }
 }
 
 /** Updates where on the track a car is: nearest main sample, or progress along a side road. */
@@ -386,30 +504,42 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
     stepCar(r.state, r.input, r.params, surf, dt, r.speedMul);
   }
 
-  // Collisions: props and barriers, then car vs car.
-  for (const r of world.racers) {
-    const near = t.grid.query(r.state.x, r.state.y, r.state.radius + 2);
-    let impact = 0;
-    for (let pass = 0; pass < 2; pass++) {
-      for (const c of near.circles) impact = Math.max(impact, collideCircle(r.state, c));
-      for (const w of near.walls) impact = Math.max(impact, collideSegment(r.state, w));
-    }
-    if (impact > 3) world.events.push({ type: "impact", racer: r.id, strength: impact });
-  }
-  for (let i = 0; i < world.racers.length; i++) {
-    for (let j = i + 1; j < world.racers.length; j++) {
-      const a = world.racers[i];
-      const b = world.racers[j];
-      const impact = collideBodies(a.state, b.state);
-      if (impact > 3) {
-        world.events.push({ type: "impact", racer: a.id, strength: impact });
-        world.events.push({ type: "impact", racer: b.id, strength: impact });
+  for (const d of world.props) stepDynProp(d, dt);
+
+  // Collisions, a few rounds so a bunched-up field settles: car vs car, then
+  // every car against barriers and props (a push never ends inside a wall).
+  const impacts = new Array<number>(world.racers.length).fill(0);
+  const near = world.racers.map((r) => t.grid.query(r.state.x, r.state.y, r.state.radius + 3));
+  for (let round = 0; round < COLLISION_ROUNDS; round++) {
+    for (let i = 0; i < world.racers.length; i++) {
+      for (let j = i + 1; j < world.racers.length; j++) {
+        const impact = collideBodies(world.racers[i].state, world.racers[j].state);
+        impacts[i] = Math.max(impacts[i], impact);
+        impacts[j] = Math.max(impacts[j], impact);
       }
     }
+    world.racers.forEach((r, i) => {
+      for (const d of world.props) {
+        // A marble barely shakes the car; a heavy present does.
+        const hit = collideCarProp(r.state, d) * Math.min(1, d.mass / r.state.mass);
+        impacts[i] = Math.max(impacts[i], hit);
+      }
+      for (const c of near[i].circles) impacts[i] = Math.max(impacts[i], collideCircle(r.state, c));
+      for (const w of near[i].walls) impacts[i] = Math.max(impacts[i], collideSegment(r.state, w));
+    });
   }
+  // Loose objects bump into each other, the barriers and fixed things.
+  for (let i = 0; i < world.props.length; i++)
+    for (let j = i + 1; j < world.props.length; j++) collideDynPair(world.props[i], world.props[j]);
+  for (const d of world.props) collideDynStatic(t, d);
+  if (world.tick % OBSTACLE_REFRESH === 0) refreshObstacles(world);
+  world.racers.forEach((r, i) => {
+    if (impacts[i] > 3) world.events.push({ type: "impact", racer: r.id, strength: impacts[i] });
+  });
 
   for (const r of world.racers) {
     locate(world, r);
+    updateWrongWay(world, r, dt);
     if (!r.finished) checkGates(world, r, r.prev.x, r.prev.y);
   }
 

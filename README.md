@@ -42,11 +42,11 @@ docker compose pull && docker compose up -d
 | Taste | Wirkung |
 |---|---|
 | ↑ | Gas in die Richtung, in die das Auto zeigt |
-| ← → | Auto drehen (nur das ändert die Ausrichtung, Zusammenstöße nie) |
+| ← → | Auto drehen (Zusammenstöße drehen nur leicht mit) |
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
 | Esc | Pause |
-| Mausrad | Zoom |
+| Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren |
 
 ## Spielmodi und Rennfeeling
@@ -56,6 +56,11 @@ docker compose pull && docker compose up -d
 - **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Geister und Rekorde liegen nur im Browser (localStorage).
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
 - **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.
+- **Zusammenstöße:** Jedes Auto kollidiert als Kasten in seiner sichtbaren Größe, samt breiteren Reifen, Flügeln und Wheelie-Bar aus dem Tuning. Ein Treffer am Heck dreht ein Auto leicht mit. Mit **G** → „Hitboxen zeigen“ sieht man die Kästen.
+- **Lose Gegenstände:** Murmeln und Christbaumkugeln rollen weg, Bauklötze lassen sich schieben und fallen bei harten Treffern um, Becher, Shampoo und Nussknacker kippen, Seife rutscht fast ohne Reibung. Jedes Rennen beginnt mit allem an seinem Platz. Die Werte stehen in `packages/sim/src/dynamics.ts`.
+- **Ränder:** Bauklötze, Bücherstapel, Geschenke und Steine stehen mit Lücken. Dahinter liegt eine unsichtbare Bande, durch eine Lücke kommt man nicht.
+- **Falsche Richtung:** Fährst du eine knappe Sekunde gegen die Rennrichtung, erscheint eine Warnung.
+- **Kamera:** Sie schaut senkrecht von oben aus (92 + Tempo) × Zoom Metern Höhe. Standard ist Zoom 0,75; das sind im Stand etwa 45 m Strecke von oben nach unten.
 - **Ideallinie:** Reifenspuren bleiben das ganze Rennen liegen. Wo alle fahren, wird der Boden Runde für Runde dunkler. Das ist nur Optik und ändert den Grip nicht.
 
 ## Aufbau
@@ -87,8 +92,8 @@ Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du 
 
 - **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit Runden und Schwierigkeit wie bei den Münzen. Beispiele (Normal, 3 Runden): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
 - **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
-- **Freischalten:** Küchenboden 150 · Schreibtisch-Chaos 400 · Badezimmer 700 · Unterm Weihnachtsbaum 1.050 · Waldpark 1.500 EP, also etwa 30 durchschnittliche Rennen bis zur letzten Strecke. Die Zahl freier Strecken ist deine Fahrerstufe.
-- **Anzeige:** Das Menü zeigt die Stufe und einen Balken bis zur nächsten Strecke, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
+- **Freischalten:** Küchenboden 150 · Schreibtisch-Chaos 400 · Badezimmer 700 · Unterm Weihnachtsbaum 1.050 · Waldpark 1.500 EP, also etwa 30 durchschnittliche Rennen bis zur letzten Strecke. Jede neue Strecke bringt einen neuen Fahrertitel: Bauklotz-Neuling, Krümel-Flitzer, Radiergummi-Rowdy, Quietscheenten-Kapitän, Lametta-Legende, Waldpark-Champion.
+- **Anzeige:** Die Startseite zeigt deinen Titel mit einem schmalen Balken bis zum nächsten, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
 - **Zum Testen** in der Konsole: `profile.cheatXp(500)`. Die Schwellen stehen in `packages/sim/src/progression.ts`.
 
 ## Strecken

@@ -1,4 +1,3 @@
-import { closestOnSegment } from "./math";
 
 export interface StaticCircle {
   x: number;
@@ -13,14 +12,30 @@ export interface WallSegment {
   by: number;
 }
 
-/** Anything that moves and collides: a circle with velocity and mass. */
+/** Anything that moves and collides: position, velocity, mass and a bounding circle. */
 export interface Body {
   x: number;
   y: number;
   vx: number;
   vy: number;
+  /** Bounding circle, only used to find nearby things quickly. */
   radius: number;
   mass: number;
+}
+
+/**
+ * A body that collides as a rotated box (a car seen from above). The box is
+ * `halfL` long and `halfW` wide around a centre `offX` ahead of (x, y), along
+ * `heading`. `spin` is extra turning speed from knocks (rad/s).
+ */
+export interface BoxBody extends Body {
+  heading: number;
+  spin: number;
+  halfL: number;
+  halfW: number;
+  offX: number;
+  /** Rotational inertia around (x, y). */
+  inertia: number;
 }
 
 export interface CollisionTuning {
@@ -30,107 +45,304 @@ export interface CollisionTuning {
   carBounce: number;
   /** Fraction of tangential speed lost when scraping along something. */
   scrape: number;
+  /** How much of a knock's turning effect a car really gets (0 = never turns). */
+  spinGain: number;
 }
 
 export const collisionTuning: CollisionTuning = {
   bounce: 0.6,
   carBounce: 0.75,
   scrape: 0.08,
+  spinGain: 0.2,
 };
 
+/** Bounding radius and inertia for a box body of mass m. */
+export function boxShape(halfL: number, halfW: number, offX: number, mass: number): { radius: number; inertia: number } {
+  return {
+    radius: Math.hypot(halfL + Math.abs(offX), halfW),
+    // Box inertia about its centre, moved to (x, y) by the parallel axis rule.
+    inertia: (mass * (4 * halfL * halfL + 4 * halfW * halfW)) / 12 + mass * offX * offX,
+  };
+}
+
+interface Frame {
+  cx: number;
+  cy: number;
+  fx: number;
+  fy: number;
+  lx: number;
+  ly: number;
+}
+
+function frame(b: BoxBody): Frame {
+  const fx = Math.cos(b.heading);
+  const fy = Math.sin(b.heading);
+  return { cx: b.x + fx * b.offX, cy: b.y + fy * b.offX, fx, fy, lx: -fy, ly: fx };
+}
+
+/** The four corners of a box body, in world space. */
+export function boxCorners(b: BoxBody): { x: number; y: number }[] {
+  const f = frame(b);
+  const out: { x: number; y: number }[] = [];
+  for (const [a, c] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+    out.push({
+      x: f.cx + f.fx * a * b.halfL + f.lx * c * b.halfW,
+      y: f.cy + f.fy * a * b.halfL + f.ly * c * b.halfW,
+    });
+  }
+  return out;
+}
+
 /**
- * Pushes the body out along normal (nx, ny) by `pen` and reflects the
- * velocity part that points into the obstacle. Never touches orientation:
- * the heading lives on the car, not the body.
- * Returns the impact speed (0 if the body was already moving away).
+ * Contact point of a box pressing along -n: the deepest corner, or the middle
+ * of a flat face when two corners are (almost) equally deep.
  */
-function resolveAgainstNormal(
-  b: Body,
+function deepestPoint(corners: { x: number; y: number }[], nx: number, ny: number): { x: number; y: number } {
+  let m = Infinity;
+  for (const c of corners) m = Math.min(m, c.x * nx + c.y * ny);
+  let x = 0;
+  let y = 0;
+  let n = 0;
+  for (const c of corners) {
+    if (c.x * nx + c.y * ny > m + 0.05) continue;
+    x += c.x;
+    y += c.y;
+    n++;
+  }
+  return { x: x / n, y: y / n };
+}
+
+/** Half-extent of a box body projected on axis (nx, ny). */
+function projRadius(b: BoxBody, f: Frame, nx: number, ny: number): number {
+  return b.halfL * Math.abs(f.fx * nx + f.fy * ny) + b.halfW * Math.abs(f.lx * nx + f.ly * ny);
+}
+
+/** Anything a box can be pushed by: another body (with spin) or nothing (static, infinite mass). */
+interface Rigid {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  mass: number;
+  inertia: number;
+  spin: number;
+}
+
+/**
+ * Resolves one contact at point (px, py) with normal (nx, ny) pointing from
+ * `b` to `a`: separates by `pen` (split by mass) and applies an impulse at
+ * the contact point, which also gives both a little spin. `b = null` is a
+ * static obstacle. Returns the impact speed (0 if already separating).
+ */
+export function resolveContact(
+  a: Rigid,
+  b: Rigid | null,
   nx: number,
   ny: number,
   pen: number,
+  px: number,
+  py: number,
+  e: number,
+  spinGainA = collisionTuning.spinGain,
+  spinGainB = collisionTuning.spinGain,
 ): number {
-  b.x += nx * pen;
-  b.y += ny * pen;
-  const vn = b.vx * nx + b.vy * ny;
-  if (vn >= 0) return 0;
-  // Remove the normal component, add it back reflected.
-  const e = collisionTuning.bounce;
-  let vx = b.vx - (1 + e) * vn * nx;
-  let vy = b.vy - (1 + e) * vn * ny;
-  // Light scraping friction on the tangential part.
-  const vn2 = vx * nx + vy * ny;
-  const tx = vx - vn2 * nx;
-  const ty = vy - vn2 * ny;
-  const s = collisionTuning.scrape;
-  vx -= tx * s;
-  vy -= ty * s;
-  b.vx = vx;
-  b.vy = vy;
-  return -vn;
-}
-
-export function collideCircle(b: Body, c: StaticCircle): number {
-  const dx = b.x - c.x;
-  const dy = b.y - c.y;
-  const R = b.radius + c.r;
-  const d2 = dx * dx + dy * dy;
-  if (d2 >= R * R) return 0;
-  const d = Math.sqrt(d2);
-  const nx = d > 1e-6 ? dx / d : 1;
-  const ny = d > 1e-6 ? dy / d : 0;
-  return resolveAgainstNormal(b, nx, ny, R - d);
-}
-
-export function collideSegment(b: Body, w: WallSegment): number {
-  const p = closestOnSegment(b.x, b.y, w.ax, w.ay, w.bx, w.by);
-  const dx = b.x - p.x;
-  const dy = b.y - p.y;
-  const d2 = dx * dx + dy * dy;
-  if (d2 >= b.radius * b.radius) return 0;
-  const d = Math.sqrt(d2);
-  let nx: number;
-  let ny: number;
-  if (d > 1e-6) {
-    nx = dx / d;
-    ny = dy / d;
-  } else {
-    // Centre exactly on the wall line: use the segment's normal.
-    const lx = w.bx - w.ax;
-    const ly = w.by - w.ay;
-    const l = Math.hypot(lx, ly) || 1;
-    nx = -ly / l;
-    ny = lx / l;
-  }
-  return resolveAgainstNormal(b, nx, ny, b.radius - d);
-}
-
-/** Elastic-ish collision between two moving bodies, split by mass. */
-export function collideBodies(a: Body, b: Body): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  const R = a.radius + b.radius;
-  const d2 = dx * dx + dy * dy;
-  if (d2 >= R * R) return 0;
-  const d = Math.sqrt(d2);
-  const nx = d > 1e-6 ? dx / d : 1;
-  const ny = d > 1e-6 ? dy / d : 0;
-  const pen = R - d;
   const ia = 1 / a.mass;
-  const ib = 1 / b.mass;
+  const ib = b ? 1 / b.mass : 0;
   const sum = ia + ib;
   a.x += nx * pen * (ia / sum);
   a.y += ny * pen * (ia / sum);
-  b.x -= nx * pen * (ib / sum);
-  b.y -= ny * pen * (ib / sum);
-  const vrel = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
-  if (vrel >= 0) return 0;
-  const j = (-(1 + collisionTuning.carBounce) * vrel) / sum;
+  if (b) {
+    b.x -= nx * pen * (ib / sum);
+    b.y -= ny * pen * (ib / sum);
+  }
+  const rax = px - a.x;
+  const ray = py - a.y;
+  let vrx = a.vx - a.spin * ray;
+  let vry = a.vy + a.spin * rax;
+  let rbx = 0;
+  let rby = 0;
+  if (b) {
+    rbx = px - b.x;
+    rby = py - b.y;
+    vrx -= b.vx - b.spin * rby;
+    vry -= b.vy + b.spin * rbx;
+  }
+  const vn = vrx * nx + vry * ny;
+  if (vn >= 0) return 0;
+  const raXn = rax * ny - ray * nx;
+  const rbXn = rbx * ny - rby * nx;
+  // Spin gain < 1 makes a body act rotationally heavier: knocks turn it less, push it more.
+  const k = sum + (raXn * raXn * spinGainA) / a.inertia + (b ? (rbXn * rbXn * spinGainB) / b.inertia : 0);
+  const j = (-(1 + e) * vn) / k;
   a.vx += j * ia * nx;
   a.vy += j * ia * ny;
-  b.vx -= j * ib * nx;
-  b.vy -= j * ib * ny;
-  return -vrel;
+  a.spin += ((raXn * j) / a.inertia) * spinGainA;
+  if (b) {
+    b.vx -= j * ib * nx;
+    b.vy -= j * ib * ny;
+    b.spin -= ((rbXn * j) / b.inertia) * spinGainB;
+  } else {
+    // Light scraping friction along a static obstacle.
+    const v2 = a.vx * nx + a.vy * ny;
+    const s = collisionTuning.scrape;
+    a.vx -= (a.vx - v2 * nx) * s;
+    a.vy -= (a.vy - v2 * ny) * s;
+  }
+  return -vn;
+}
+
+/** Closest point of box `b` to (px, py); `inside` when the point lies within the box. */
+function closestOnBox(b: BoxBody, f: Frame, px: number, py: number) {
+  const dx = px - f.cx;
+  const dy = py - f.cy;
+  const u = dx * f.fx + dy * f.fy;
+  const v = dx * f.lx + dy * f.ly;
+  const cu = Math.max(-b.halfL, Math.min(b.halfL, u));
+  const cv = Math.max(-b.halfW, Math.min(b.halfW, v));
+  return { x: f.cx + f.fx * cu + f.lx * cv, y: f.cy + f.fy * cu + f.ly * cv, u, v, inside: cu === u && cv === v };
+}
+
+/**
+ * Overlap of box `b` with circle (cx, cy, r): normal pointing from the circle
+ * to the box, depth and contact point, or null.
+ */
+export function boxCircleContact(b: BoxBody, cx: number, cy: number, r: number) {
+  const f = frame(b);
+  const q = closestOnBox(b, f, cx, cy);
+  if (!q.inside) {
+    const dx = q.x - cx;
+    const dy = q.y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) return null;
+    const d = Math.sqrt(d2) || 1e-6;
+    return { nx: dx / d, ny: dy / d, pen: r - d, px: q.x, py: q.y };
+  }
+  // Circle centre inside the box: push out through the nearest side.
+  const du = b.halfL - Math.abs(q.u);
+  const dv = b.halfW - Math.abs(q.v);
+  if (du < dv) {
+    const s = q.u > 0 ? -1 : 1;
+    return { nx: f.fx * s, ny: f.fy * s, pen: du + r, px: cx, py: cy };
+  }
+  const s = q.v > 0 ? -1 : 1;
+  return { nx: f.lx * s, ny: f.ly * s, pen: dv + r, px: cx, py: cy };
+}
+
+export function collideCircle(b: BoxBody, c: StaticCircle): number {
+  const k = boxCircleContact(b, c.x, c.y, c.r);
+  if (!k) return 0;
+  return resolveContact(b, null, k.nx, k.ny, k.pen, k.px, k.py, collisionTuning.bounce);
+}
+
+/** Overlap of a box with a wall segment (separating axis test), pushing the box to the side its centre is on. */
+export function boxSegmentContact(b: BoxBody, w: WallSegment) {
+  const f = frame(b);
+  const sx = w.bx - w.ax;
+  const sy = w.by - w.ay;
+  const sl = Math.hypot(sx, sy) || 1;
+  const wnx = -sy / sl;
+  const wny = sx / sl;
+  const axes: [number, number, boolean][] = [
+    [wnx, wny, true],
+    [f.fx, f.fy, false],
+    [f.lx, f.ly, false],
+  ];
+  let best = Infinity;
+  let bnx = 0;
+  let bny = 0;
+  let wallAxis = false;
+  for (const [nx, ny, isWall] of axes) {
+    const c = f.cx * nx + f.cy * ny;
+    const r = projRadius(b, f, nx, ny);
+    const pa = w.ax * nx + w.ay * ny;
+    const pb = w.bx * nx + w.by * ny;
+    const lo = Math.min(pa, pb);
+    const hi = Math.max(pa, pb);
+    const overA = c + r - lo; // push towards -n
+    const overB = hi - (c - r); // push towards +n
+    if (overA <= 0 || overB <= 0) return null;
+    let pen: number;
+    let s: number;
+    if (isWall) {
+      // Always back to the side the car's centre is on.
+      s = (b.x - w.ax) * nx + (b.y - w.ay) * ny >= 0 ? 1 : -1;
+      pen = s > 0 ? overB : overA;
+    } else if (overA < overB) {
+      s = -1;
+      pen = overA;
+    } else {
+      s = 1;
+      pen = overB;
+    }
+    if (pen < best) {
+      best = pen;
+      bnx = nx * s;
+      bny = ny * s;
+      wallAxis = isWall;
+    }
+  }
+  let px: number;
+  let py: number;
+  if (wallAxis) {
+    // The box corner (or flat side) deepest into the wall.
+    ({ x: px, y: py } = deepestPoint(boxCorners(b), bnx, bny));
+  } else {
+    // A wall end poking into the side of the box.
+    const da = w.ax * bnx + w.ay * bny;
+    const db = w.bx * bnx + w.by * bny;
+    px = da > db ? w.ax : w.bx;
+    py = da > db ? w.ay : w.by;
+  }
+  return { nx: bnx, ny: bny, pen: best, px, py };
+}
+
+export function collideSegment(b: BoxBody, w: WallSegment): number {
+  const k = boxSegmentContact(b, w);
+  if (!k) return 0;
+  return resolveContact(b, null, k.nx, k.ny, k.pen, k.px, k.py, collisionTuning.bounce);
+}
+
+/** Overlap of two boxes (separating axis test): normal from b to a, depth and contact point. */
+export function boxBoxContact(a: BoxBody, b: BoxBody) {
+  const fa = frame(a);
+  const fb = frame(b);
+  const dx = fb.cx - fa.cx;
+  const dy = fb.cy - fa.cy;
+  let best = Infinity;
+  let nx = 0;
+  let ny = 0;
+  let ofA = false;
+  for (const [ax, ay, isA] of [
+    [fa.fx, fa.fy, true],
+    [fa.lx, fa.ly, true],
+    [fb.fx, fb.fy, false],
+    [fb.lx, fb.ly, false],
+  ] as [number, number, boolean][]) {
+    const d = dx * ax + dy * ay;
+    const over = projRadius(a, fa, ax, ay) + projRadius(b, fb, ax, ay) - Math.abs(d);
+    if (over <= 0) return null;
+    if (over < best) {
+      best = over;
+      // Pointing from b to a.
+      nx = d > 0 ? -ax : ax;
+      ny = d > 0 ? -ay : ay;
+      ofA = isA;
+    }
+  }
+  // Contact: on a face of A, the corner of B deepest into A; on a face of B, the corner of A deepest into B.
+  const p = ofA ? deepestPoint(boxCorners(b), -nx, -ny) : deepestPoint(boxCorners(a), nx, ny);
+  return { nx, ny, pen: best, px: p.x, py: p.y };
+}
+
+/** Two cars bumping: separated by mass, impulse at the touching corner, a little spin for both. */
+export function collideBodies(a: BoxBody, b: BoxBody): number {
+  const R = a.radius + b.radius;
+  const ddx = a.x - b.x;
+  const ddy = a.y - b.y;
+  if (ddx * ddx + ddy * ddy >= R * R) return 0;
+  const k = boxBoxContact(a, b);
+  if (!k) return 0;
+  return resolveContact(a, b, k.nx, k.ny, k.pen, k.px, k.py, collisionTuning.carBounce);
 }
 
 /** Uniform grid so each car only tests nearby walls and props. */

@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { mulberry32, PROP_ROOFS, propExtent, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
+import { isScatterDecor } from "./decorLayout";
+import { inClearing } from "./themeDecor";
+import { lerp, lerpAngle, mulberry32, PROP_DYNAMICS, PROP_ROOFS, propExtent, type DynProp, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
 
 type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus" | "ring";
 type MatKey = "matte" | "shiny" | "metal" | "glow";
@@ -475,18 +477,44 @@ function resolveColors(kind: PropKind, parts: Part[], rng: () => number): number
  * Props a car can reach are separate meshes so their tall parts can fade
  * when a car is close. Decoration outside the barriers is instanced.
  */
+/** A loose object's scene nodes: position/yaw, fall direction, tipping, rolling. */
+interface LooseView {
+  outer: THREE.Group;
+  aim: THREE.Group;
+  tip: THREE.Group;
+  restore: THREE.Group;
+  roll: THREE.Group;
+  /** Half the object's height and how far it sinks once lying on its side. */
+  half: number;
+  drop: number;
+  ball: boolean;
+  /** 0 = standing, 1 = lying. */
+  fall: number;
+  rolled: number;
+  radius: number;
+}
+
+const tmpAxis = new THREE.Vector3();
+const tmpRoll = new THREE.Quaternion();
+
 export class PropsView {
   readonly group = new THREE.Group();
   private fading: FadingProp[] = [];
+  /** Loose objects by their index in `track.props`. */
+  private loose = new Map<number, LooseView>();
 
   constructor(track: Track) {
     const rng = mulberry32(1234);
     const instanced = new Map<string, { geo: GeoKey; mat: MatKey; items: { m: THREE.Matrix4; c: THREE.Color }[] }>();
 
-    for (const p of track.props) {
+    track.props.forEach((p, index) => {
       const parts = partsFor(p.kind);
       const colors = resolveColors(p.kind, parts, rng);
-      if (p.reachable) {
+      // Random decoration makes way for the theme motif and scenes.
+      if (isScatterDecor(track, index) && inClearing(track, p.x, p.y, propExtent(p.kind, p.scale))) return;
+      if (p.dynamic) {
+        this.addLoose(p, index, parts, colors);
+      } else if (p.reachable) {
         const fadeMats: THREE.Material[] = [];
         const roofOpacity = PROP_ROOFS[p.kind]?.opacity ?? 1;
         parts.forEach((part, idx) => {
@@ -522,7 +550,7 @@ export class PropsView {
           entry.items.push({ m: partMatrix(p, part).clone(), c });
         });
       }
-    }
+    });
 
     for (const { geo, mat, items } of instanced.values()) {
       const mesh = new THREE.InstancedMesh(GEOS[geo], material(mat, 0xffffff), items.length);
@@ -533,6 +561,97 @@ export class PropsView {
       mesh.castShadow = mat !== "glow";
       mesh.receiveShadow = true;
       this.group.add(mesh);
+    }
+  }
+
+  /**
+   * A loose object as nested groups, so it can slide and spin (outer), fall
+   * over the way it was pushed (aim + tip) and roll like a ball (roll).
+   */
+  private addLoose(p: PlacedProp, index: number, parts: Part[], colors: number[]): void {
+    const outer = new THREE.Group();
+    const aim = new THREE.Group();
+    const tip = new THREE.Group();
+    const restore = new THREE.Group();
+    const roll = new THREE.Group();
+    const body = new THREE.Group();
+    outer.add(aim);
+    aim.add(tip);
+    tip.add(restore);
+    restore.add(roll);
+    roll.add(body);
+    const local = { ...p, x: 0, y: 0, yaw: 0 };
+    parts.forEach((part, idx) => {
+      const mesh = new THREE.Mesh(GEOS[part.geo], material(part.mat ?? "matte", colors[idx]));
+      partMatrix(local, part).decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      body.add(mesh);
+    });
+    const box = new THREE.Box3().setFromObject(body);
+    const height = Math.max(0.1, box.max.y - Math.max(0, box.min.y));
+    const half = height / 2;
+    const radius = propExtent(p.kind, p.scale);
+    const ball = PROP_DYNAMICS[p.kind]?.rolls === "ball";
+    // Spin and fall around the middle of the object, not its foot.
+    tip.position.y = half;
+    body.position.y = -half;
+    outer.position.set(p.x, 0, -p.y);
+    outer.rotation.y = p.yaw;
+    this.group.add(outer);
+    this.loose.set(index, {
+      outer,
+      aim,
+      tip,
+      restore,
+      roll,
+      half,
+      drop: Math.max(0, half - Math.min(radius, half)),
+      ball,
+      fall: 0,
+      rolled: 0,
+      radius: Math.max(0.2, radius),
+    });
+  }
+
+  /** Puts loose objects where the sim has them (interpolated between ticks). */
+  sync(props: DynProp[], alpha: number, dt: number): void {
+    for (const d of props) {
+      const v = this.loose.get(d.index);
+      if (!v) continue;
+      const x = lerp(d.prev.x, d.x, alpha);
+      const y = lerp(d.prev.y, d.y, alpha);
+      v.outer.position.set(x, 0, -y);
+      if (v.ball) {
+        // Balls roll: turn around the axis across the direction of travel.
+        const dist = d.rolled - v.rolled;
+        v.rolled = d.rolled;
+        const sp = Math.hypot(d.vx, d.vy);
+        if (dist > 1e-4 && sp > 1e-4) {
+          tmpAxis.set(-d.vy / sp, 0, -d.vx / sp);
+          tmpRoll.setFromAxisAngle(tmpAxis, dist / v.radius);
+          v.roll.quaternion.premultiply(tmpRoll);
+        }
+      } else {
+        v.outer.rotation.y = lerpAngle(d.prev.yaw, d.yaw, alpha);
+      }
+      if (d.tipped && v.fall < 1) {
+        if (v.fall === 0) {
+          // Fall direction relative to the object, fixed at the moment it tipped.
+          const a = d.tipDir - (v.ball ? 0 : d.yaw);
+          v.aim.rotation.y = a;
+          v.restore.rotation.y = -a;
+        }
+        v.fall = Math.min(1, v.fall + dt / 0.3);
+        // Ease in like something heavy falling over.
+        const e = v.fall * v.fall;
+        v.tip.rotation.z = (-Math.PI / 2) * e;
+        v.tip.position.y = v.half - v.drop * e;
+      } else if (!d.tipped && v.fall > 0) {
+        v.fall = 0;
+        v.tip.rotation.z = 0;
+        v.tip.position.y = v.half;
+      }
     }
   }
 

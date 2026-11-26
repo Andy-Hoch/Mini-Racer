@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildTrack,
+  carBody,
   carById,
   carParams,
   collideCircle,
@@ -27,7 +28,7 @@ describe("surfaces and zones", () => {
 
   it("keeps much more sideways slide on a slick surface", () => {
     const p = carParams(carById("flitzer"));
-    const onRoad: CarState = { x: 0, y: 0, vx: 0, vy: 20, heading: 0, radius: 1.6, mass: 1 };
+    const onRoad: CarState = { ...carBody(0, 0, 0, { halfL: 1.95, halfW: 0.95, offX: 0 }, 1), vy: 20 };
     const onMilk: CarState = { ...onRoad };
     for (let i = 0; i < 40; i++) {
       stepCar(onRoad, NO_INPUT, p, SURFACES.road, 1 / 60);
@@ -45,7 +46,7 @@ describe("rotated props", () => {
     // A point 3.5 units along the pencil's axis must be covered.
     const x = pencil.x + Math.cos(pencil.yaw) * 3.5;
     const y = pencil.y + Math.sin(pencil.yaw) * 3.5;
-    const car: CarState = { x, y, vx: 0, vy: 0, heading: 0, radius: 1, mass: 1 };
+    const car: CarState = carBody(x, y, 0, { halfL: 1, halfW: 1, offX: 0 }, 1);
     let pushed = 0;
     for (const c of pencil.colliders) pushed += collideCircle(car, c) >= 0 && Math.hypot(car.x - x, car.y - y) > 0 ? 1 : 0;
     expect(Math.hypot(car.x - x, car.y - y)).toBeGreaterThan(0.5);

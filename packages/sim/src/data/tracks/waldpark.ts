@@ -7,7 +7,7 @@ import type { TrackDef } from "../../track";
  */
 export const WALDPARK: TrackDef = {
   id: "waldpark",
-  version: 2,
+  version: 3,
   name: "Waldpark",
   description: "Die große Runde: breite Kurven, eine Eiche mitten im Weg, ein Waldweg als Abkürzung und eine schmale Holzbrücke.",
   points: [
@@ -43,8 +43,11 @@ export const WALDPARK: TrackDef = {
     road: 0x55585e,
     curbA: 0xe0412f,
     curbB: 0xf4f1ea,
-    barrierA: 0xe0412f,
-    barrierB: 0xf4f1ea,
+    barrierA: 0x9a9d96,
+    barrierB: 0x7d8079,
+    // Field stones with gaps between them; the invisible barrier still holds.
+    barrierStyle: "stones",
+    barrierColors: [0x9a9d96, 0x84877f, 0xb3b1a8, 0x6f726b, 0xa39a8a],
   },
   shortcuts: [
     {
@@ -77,5 +80,6 @@ export const WALDPARK: TrackDef = {
     runoffObstacles: 26,
     kinds: ["tree", "tree", "pine", "pine", "bush", "rock"],
     margin: 2.5,
+    loose: { kinds: ["tires"], count: 8 },
   },
 };

@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { buildTrack, mulberry32, TRACKS, type WallRun } from "@mini-racer/sim";
+import { BARRIER_GAPS, barrierLayout, MAX_OFFSET, type BarrierLook } from "../src/render/barrierLayout";
+
+const straight: WallRun = {
+  points: Array.from({ length: 101 }, (_, i) => ({ x: i * 2, y: 0 })),
+  closed: false,
+  outwardLeft: true,
+  outer: true,
+};
+
+describe("barrier pieces", () => {
+  for (const style of ["blocks", "books", "presents", "stones"] as BarrierLook[]) {
+    it(`${style}: pieces stand apart with natural gaps, never overlapping`, () => {
+      const items = barrierLayout([straight], style, 5, mulberry32(3));
+      // Group pieces that belong together (a stack, a row of books) by their footprint along the run.
+      // Only the front row (second-row partners stand behind and belong to their group).
+      const ground = items.filter((i) => i.base === 0 && i.offset <= MAX_OFFSET);
+      const spans = ground.map((i) => [i.x - i.len / 2, i.x + i.len / 2]).sort((a, b) => a[0] - b[0]);
+      const groups: number[][] = [];
+      for (const s of spans) {
+        const g = groups[groups.length - 1];
+        if (g && s[0] < g[1] + 0.1) g[1] = Math.max(g[1], s[1]);
+        else groups.push([s[0], s[1]]);
+      }
+      expect(groups.length).toBeGreaterThan(20);
+      const [gMin, gMax] = BARRIER_GAPS[style]!;
+      for (let k = 1; k < groups.length; k++) {
+        const gap = groups[k][0] - groups[k - 1][1];
+        expect(gap).toBeGreaterThan(gMin * 0.7);
+        expect(gap).toBeLessThan(gMax + 1);
+      }
+    });
+  }
+
+  it("pieces never stand in front of the barrier line, but are not all on one line either", () => {
+    for (const style of ["blocks", "presents", "stones", "books"] as BarrierLook[]) {
+      const items = barrierLayout([straight], style, 5, mulberry32(9));
+      for (const it of items) {
+        // outwardLeft: away from the road is +y; the inner face may touch the line, never cross it.
+        expect(it.y - it.depth / 2, style).toBeGreaterThan(-0.4);
+        expect(it.offset, style).toBeGreaterThanOrEqual(0);
+      }
+      const first = items.filter((i) => i.offset <= MAX_OFFSET);
+      const offsets = first.map((i) => i.offset);
+      expect(Math.max(...offsets) - Math.min(...offsets), style).toBeGreaterThan(0.6);
+      expect(Math.max(...offsets), style).toBeLessThanOrEqual(MAX_OFFSET);
+      // Some pieces get a partner behind them.
+      expect(items.some((i) => i.offset > MAX_OFFSET), style).toBe(true);
+    }
+  });
+
+  it("kerbs, planks and tile edges run on without gaps", () => {
+    for (const style of ["kerb", "planks", "tileEdge"] as BarrierLook[]) {
+      const items = barrierLayout([straight], style, 3, mulberry32(1));
+      expect(items.length).toBe(100);
+    }
+  });
+
+  it("works on every real track", () => {
+    for (const def of TRACKS) {
+      const t = buildTrack(def);
+      const items = barrierLayout(t.wallRuns, def.theme.barrierStyle ?? "kerb", 5, mulberry32(1));
+      expect(items.length, def.id).toBeGreaterThan(50);
+      expect(items.every((i) => Number.isFinite(i.x) && Number.isFinite(i.y)), def.id).toBe(true);
+    }
+  });
+});

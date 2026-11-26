@@ -18,7 +18,7 @@ function trainRing(cx: number, cy: number, r: number, pieces: number): PropDef[]
  */
 export const WEIHNACHTEN: TrackDef = {
   id: "weihnachten",
-  version: 2,
+  version: 3,
   name: "Unterm Weihnachtsbaum",
   description: "Lange schnelle Kurve unter den Tannenzweigen, eine enge Geschenke-Lücke und die Geschenke-Gasse als Abkürzung.",
   points: [
@@ -103,11 +103,12 @@ export const WEIHNACHTEN: TrackDef = {
   ],
   scatter: {
     seed: 24,
-    outside: 50,
+    outside: 40,
     runoffObstacles: 8,
     kinds: ["ornament"],
     decorKinds: ["present", "present", "ornament", "nutcracker"],
     margin: 1.5,
     scale: [0.8, 0.95],
+    loose: { kinds: ["ornament", "present", "nutcracker"], count: 5, onRoad: true },
   },
 };

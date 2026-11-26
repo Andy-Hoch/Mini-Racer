@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import type { CarShape, CarTuning } from "@mini-racer/sim";
-import { carLook, type CarLook, type Layout, type Part, type PartMat, type WheelSpec } from "./carParts";
+import { carLook, type CarLook, type Layout, type Part, type PartMat, type WheelSpec } from "@mini-racer/sim";
 import { std } from "./util";
 
 /**
- * Builds a car from its look (see carParts.ts) in two levels of detail:
+ * Builds a car from its look (see carLook.ts in the sim) in two levels of detail:
  * "race" is the simple toy model for the track, "showroom" the detailed
  * low-poly model for the workshop. Both use the same parts table.
  */

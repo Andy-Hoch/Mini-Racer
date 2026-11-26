@@ -61,7 +61,8 @@ body {
 }
 
 .screen.results,
-.screen.pause {
+.screen.pause,
+.screen.settings {
   background: rgba(20, 26, 20, 0.45);
 }
 
@@ -588,6 +589,63 @@ button {
   text-transform: uppercase;
   -webkit-text-stroke: 2px var(--ink);
   text-shadow: 4px 4px 0 var(--ink);
+}
+
+.hud-warn {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  display: none;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 22px 10px 14px;
+  border-radius: 999px;
+  background: #e8452c;
+  color: #fff;
+  font-size: 28px;
+  font-weight: 900;
+  font-style: italic;
+  text-transform: uppercase;
+  box-shadow: 4px 4px 0 var(--ink);
+  border: 3px solid var(--ink);
+  animation: warn-pulse 0.9s ease-in-out infinite;
+}
+
+.hud-warn.on {
+  display: flex;
+}
+
+.hud-warn svg {
+  width: 38px;
+  height: 38px;
+}
+
+@keyframes warn-pulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.07);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-warn {
+    animation: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .hud-warn {
+    font-size: 20px;
+    top: 40%;
+  }
+  .hud-warn svg {
+    width: 28px;
+    height: 28px;
+  }
 }
 
 .hud-center small {
@@ -1216,5 +1274,282 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .ws-paints .paint {
     transition: none;
+  }
+}
+
+/* ---------- Settings ---------- */
+
+.screen.settings {
+  background: rgba(29, 34, 48, 0.25);
+}
+
+.range {
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 6px 0 2px;
+}
+
+.range-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* ---------- Start page ---------- */
+
+/* The panel scrolls; header and start button stay put at its edges. */
+.panel.menu-panel {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.menu-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -24px;
+  padding: 18px 24px 12px;
+  background: rgba(255, 250, 240, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 2px solid var(--line);
+}
+
+.menu-head .tagline {
+  margin: 6px 0 10px;
+}
+
+.menu-head .xp-meter {
+  gap: 10px;
+}
+
+.xp-title {
+  font-weight: 800;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.menu-head .xp-bar {
+  height: 6px;
+  max-width: 220px;
+}
+
+.icon-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: #fff;
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: 0 3px 0 var(--ink);
+  flex: none;
+}
+
+.icon-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.icon-btn:focus-visible {
+  outline: 3px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.menu-start {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin: 12px -24px 0;
+  padding: 12px 24px 16px;
+  background: rgba(255, 250, 240, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 2px solid var(--line);
+}
+
+.menu-start .btn.big {
+  margin-top: 0;
+}
+
+/* Rows of cards that scroll sideways. */
+.rail-wrap {
+  position: relative;
+  margin: 0 -24px;
+}
+
+.rail {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding: 0 24px;
+  padding: 4px 24px 12px;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+
+.rail > * {
+  scroll-snap-align: start;
+  flex: none;
+}
+
+.rail-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  margin-top: -22px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+  background: #fff;
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 0 var(--ink);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.rail-arrow.prev {
+  left: 6px;
+}
+
+.rail-arrow.next {
+  right: 6px;
+}
+
+@media (hover: hover) {
+  .rail-wrap:hover .rail-arrow {
+    opacity: 1;
+  }
+}
+
+/* Car cards: the car as a picture, the action below. */
+.car-card {
+  width: 168px;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+
+.car-card.active {
+  border-color: var(--ink);
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.car-pick {
+  border: 0;
+  background: none;
+  padding: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  border-radius: 8px;
+}
+
+.car-pick:focus-visible {
+  outline: 3px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.car-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at 50% 70%, #f1ebdd 0%, #e3dccb 70%);
+  display: block;
+}
+
+.car-card.locked .car-thumb {
+  opacity: 0.85;
+}
+
+.car-name {
+  font-size: 15px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.car-card .btn.small {
+  min-width: 70%;
+  white-space: nowrap;
+}
+
+/* Track cards in the row. */
+.rail.tracks .track {
+  width: 200px;
+}
+
+.rail.tracks .track-map {
+  aspect-ratio: 440 / 280;
+}
+
+.track.locked .track-map {
+  filter: grayscale(0.7) brightness(0.8);
+}
+
+@media (max-width: 640px) {
+  .panel.menu-panel {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .menu-head,
+  .menu-start,
+  .rail-wrap {
+    margin-left: -16px;
+    margin-right: -16px;
+  }
+  .menu-head,
+  .menu-start {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .rail {
+    padding-left: 16px;
+    padding-right: 16px;
+    scroll-padding: 0 16px;
+  }
+  .menu-head .menu-top {
+    flex-wrap: nowrap;
+  }
+  .menu-head .logo {
+    font-size: 28px;
+  }
+  .menu-head .tagline {
+    font-size: 13px;
+    margin: 4px 0 8px;
+  }
+  .menu-head .coins.big {
+    font-size: 18px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 17px;
+  }
+  .car-card {
+    width: 146px;
+  }
+  .car-card .btn.small {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .rail.tracks .track {
+    width: 170px;
   }
 }

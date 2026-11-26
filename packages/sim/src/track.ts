@@ -1,6 +1,7 @@
 import { SpatialGrid, type StaticCircle, type WallSegment } from "./collision";
 import { mulberry32, type Vec2 } from "./math";
 import type { SurfaceId } from "./physics";
+import { isDynamic } from "./dynamics";
 import { PROP_SHAPES, propExtent, type PropKind } from "./props";
 
 /**
@@ -68,7 +69,7 @@ export interface Zone {
 
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
-export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents";
+export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones";
 export type Lighting = "outdoor" | "indoor" | "cozy";
 
 export interface TrackTheme {
@@ -131,6 +132,11 @@ export interface TrackDef {
     margin: number;
     /** Size range for scattered props. */
     scale?: [number, number];
+    /**
+     * Extra loose things cars can push around: in the runoff, or (`onRoad`)
+     * lying at the road edge where the runoff is too narrow.
+     */
+    loose?: { kinds: PropKind[]; count: number; onRoad?: boolean };
   };
 }
 
@@ -153,6 +159,8 @@ export interface PlacedProp {
   reachable: boolean;
   /** Stands on the road on purpose. */
   island: boolean;
+  /** Loose: cars can push it around (marbles, blocks, ...). Lives in the world, not in the grid. */
+  dynamic: boolean;
 }
 
 /** A sampled centreline with widths: the main loop or a side road. */
@@ -641,19 +649,19 @@ export function buildTrack(def: TrackDef): Track {
     return { surface: z.surface, look: z.look, x: p.x, y: p.y, rx: z.rx, ry: z.ry ?? z.rx, rot: (z.rot ?? 0) + p.baseYaw };
   });
   track.props = placeProps(track);
-  track.blocked = islandRanges(track);
-  track.islands = track.props.filter((p) => p.island).flatMap((p) => p.colliders);
+  // Fixed islands only: loose ones move, the world keeps track of those.
+  track.islands = track.props.filter((p) => p.island && !p.dynamic).flatMap((p) => p.colliders);
+  track.blocked = islandRanges(track, track.islands);
   for (const w of walls) track.grid.addWall(w);
-  for (const p of track.props) for (const c of p.colliders) track.grid.addCircle(c);
+  for (const p of track.props) if (!p.dynamic) for (const c of p.colliders) track.grid.addCircle(c);
   return track;
 }
 
-/** Lateral ranges each island occupies near every main sample (for the computer drivers). */
-function islandRanges(t: Track): ([number, number][] | null)[] {
+/** Lateral ranges the given obstacles occupy near every main sample (for the computer drivers). */
+export function islandRanges(t: Track, circles: StaticCircle[]): ([number, number][] | null)[] {
   const out: ([number, number][] | null)[] = new Array(t.count).fill(null);
-  for (const p of t.props) {
-    if (!p.island) continue;
-    for (const c of p.colliders) {
+  {
+    for (const c of circles) {
       for (let i = 0; i < t.count; i++) {
         const vx = c.x - t.xs[i];
         const vy = c.y - t.ys[i];
@@ -744,7 +752,8 @@ function makeProp(
     y: y + (lx * s + ly * c) * scale,
     r: r * scale,
   }));
-  return { kind, x, y, yaw, scale, colliders, solid: colliders.length > 0, reachable, island };
+  const solid = colliders.length > 0;
+  return { kind, x, y, yaw, scale, colliders, solid, reachable, island, dynamic: isDynamic({ kind, reachable, solid }) };
 }
 
 function placeProps(t: Track): PlacedProp[] {
@@ -766,35 +775,38 @@ function placeProps(t: Track): PlacedProp[] {
     !out.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 1.2);
 
   // Obstacles in the runoff zone, never on a road, kept away from the start grid and side roads.
-  let placed = 0;
-  let guard = 0;
-  while (placed < sc.runoffObstacles && guard++ < 5000) {
-    const i = Math.floor(rng() * t.count);
-    if (i < 12 || i > t.count - 25) continue;
-    const kind = pick(sc.kinds);
-    const scale = smin + rng() * (smax - smin);
-    const ext = propExtent(kind, scale);
-    const side = rng() < 0.5 ? 1 : -1;
-    const lo = t.hw[i] + 1.2 + ext;
-    const hi = t.hw[i] + t.ro[i] - ext - 0.3;
-    if (hi <= lo) continue;
-    const off = lo + rng() * (hi - lo);
-    const x = t.xs[i] + t.nx[i] * off * side;
-    const y = t.ys[i] + t.ny[i] * off * side;
-    // Must not reach any road (tight curves, side roads) or other props.
-    if (roadClearance(t, x, y) < 1 + ext) continue;
-    if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 2)) continue;
-    if (!clearOf(x, y, ext)) continue;
-    const yaw = Math.atan2(t.ty[i], t.tx[i]) + (rng() - 0.5) * 0.6;
-    out.push(makeProp(kind, x, y, yaw, scale, true));
-    placed++;
-  }
+  const placeRunoff = (kinds: PropKind[], count: number, rnd: () => number) => {
+    let placed = 0;
+    let guard = 0;
+    while (placed < count && guard++ < 5000) {
+      const i = Math.floor(rnd() * t.count);
+      if (i < 12 || i > t.count - 25) continue;
+      const kind = kinds[Math.floor(rnd() * kinds.length)];
+      const scale = smin + rnd() * (smax - smin);
+      const ext = propExtent(kind, scale);
+      const side = rnd() < 0.5 ? 1 : -1;
+      const lo = t.hw[i] + 1.2 + ext;
+      const hi = t.hw[i] + t.ro[i] - ext - 0.3;
+      if (hi <= lo) continue;
+      const off = lo + rnd() * (hi - lo);
+      const x = t.xs[i] + t.nx[i] * off * side;
+      const y = t.ys[i] + t.ny[i] * off * side;
+      // Must not reach any road (tight curves, side roads) or other props.
+      if (roadClearance(t, x, y) < 1 + ext) continue;
+      if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 2)) continue;
+      if (!clearOf(x, y, ext)) continue;
+      const yaw = Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 0.6;
+      out.push(makeProp(kind, x, y, yaw, scale, true));
+      placed++;
+    }
+  };
+  placeRunoff(sc.kinds, sc.runoffObstacles, rng);
 
   // Decoration outside the barriers.
   const decor = sc.decorKinds ?? sc.kinds;
   const pad = 70;
-  placed = 0;
-  guard = 0;
+  let placed = 0;
+  let guard = 0;
   while (placed < sc.outside && guard++ < sc.outside * 30) {
     const x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
     const y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
@@ -805,6 +817,32 @@ function placeProps(t: Track): PlacedProp[] {
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
     out.push(makeProp(kind, x, y, rng() * Math.PI * 2, scale, false));
     placed++;
+  }
+  // Loose things last, with their own dice, so the rest of the layout stays put.
+  const lz = sc.loose;
+  if (lz && !lz.onRoad) placeRunoff(lz.kinds, lz.count, mulberry32(sc.seed + 977));
+  if (lz?.onRoad) {
+    const rnd = mulberry32(sc.seed + 977);
+    let placed = 0;
+    let guard = 0;
+    while (placed < lz.count && guard++ < 5000) {
+      const i = Math.floor(rnd() * t.count);
+      if (i < 15 || i > t.count - 25) continue;
+      const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
+      const scale = smin + rnd() * (smax - smin);
+      const ext = propExtent(kind, scale);
+      const side = rnd() < 0.5 ? 1 : -1;
+      // Hugging one edge, so a car always fits past on the other side.
+      const off = (t.hw[i] - ext - 0.2 - rnd() * 1.2) * side;
+      if (t.hw[i] + Math.abs(off) - ext < 2 * 1.9 + 2) continue;
+      const x = t.xs[i] + t.nx[i] * off;
+      const y = t.ys[i] + t.ny[i] * off;
+      if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
+      if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
+      if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
+      out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
+      placed++;
+    }
   }
   return out;
 }

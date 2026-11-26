@@ -1,4 +1,4 @@
-import type { Body } from "./collision";
+import type { BoxBody } from "./collision";
 import type { CarParams } from "./car";
 import { wrapAngle } from "./math";
 
@@ -13,10 +13,11 @@ export interface Input {
 
 export const NO_INPUT: Input = { throttle: false, brake: false, steer: 0, item: false };
 
-export interface CarState extends Body {
-  /** Orientation in radians. Only steering input changes it, never collisions. */
-  heading: number;
-}
+/**
+ * A car's physical state. Orientation is `heading` (radians); steering turns
+ * it, and knocks add a little `spin` that dies off quickly.
+ */
+export type CarState = BoxBody;
 
 export interface Surface {
   grip: number;
@@ -63,10 +64,12 @@ export const physicsTuning = {
   rolling: 2.5,
   /** Turn rate share available when standing still (arcade: you can always rotate). */
   standstillTurn: 0.55,
+  /** How fast spin from a knock dies off (1/s). */
+  spinDamp: 5,
 };
 
 /**
- * Advances one car by dt. The heading changes only through `input.steer`.
+ * Advances one car by dt. The heading changes through `input.steer` and knock spin.
  * Velocity is split into a forward and a sideways part; the sideways part
  * dies off slowly (low grip = long drifts), so the car always slides in the
  * direction it was already travelling while it swings towards its heading.
@@ -82,9 +85,11 @@ export function stepCar(
   const T = physicsTuning;
   const speed = Math.hypot(car.vx, car.vy);
 
-  // 1. Orientation: the only place heading is changed.
+  // 1. Orientation: steering, plus whatever spin a knock left behind.
   const turnFactor = Math.min(1, T.standstillTurn + speed / 10);
-  car.heading = wrapAngle(car.heading + input.steer * p.turnRate * T.turnScale * turnFactor * dt);
+  car.heading = wrapAngle(car.heading + (input.steer * p.turnRate * T.turnScale * turnFactor + car.spin) * dt);
+  car.spin *= Math.exp(-T.spinDamp * dt);
+  if (Math.abs(car.spin) < 1e-3) car.spin = 0;
 
   const fx = Math.cos(car.heading);
   const fy = Math.sin(car.heading);

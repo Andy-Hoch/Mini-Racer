@@ -8,7 +8,7 @@ import type { TrackDef } from "../../track";
  */
 export const SCHREIBTISCH: TrackDef = {
   id: "schreibtisch",
-  version: 2,
+  version: 3,
   name: "Schreibtisch-Chaos",
   description: "Schmale Lineal-Gerade zwischen Büchern, ein Stiftebecher im Weg und ein Tunnel durch die Tesafilm-Rolle.",
   points: [
@@ -85,11 +85,12 @@ export const SCHREIBTISCH: TrackDef = {
   ],
   scatter: {
     seed: 23,
-    outside: 45,
+    outside: 35,
     runoffObstacles: 8,
     kinds: ["eraser", "paperclip", "tapeRoll"],
     decorKinds: ["books", "pencil", "pencil", "eraser", "tapeRoll", "paperclip", "mug"],
     margin: 1.5,
     scale: [0.85, 1.1],
+    loose: { kinds: ["eraser", "tapeRoll", "pencil"], count: 5, onRoad: true },
   },
 };

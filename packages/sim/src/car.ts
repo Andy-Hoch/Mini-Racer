@@ -46,7 +46,6 @@ export interface CarParams {
   turnRate: number;
   grip: number;
   mass: number;
-  radius: number;
 }
 
 const TUNE_STEP = 0.6;
@@ -66,6 +65,5 @@ export function carParams(def: CarDef, tuning: CarTuning = NO_TUNING): CarParams
     turnRate: 2.3 + steering * 0.24,
     grip: 0.55 + grip * 0.33,
     mass: 0.6 + weight * 0.14,
-    radius: def.shape === "truck" ? 1.9 : def.shape === "soapbox" ? 1.45 : 1.65,
   };
 }

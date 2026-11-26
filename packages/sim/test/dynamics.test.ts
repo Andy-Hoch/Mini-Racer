@@ -1,0 +1,159 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildTrack,
+  carBody,
+
+  CARS,
+  collideCarProp,
+  createWorld,
+  DT,
+  lateralOffset,
+  nearestSample,
+  NO_INPUT,
+  PROP_DYNAMICS,
+  stepWorld,
+  TRACKS,
+  type DynProp,
+  type World,
+} from "../src";
+
+const kinderzimmer = buildTrack(TRACKS.find((t) => t.id === "kinderzimmer")!);
+
+function world(trackId = "kinderzimmer", racers = 1): World {
+  const track = trackId === "kinderzimmer" ? kinderzimmer : buildTrack(TRACKS.find((t) => t.id === trackId)!);
+  return createWorld({
+    track,
+    racers: CARS.slice(0, racers).map((car, i) => ({ name: car.name, isPlayer: i === 0, car, color: 0 })),
+    totalLaps: 3,
+    skipCountdown: true,
+  });
+}
+
+/** Gives a loose object a shove and lets the world run. Returns how far it went. */
+function shove(w: World, d: DynProp, speed: number, seconds: number): number {
+  const x0 = d.x;
+  const y0 = d.y;
+  const i = nearestSample(w.track, d.x, d.y);
+  d.vx = w.track.tx[i] * speed;
+  d.vy = w.track.ty[i] * speed;
+  d.asleep = false;
+  // Park the car far away so it does not interfere.
+  w.racers[0].state.x = 1e4;
+  for (let k = 0; k < seconds * 60; k++) stepWorld(w, {}, DT);
+  return Math.hypot(d.x - x0, d.y - y0);
+}
+
+describe("loose objects", () => {
+  it("every track has some", () => {
+    for (const def of TRACKS) {
+      const t = buildTrack(def);
+      expect(t.props.filter((p) => p.dynamic).length, def.id).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it("a marble rolls much further than a block after the same shove, and both come to rest", () => {
+    const w = world();
+    const marble = w.props.find((d) => d.kind === "marble")!;
+    const block = w.props.find((d) => d.kind === "block")!;
+    const dm = shove(w, marble, 12, 6);
+    const w2 = world();
+    const db = shove(w2, w2.props.find((d) => d.index === block.index)!, 12, 6);
+    expect(dm).toBeGreaterThan(db * 2);
+    expect(marble.asleep).toBe(true);
+  });
+
+  it("loose objects stay inside the barriers, however hard they are hit", () => {
+    const w = world();
+    for (const d of w.props) {
+      const i = nearestSample(w.track, d.x, d.y);
+      d.vx = -w.track.ny[i] * 30;
+      d.vy = w.track.nx[i] * 30;
+      d.asleep = false;
+    }
+    w.racers[0].state.x = 1e4;
+    for (let k = 0; k < 8 * 60; k++) stepWorld(w, {}, DT);
+    for (const d of w.props) {
+      const i = nearestSample(w.track, d.x, d.y);
+      const lat = Math.abs(lateralOffset(w.track, i, d.x, d.y));
+      expect(lat, `${d.kind}`).toBeLessThan(w.track.hw[i] + w.track.ro[i] + 0.5);
+    }
+  });
+
+  it("a car pushes a block away and keeps most of its own speed against a marble", () => {
+    const w = world();
+    const block = w.props.find((d) => d.kind === "block")!;
+    const car = carBody(block.x - 4, block.y, 0, { halfL: 1.95, halfW: 0.95, offX: 0 }, 1.2);
+    car.vx = 15;
+    for (let k = 0; k < 30; k++) {
+      car.x += car.vx * DT;
+      collideCarProp(car, block);
+    }
+    expect(Math.hypot(block.vx, block.vy)).toBeGreaterThan(5);
+    const marble = w.props.find((d) => d.kind === "marble")!;
+    const car2 = carBody(marble.x - 3, marble.y, 0, { halfL: 1.95, halfW: 0.95, offX: 0 }, 1.2);
+    car2.vx = 15;
+    for (let k = 0; k < 30; k++) {
+      car2.x += car2.vx * DT;
+      collideCarProp(car2, marble);
+    }
+    expect(car2.vx).toBeGreaterThan(12);
+    expect(Math.hypot(marble.vx, marble.vy)).toBeGreaterThan(15);
+  });
+
+  it("a hard hit knocks things over that can fall, a soft one does not", () => {
+    const w = world("weihnachten");
+    const nut = w.props.find((d) => d.kind === "nutcracker")!;
+    expect(PROP_DYNAMICS.nutcracker?.tipSpeed).toBeDefined();
+    const soft = carBody(nut.x - 3, nut.y, 0, { halfL: 1.95, halfW: 0.95, offX: 0 }, 1.2);
+    soft.vx = 3;
+    for (let k = 0; k < 40; k++) {
+      soft.x += soft.vx * DT;
+      collideCarProp(soft, nut);
+    }
+    expect(nut.tipped).toBe(false);
+    const hard = carBody(nut.x - 3.5, nut.y, 0, { halfL: 1.95, halfW: 0.95, offX: 0 }, 1.2);
+    hard.vx = 20;
+    for (let k = 0; k < 20; k++) {
+      hard.x += hard.vx * DT;
+      collideCarProp(hard, nut);
+    }
+    expect(nut.tipped).toBe(true);
+    // It falls the way it was pushed (+x).
+    expect(Math.cos(nut.tipDir)).toBeGreaterThan(0.5);
+  });
+
+  it("is deterministic: the same race twice puts every object in the same place", () => {
+    const run = () => {
+      const w = world("kinderzimmer", 6);
+      for (let k = 0; k < 20 * 60; k++) stepWorld(w, { 0: { ...NO_INPUT, throttle: true } }, DT);
+      return w.props.map((d) => [d.x, d.y, d.yaw]);
+    };
+    expect(run()).toEqual(run());
+  });
+
+  it("a new race starts with everything back in place", () => {
+    const w = world();
+    const marble = w.props.find((d) => d.kind === "marble")!;
+    const home = { x: marble.x, y: marble.y };
+    shove(w, marble, 15, 2);
+    expect(Math.hypot(marble.x - home.x, marble.y - home.y)).toBeGreaterThan(1);
+    const fresh = world();
+    const again = fresh.props.find((d) => d.index === marble.index)!;
+    expect(again.x).toBe(home.x);
+    expect(again.y).toBe(home.y);
+  });
+
+  it("computer drivers still finish a race with things flying around", () => {
+    const track = kinderzimmer;
+    const w = createWorld({
+      track,
+      racers: CARS.map((car) => ({ name: car.name, isPlayer: false, car, color: 0, aiSkill: 0.8 })),
+      totalLaps: 2,
+      skipCountdown: true,
+    });
+    for (let k = 0; k < 240 * 60 && w.phase !== "done"; k++) stepWorld(w, {}, DT);
+    expect(w.racers.every((r) => r.finished)).toBe(true);
+    expect(w.props.some((d) => d.x !== track.props[d.index].x)).toBe(true);
+  });
+
+});

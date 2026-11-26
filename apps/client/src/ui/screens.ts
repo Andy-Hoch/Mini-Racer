@@ -1,6 +1,8 @@
-import { CARS, TRACKS, type CarStats, type Track, type World } from "@mini-racer/sim";
+import { CARS, TRACKS, type Reward, type Track, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getTrackRecord } from "../records";
+import { getProfile, owns, tuningOf } from "../profile";
+import { coinChip, formatCoins, statBars } from "./garage";
 import { getTrack } from "../tracks";
 import { el, formatTime, hex } from "./format";
 
@@ -53,14 +55,6 @@ function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
   ctx.stroke();
 }
 
-const STAT_LABELS: [keyof CarStats, string][] = [
-  ["speed", "Tempo"],
-  ["accel", "Beschleunigung"],
-  ["steering", "Lenkung"],
-  ["grip", "Grip"],
-  ["weight", "Gewicht"],
-];
-
 const PAINTS = [0xe8452c, 0x2d6cdf, 0xf2b134, 0x3f9b4b, 0xf6a6c8, 0x9b59d0, 0x222831, 0xf4f1ea];
 
 const STORE_KEY = "mini-racer.settings";
@@ -79,7 +73,7 @@ export function loadSettings(): RaceSettings {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
     const s = { ...fallback, ...JSON.parse(raw) } as RaceSettings;
-    if (!CARS.some((c) => c.id === s.carId)) s.carId = fallback.carId;
+    if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
     return s;
@@ -88,7 +82,7 @@ export function loadSettings(): RaceSettings {
   }
 }
 
-function saveSettings(s: RaceSettings): void {
+export function saveSettings(s: RaceSettings): void {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(s));
   } catch {
@@ -119,32 +113,49 @@ function segmented<T extends string | number>(
   return wrap;
 }
 
-export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void): () => void {
+export function showMenu(
+  root: HTMLElement,
+  onStart: (s: RaceSettings) => void,
+  onGarage: (carId: string) => void,
+): () => void {
   const s = loadSettings();
   const screen = el("div", "screen menu");
   const panel = el("div", "panel");
-  panel.append(
-    el("h1", "logo", "Mini<span>-</span>Racer"),
-    el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."),
-  );
+  const top = el("div", "menu-top");
+  top.append(el("h1", "logo", "Mini<span>-</span>Racer"), el("div", "", coinChip(getProfile().coins, "big")));
+  panel.append(top, el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."));
 
-  // Car picker.
-  panel.append(el("div", "field-label", "Auto"));
+  const openGarage = (carId: string) => {
+    saveSettings(s);
+    close();
+    onGarage(carId);
+  };
+
+  // Car picker: own cars to choose, the others lead to the garage.
+  const carHead = el("div", "field-row");
+  const garageBtn = el("button", "btn small", "Garage &amp; Tuning");
+  garageBtn.type = "button";
+  garageBtn.onclick = () => openGarage(s.carId);
+  carHead.append(el("div", "field-label", "Auto"), garageBtn);
+  panel.append(carHead);
   const cars = el("div", "cars");
   const renderCars = () => {
     cars.innerHTML = "";
     for (const c of CARS) {
-      const card = el("button", `car${c.id === s.carId ? " active" : ""}`);
+      const mine = owns(c.id);
+      const card = el("button", `car${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
       card.type = "button";
       const color = c.id === s.carId ? s.color : c.defaultColor;
       card.innerHTML =
-        `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b></div>` +
-        `<div class="car-desc">${c.description}</div>` +
-        STAT_LABELS.map(
-          ([k, label]) =>
-            `<div class="stat"><span>${label}</span><i><em style="width:${c.stats[k] * 10}%"></em></i></div>`,
-        ).join("");
+        `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b>` +
+        (mine ? "" : `<span class="lock">${coinChip(c.price, "small")}</span>`) +
+        `</div><div class="car-desc">${c.description}</div>` +
+        statBars(c.id, mine ? tuningOf(c.id) : null);
       card.onclick = () => {
+        if (!mine) {
+          openGarage(c.id);
+          return;
+        }
         if (s.carId !== c.id) {
           s.carId = c.id;
           s.color = c.defaultColor;
@@ -285,10 +296,22 @@ export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void):
   return close;
 }
 
+/** Coins earned, line by line, and the new balance. */
+function rewardBlock(reward: Reward | null): HTMLElement | null {
+  if (!reward || reward.total <= 0) return null;
+  const box = el("div", "reward");
+  box.innerHTML =
+    reward.lines.map((l) => `<div><span>${l.label}</span>${coinChip(l.coins, "small")}</div>`).join("") +
+    `<div class="reward-total"><span>Verdient</span>${coinChip(reward.total)}</div>` +
+    `<div class="reward-balance">Kontostand: ${formatCoins(getProfile().coins)} Münzen</div>`;
+  return box;
+}
+
 export function showResults(
   root: HTMLElement,
   world: World,
   playerId: number,
+  reward: Reward | null,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -323,6 +346,8 @@ export function showResults(
     table.append(tr);
   }
   panel.append(table);
+  const rb = rewardBlock(reward);
+  if (rb) panel.append(rb);
 
   const row = el("div", "btn-row");
   const again = el("button", "btn primary", "Nochmal");
@@ -358,6 +383,7 @@ export function showTimeTrialResults(
   playerId: number,
   record: number | null,
   newRecord: boolean,
+  reward: Reward | null,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -384,6 +410,8 @@ export function showTimeTrialResults(
     table.append(tr);
   });
   panel.append(table);
+  const rb = rewardBlock(reward);
+  if (rb) panel.append(rb);
 
   const row = el("div", "btn-row");
   const again = el("button", "btn primary", "Nochmal");

@@ -8,6 +8,7 @@ import {
   ghostPose,
   stepWorld,
   TRACKS,
+  uniformTuning,
   type GhostLap,
   type Lighting,
   type RacerSetup,
@@ -24,6 +25,7 @@ import { getTrack } from "./tracks";
 import { Keyboard } from "./input";
 import { Hud } from "./ui/hud";
 import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
+import { tuningOf } from "./profile";
 import { formatTime } from "./ui/format";
 
 export type Difficulty = "easy" | "normal" | "hard";
@@ -39,10 +41,11 @@ export interface RaceSettings {
   laps: number;
 }
 
-const DIFFICULTY: Record<Difficulty, { skill: [number, number]; rubber: number; label: string }> = {
-  easy: { skill: [0.2, 0.45], rubber: 0.5, label: "Leicht" },
-  normal: { skill: [0.5, 0.75], rubber: 1, label: "Normal" },
-  hard: { skill: [0.8, 1], rubber: 1.2, label: "Schwer" },
+/** Per difficulty: computer skill range, catch-up help, their tuning level and the coin multiplier. */
+const DIFFICULTY: Record<Difficulty, { skill: [number, number]; rubber: number; tuning: number; coins: number; label: string }> = {
+  easy: { skill: [0.2, 0.45], rubber: 0.5, tuning: 0, coins: 0.7, label: "Leicht" },
+  normal: { skill: [0.5, 0.75], rubber: 1, tuning: 1, coins: 1, label: "Normal" },
+  hard: { skill: [0.8, 1], rubber: 1.2, tuning: 3, coins: 1.5, label: "Schwer" },
 };
 
 const RIVALS = [
@@ -146,6 +149,10 @@ export class Game {
 
   get isTimeTrial(): boolean {
     return this.mode === "race" && this.lastSettings?.mode === "timeTrial";
+  }
+
+  carColor(carId: string): number {
+    return carById(carId).defaultColor;
   }
 
   get recordTime(): number | null {
@@ -270,9 +277,10 @@ export class Game {
         car,
         color: rival.color,
         aiSkill: diff.skill[1] - (diff.skill[1] - diff.skill[0]) * t,
+        tuning: uniformTuning(diff.tuning),
       });
     }
-    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color });
+    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color, tuning: tuningOf(s.carId) });
     const world = createWorld({ track, racers, totalLaps: s.laps, seed, rubberBand: diff.rubber });
     this.mode = "race";
     this.paused = false;
@@ -283,7 +291,7 @@ export class Game {
 
   /** Alone on the track, endless laps, racing your own best-lap ghost. */
   private startTimeTrial(s: RaceSettings, track: Track): void {
-    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color }];
+    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color, tuning: tuningOf(s.carId) }];
     const world = createWorld({ track, racers, totalLaps: 99, seed: 1, rubberBand: 0 });
     this.mode = "race";
     this.paused = false;

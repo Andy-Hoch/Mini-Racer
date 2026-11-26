@@ -11,6 +11,32 @@ npm test         # Simulationstests (Physik, Runden, KI fährt jede Strecke)
 npm run build    # Typprüfung + Produktions-Build
 ```
 
+## CI und Server-Paket
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) prüft jeden Pull Request und jeden Merge in `main`: `npm ci`, Tests, Typprüfung und Build.
+
+Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server (`linux/arm64` und `linux/arm/v7`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image steckt ein kleiner nginx ohne Root-Rechte, der das Spiel auf Port 8080 ausliefert. Die fertigen Web-Dateien liegen zusätzlich 14 Tage lang als Artefakt `mini-racer-web` am CI-Lauf.
+
+Auf dem Server (Docker mit Compose-Plugin):
+
+```bash
+echo <TOKEN> | docker login ghcr.io -u Andy-Hoch --password-stdin
+```
+
+Das Repo ist privat, deshalb ist auch das Image privat. Als Token reicht ein GitHub-Token (classic) mit dem Recht `read:packages`.
+
+Danach [deploy/docker-compose.yml](deploy/docker-compose.yml) auf den Server kopieren (z. B. mit `scp`) und im selben Ordner starten:
+
+```bash
+docker compose up -d
+```
+
+Das Spiel läuft dann auf `http://<server>:8080`. Nach einem neuen Merge holt dieser Befehl die neue Version:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
 ## Steuerung
 
 | Taste | Wirkung |

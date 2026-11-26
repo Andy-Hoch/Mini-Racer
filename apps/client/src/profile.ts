@@ -5,6 +5,8 @@ import {
   isTrackUnlocked,
   newlyUnlocked,
   NO_TUNING,
+  PAINT_COST,
+  randomPaint,
   START_COINS,
   upgradeCost,
   type CarTuning,
@@ -21,13 +23,28 @@ export interface Profile {
   earned: number;
   /** Experience points: only ever grow, unlock tracks. */
   xp: number;
+  /** Paint per owned car. */
+  paint: Record<string, number>;
 }
 
 const KEY = "mini-racer.profile";
 const listeners = new Set<() => void>();
 
 function fresh(): Profile {
-  return { coins: START_COINS, owned: CARS.filter((c) => c.price === 0).map((c) => c.id), tuning: {}, earned: 0, xp: 0 };
+  const owned = CARS.filter((c) => c.price === 0).map((c) => c.id);
+  const paint: Record<string, number> = {};
+  for (const id of owned) paint[id] = randomPaint();
+  return { coins: START_COINS, owned, tuning: {}, earned: 0, xp: 0, paint };
+}
+
+/** Colour last picked in the old free paint picker (saves from before the paint shop). */
+function oldMenuColor(): { carId: string; color: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem("mini-racer.settings") ?? "null");
+    return s && typeof s.carId === "string" && typeof s.color === "number" ? { carId: s.carId, color: s.color } : null;
+  } catch {
+    return null;
+  }
 }
 
 function load(): Profile {
@@ -40,6 +57,13 @@ function load(): Profile {
     for (const c of CARS) if (c.price === 0 && !p.owned.includes(c.id)) p.owned.push(c.id);
     if (!p.tuning || typeof p.tuning !== "object") p.tuning = {};
     p.xp = Math.max(0, Math.floor(Number(p.xp) || 0));
+    if (!p.paint || typeof p.paint !== "object") p.paint = {};
+    // Every owned car needs a colour: the one from the old menu, else a random one.
+    const old = oldMenuColor();
+    for (const id of p.owned) {
+      if (typeof p.paint[id] === "number") continue;
+      p.paint[id] = old && old.carId === id ? old.color : randomPaint();
+    }
     return p;
   } catch {
     return fresh();
@@ -47,6 +71,11 @@ function load(): Profile {
 }
 
 let profile = load();
+try {
+  localStorage.setItem(KEY, JSON.stringify(profile));
+} catch {
+  /* storage unavailable */
+}
 
 function save(): void {
   try {
@@ -102,6 +131,21 @@ export function buyCar(carId: string): boolean {
   if (owns(carId) || profile.coins < car.price) return false;
   profile.coins -= car.price;
   profile.owned.push(carId);
+  profile.paint[carId] = randomPaint();
+  save();
+  return true;
+}
+
+/** The car's paint (owned cars), or its factory colour. */
+export function paintOf(carId: string): number {
+  return profile.paint[carId] ?? carById(carId).defaultColor;
+}
+
+/** Repaints an owned car for PAINT_COST coins. Returns true on success. */
+export function repaint(carId: string, color: number): boolean {
+  if (!owns(carId) || paintOf(carId) === color || profile.coins < PAINT_COST) return false;
+  profile.coins -= PAINT_COST;
+  profile.paint[carId] = color;
   save();
   return true;
 }

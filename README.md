@@ -63,12 +63,22 @@ docker compose pull && docker compose up -d
 - `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
 
-## Garage, Münzen und Tuning
+## Werkstatt, Münzen und Tuning
+
+Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Im Rennen fährt eine vereinfachte Variante desselben Autos.
+
 
 - **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählen die Rundenzahl und die Schwierigkeit (Leicht ×0,7, Schwer ×1,5) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
 - **Autos kaufen:** Der Flitzer gehört dir von Anfang an, die anderen Autos kosten 400 bis 3.000 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Teure Autos haben teurere Teile. Der Reifen-Modus „Drift“ tauscht Grip gegen längere Drifts und ist kostenlos umschaltbar.
-- **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich.
+- **Sichtbares Tuning:** Tempo (Motor), Beschleunigung (Getriebe) und Grip (Reifen) sieht man am Auto, mit jeder Stufe krasser:
+  - **Tempo:** Endrohr, Doppelauspuff, Lufthutze, Kompressor mit Ansaugtrichtern; auf Stufe 5 Sidepipes und Flammen beim Gasgeben.
+  - **Beschleunigung:** farbige Felgen, breitere Reifen, größere Hinterräder (das Heck hebt sich), Slicks mit rotem Streifen, Wheelie-Bar.
+  - **Grip:** Frontlippe, Entenbürzel, Flügel auf Stützen, Seitenschweller; auf Stufe 5 ein GT-Flügel mit Endplatten, Canards und Diffusor.
+  - Jedes Auto hat eine eigene Note: Die Seifenkiste bekommt Aufziehschlüssel, Rasenmäher-Motor und Düsentriebwerk, der Brummi Chrom-Kamine, Zwillingsreifen und Schmutzfänger, der Eiswagen einen Waffel-Spoiler, die Rakete Seitenbooster und wachsende Leitwerke.
+  - Die Teile stehen als Daten in `apps/client/src/render/carParts.ts`, Rennen und Werkstatt bauen daraus ihr Modell (`carModel.ts`).
+- **Lack:** Jedes Auto kommt in einer zufälligen Farbe. Umlackieren kostet 100 Münzen (12 Farben).
+- **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich. Man sieht es an ihren Autos.
 - **Spielstand:** Liegt im Browser (localStorage). Zum Testen in der Konsole: `profile.cheat(1000)` oder `profile.resetProfile()`.
 
 ## Erfahrung und Strecken

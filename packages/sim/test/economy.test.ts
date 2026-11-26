@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  PAINT_COLORS,
+  PAINT_COST,
+  PAINT_NAMES,
+  randomPaint,
   CARS,
   carById,
   carParams,
@@ -76,5 +80,17 @@ describe("economy", () => {
       const drift = carParams(car, { ...uniformTuning(MAX_TUNING_LEVEL), tireMode: "drift" });
       expect(drift.grip).toBeLessThanOrEqual(base.grip);
     }
+  });
+});
+
+describe("paint", () => {
+  it("offers twelve different colours, each with a name", () => {
+    expect(new Set(PAINT_COLORS).size).toBe(12);
+    for (const c of PAINT_COLORS) expect(PAINT_NAMES[c]).toBeTruthy();
+    expect(PAINT_COST).toBe(100);
+  });
+
+  it("random paint always comes from the palette", () => {
+    for (const v of [0, 0.2, 0.5, 0.999, 1]) expect(PAINT_COLORS).toContain(randomPaint(() => v));
   });
 });

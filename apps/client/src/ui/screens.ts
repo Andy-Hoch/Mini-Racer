@@ -1,60 +1,13 @@
-import { CARS, TRACKS, trackUnlockXp, type Reward, type Track, type World } from "@mini-racer/sim";
+import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getTrackRecord } from "../records";
 import { getProfile, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
-import { coinChip, formatCoins, statBars } from "./garage";
+import { coinChip, formatCoins } from "./garage";
 import { getTrack } from "../tracks";
 import { el, formatTime, hex } from "./format";
+import { drawTrackPreview } from "./trackPreview";
+import { cachedThumb, renderThumbs } from "../render/carThumbs";
 import { xpBlock, xpMeter, type XpGain } from "./progress";
-
-/** Small map of a track: road outline, start line, filled with its floor colour. */
-function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
-  const ctx = cv.getContext("2d")!;
-  const th = t.def.theme;
-  const pad = 12;
-  const b = t.bounds;
-  const scale = Math.min((cv.width - pad * 2) / (b.maxX - b.minX), (cv.height - pad * 2) / (b.maxY - b.minY));
-  const ox = (cv.width - (b.maxX - b.minX) * scale) / 2 - b.minX * scale;
-  const oy = (cv.height - (b.maxY - b.minY) * scale) / 2 + b.maxY * scale;
-  const X = (x: number) => ox + x * scale;
-  const Y = (y: number) => oy - y * scale;
-  ctx.fillStyle = hex(th.ground?.[0] ?? th.grass);
-  ctx.fillRect(0, 0, cv.width, cv.height);
-  const path = new Path2D();
-  for (let i = 0; i <= t.count; i++) {
-    const k = i % t.count;
-    if (i === 0) path.moveTo(X(t.xs[k]), Y(t.ys[k]));
-    else path.lineTo(X(t.xs[k]), Y(t.ys[k]));
-  }
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "rgba(29,34,48,0.85)";
-  ctx.lineWidth = t.def.halfWidth * 2 * scale + 4;
-  ctx.stroke(path);
-  ctx.strokeStyle = hex(th.roadStyle === "tape" ? (th.edgeColor ?? 0xe9d9a6) : th.road);
-  ctx.lineWidth = t.def.halfWidth * 2 * scale;
-  ctx.stroke(path);
-  for (const sc of t.shortcuts) {
-    const sp = new Path2D();
-    for (let i = 0; i < sc.count; i++) {
-      if (i === 0) sp.moveTo(X(sc.xs[i]), Y(sc.ys[i]));
-      else sp.lineTo(X(sc.xs[i]), Y(sc.ys[i]));
-    }
-    ctx.setLineDash([4, 3]);
-    ctx.strokeStyle = "rgba(29,34,48,0.85)";
-    ctx.lineWidth = 3;
-    ctx.stroke(sp);
-    ctx.setLineDash([]);
-  }
-  const g = t.gates[0];
-  ctx.strokeStyle = "#fff";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  const i0 = g.sample;
-  const hw = t.hw[i0];
-  ctx.moveTo(X(t.xs[i0] + t.nx[i0] * hw), Y(t.ys[i0] + t.ny[i0] * hw));
-  ctx.lineTo(X(t.xs[i0] - t.nx[i0] * hw), Y(t.ys[i0] - t.ny[i0] * hw));
-  ctx.stroke();
-}
 
 const STORE_KEY = "mini-racer.settings";
 
@@ -112,19 +65,53 @@ function segmented<T extends string | number>(
   return wrap;
 }
 
+/** A horizontal row of cards that scrolls sideways, with arrow buttons on desktop. */
+function rail(className: string): { wrap: HTMLElement; row: HTMLElement } {
+  const wrap = el("div", "rail-wrap");
+  const row = el("div", `rail ${className}`);
+  const arrow = (dir: -1 | 1) => {
+    const b = el("button", `rail-arrow ${dir < 0 ? "prev" : "next"}`, dir < 0 ? "‹" : "›");
+    b.type = "button";
+    b.tabIndex = -1;
+    b.setAttribute("aria-hidden", "true");
+    b.onclick = () => row.scrollBy({ left: dir * row.clientWidth * 0.8, behavior: "smooth" });
+    return b;
+  };
+  wrap.append(arrow(-1), row, arrow(1));
+  return { wrap, row };
+}
+
+/** Scrolls a rail so the chosen card is in view (without moving the page). */
+function revealIn(row: HTMLElement, card: HTMLElement | null): void {
+  if (!card) return;
+  const left = card.offsetLeft - (row.clientWidth - card.offsetWidth) / 2;
+  row.scrollLeft = Math.max(0, left);
+}
+
 export function showMenu(
   root: HTMLElement,
   onStart: (s: RaceSettings) => void,
   onGarage: (carId: string) => void,
+  onSettings: () => void,
 ): () => void {
   const s = loadSettings();
+  const profile = getProfile();
   const screen = el("div", "screen menu");
-  const panel = el("div", "panel");
+  const panel = el("div", "panel menu-panel");
+
+  // Header, stays at the top while scrolling.
+  const head = el("header", "menu-head");
   const top = el("div", "menu-top");
+  const gear = el("button", "icon-btn", "⚙");
+  gear.type = "button";
+  gear.title = "Einstellungen";
+  gear.setAttribute("aria-label", "Einstellungen");
+  gear.onclick = () => onSettings();
   const status = el("div", "menu-status");
-  status.append(xpMeter(getProfile().xp), el("div", "", coinChip(getProfile().coins, "big")));
+  status.append(el("div", "", coinChip(profile.coins, "big")), gear);
   top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
-  panel.append(top, el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."));
+  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."), xpMeter(profile.xp));
+  panel.append(head);
 
   const openGarage = (carId: string) => {
     saveSettings(s);
@@ -132,66 +119,77 @@ export function showMenu(
     onGarage(carId);
   };
 
-  // Car picker: own cars to choose, the others lead to the garage.
-  const carHead = el("div", "field-row");
-  const garageBtn = el("button", "btn small", "Werkstatt");
-  garageBtn.type = "button";
-  garageBtn.onclick = () => openGarage(s.carId);
-  carHead.append(el("div", "field-label", "Auto"), garageBtn);
-  panel.append(carHead);
-  const cars = el("div", "cars");
+  // Cars: one row, the car itself as a picture, "Tuning" or "Kaufen" below.
+  panel.append(el("div", "field-label spaced", "Auto"));
+  const carRail = rail("cars");
   const renderCars = () => {
-    cars.innerHTML = "";
-    for (const c of CARS) {
+    carRail.row.innerHTML = "";
+    const requests = CARS.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: owns(c.id) }));
+    const imgs: HTMLImageElement[] = [];
+    CARS.forEach((c, i) => {
       const mine = owns(c.id);
-      const card = el("button", `car${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
-      card.type = "button";
-      const color = mine ? paintOf(c.id) : c.defaultColor;
-      card.innerHTML =
-        `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b>` +
-        (mine ? "" : `<span class="lock">${coinChip(c.price, "small")}</span>`) +
-        `</div><div class="car-desc">${c.description}</div>` +
-        statBars(c.id, mine ? tuningOf(c.id) : null);
-      card.onclick = () => {
+      const card = el("div", `car-card${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
+      const pick = el("button", "car-pick");
+      pick.type = "button";
+      pick.setAttribute("aria-pressed", String(c.id === s.carId));
+      const img = el("img", "car-thumb");
+      img.alt = c.name;
+      img.width = 160;
+      img.height = 100;
+      const ready = cachedThumb(requests[i]);
+      if (ready) img.src = ready;
+      imgs.push(img);
+      pick.append(img, el("b", "car-name", c.name));
+      pick.onclick = () => {
         if (!mine) {
           openGarage(c.id);
           return;
         }
         s.carId = c.id;
-        renderCars();
+        carRail.row.querySelectorAll(".car-card").forEach((x, k) => {
+          x.classList.toggle("active", CARS[k].id === c.id);
+          x.querySelector(".car-pick")?.setAttribute("aria-pressed", String(CARS[k].id === c.id));
+        });
       };
-      cars.append(card);
-    }
+      const action = el("button", `btn small${mine ? "" : " primary"}`, mine ? "Tuning" : `Kaufen · ${coinChip(c.price, "inline")}`);
+      action.type = "button";
+      action.onclick = () => openGarage(c.id);
+      card.append(pick, action);
+      carRail.row.append(card);
+    });
+    void renderThumbs(requests).then((urls) => {
+      urls.forEach((u, i) => {
+        if (u && !imgs[i].src) imgs[i].src = u;
+      });
+    });
   };
-  panel.append(cars);
+  panel.append(carRail.wrap);
 
-  // Track picker: cards with a little map of each track.
+  // Tracks: one row of little maps, each in the style of its track.
   panel.append(el("div", "field-label spaced", "Strecke"));
-  const tracks = el("div", "tracks");
+  const trackRail = rail("tracks");
   const renderTracks = () => {
-    tracks.innerHTML = "";
+    trackRail.row.innerHTML = "";
     for (const def of TRACKS) {
       const open = trackUnlocked(def.id);
       const card = el("button", `track${def.id === s.trackId ? " active" : ""}${open ? "" : " locked"}`);
       card.type = "button";
+      card.setAttribute("aria-pressed", String(def.id === s.trackId));
       if (!open) card.setAttribute("aria-disabled", "true");
       const t = getTrack(def.id);
       const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
       const cv = el("canvas", "track-map");
-      cv.width = 160;
-      cv.height = 110;
+      cv.width = 440;
+      cv.height = 280;
       drawTrackPreview(cv, t);
       const rec = getTrackRecord(def.id);
       const recText = !open
         ? `<div class="track-lock">🔒 Frei ab ${formatCoins(trackUnlockXp(def.id))} EP</div>`
         : rec
           ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
-          : "";
-      const info = el(
-        "div",
-        "track-info",
-        `<b>${def.name}</b><span class="badge">${size}</span><div class="track-desc">${def.description}</div>${recText}`,
-      );
+          : `<div class="track-record">Noch kein Rekord</div>`;
+      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${recText}`);
+      card.title = def.description;
       card.append(cv, info);
       card.onclick = () => {
         if (!open) {
@@ -201,13 +199,16 @@ export function showMenu(
           return;
         }
         s.trackId = def.id;
-        renderTracks();
+        trackRail.row.querySelectorAll(".track").forEach((x, k) => {
+          x.classList.toggle("active", TRACKS[k].id === def.id);
+          x.setAttribute("aria-pressed", String(TRACKS[k].id === def.id));
+        });
       };
-      tracks.append(card);
+      trackRail.row.append(card);
     }
   };
   renderTracks();
-  panel.append(tracks);
+  panel.append(trackRail.wrap);
 
   const start = el("button", "btn primary big", "Rennen starten");
   start.type = "button";
@@ -263,26 +264,32 @@ export function showMenu(
   };
   start.onclick = go;
   panel.append(
-    start,
     el(
       "div",
       "controls",
       "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>Esc</b> Pause · Mausrad: Zoom",
     ),
   );
+  // Start button, stays at the bottom while scrolling.
+  const foot = el("div", "menu-start");
+  foot.append(start);
+  panel.append(foot);
 
   renderCars();
   screen.append(panel);
   root.append(screen);
+  revealIn(carRail.row, carRail.row.querySelector(".car-card.active"));
+  revealIn(trackRail.row, trackRail.row.querySelector(".track.active"));
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === "Enter") go();
+    // Enter starts, unless a dialog (settings) is open on top of the menu.
+    if (e.code === "Enter" && !root.querySelector(".screen.settings") && !(e.target instanceof HTMLButtonElement)) go();
   };
   window.addEventListener("keydown", onKey);
   function close() {
     window.removeEventListener("keydown", onKey);
     screen.remove();
   }
-  start.focus();
+  start.focus({ preventScroll: true });
   return close;
 }
 

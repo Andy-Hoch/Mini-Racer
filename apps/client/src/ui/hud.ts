@@ -15,6 +15,11 @@ export class Hud {
   private times = el("div", "hud-times");
   private speed = el("div", "hud-speed");
   private center = el("div", "hud-center");
+  private warn = el(
+    "div",
+    "hud-warn",
+    `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M34 14a14 14 0 1 0 4 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M27 6l9 8-11 3z" fill="currentColor"/></svg><span>Falsche Richtung!</span>`,
+  );
   private help = el(
     "div",
     "hud-help",
@@ -32,7 +37,8 @@ export class Hud {
   constructor(parent: HTMLElement) {
     const tl = el("div", "hud-tl");
     tl.append(this.place, this.lap, this.times);
-    this.root.append(tl, this.mapCanvas, this.speed, this.center, this.help);
+    this.root.append(tl, this.mapCanvas, this.speed, this.center, this.warn, this.help);
+    this.warn.setAttribute("role", "alert");
     parent.append(this.root);
     this.mapCanvas.width = 360;
     this.mapCanvas.height = 360;
@@ -163,6 +169,7 @@ export class Hud {
       delete this.center.dataset.count;
     }
     if (performance.now() > this.messageUntil) this.center.innerHTML = "";
+    this.warn.classList.toggle("on", me.wrongWay && !me.finished && world.phase === "racing");
     this.drawMap(world, playerId);
   }
 }

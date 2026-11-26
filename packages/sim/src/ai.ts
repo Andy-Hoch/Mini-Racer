@@ -165,7 +165,7 @@ function avoidIslands(world: World, r: Racer, ai: AiState, wanted: number, lookD
   let found = false;
   for (let k = 0; k <= steps; k++) {
     const i = (r.nearest + k) % t.count;
-    const ranges = t.blocked[i];
+    const ranges = world.blocked[i];
     if (!ranges) continue;
     const room = Math.max(0, t.hw[i] - 2);
     for (const [lo, hi] of ranges) {
@@ -297,7 +297,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   }
   // Never aim straight through an island: push the aim point to the side we pass on.
   if (ai.route < 0) {
-    for (const c of t.islands) {
+    for (const c of world.islands) {
       if (Math.abs(c.x - s.x) > 40 || Math.abs(c.y - s.y) > 40) continue;
       const dx = tx - s.x;
       const dy = ty - s.y;

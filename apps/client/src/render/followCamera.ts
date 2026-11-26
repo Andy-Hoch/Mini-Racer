@@ -8,9 +8,14 @@ export class FollowCamera {
   readonly camera: THREE.PerspectiveCamera;
   private x = 0;
   private y = 0;
-  private height = 110;
+  private height = 70;
   private shake = 0;
-  zoom = 1;
+  /**
+   * Camera height multiplier. The camera looks straight down from
+   * (92 + speed) · zoom metres; with the 36° field of view that shows about
+   * 0.65 · height metres from top to bottom of a landscape screen.
+   */
+  zoom = 0.75;
 
   constructor() {
     this.camera = new THREE.PerspectiveCamera(36, 1, 5, 2000);
@@ -35,7 +40,7 @@ export class FollowCamera {
     const k = 1 - Math.exp(-4.5 * dt);
     this.x += (gx - this.x) * k;
     this.y += (gy - this.y) * k;
-    const targetH = (92 + speed * 1.25) * this.zoom;
+    const targetH = (92 + speed) * this.zoom;
     this.height += (targetH - this.height) * (1 - Math.exp(-1.5 * dt));
 
     let sx = 0;

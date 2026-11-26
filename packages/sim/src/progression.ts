@@ -56,6 +56,21 @@ export function driverLevel(xp: number): number {
   return TRACKS.filter((t) => isTrackUnlocked(t.id, xp)).length;
 }
 
+/** A title for each driver level, themed after the track that level unlocks. */
+export const DRIVER_TITLES = [
+  "Bauklotz-Neuling",
+  "Krümel-Flitzer",
+  "Radiergummi-Rowdy",
+  "Quietscheenten-Kapitän",
+  "Lametta-Legende",
+  "Waldpark-Champion",
+] as const;
+
+/** The driver's title for this many EP. */
+export function driverTitle(xp: number): string {
+  return DRIVER_TITLES[Math.max(0, Math.min(DRIVER_TITLES.length, driverLevel(xp)) - 1)];
+}
+
 /** Tracks that `gained` EP unlock on top of `before`. */
 export function newlyUnlocked(before: number, gained: number): TrackDef[] {
   return tracksByUnlock().filter((t) => !isTrackUnlocked(t.id, before) && isTrackUnlocked(t.id, before + gained));

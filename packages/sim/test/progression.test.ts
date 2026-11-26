@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   driverLevel,
+  driverTitle,
+  DRIVER_TITLES,
   isTrackUnlocked,
   newlyUnlocked,
   nextUnlock,
@@ -77,5 +79,13 @@ describe("experience points", () => {
     expect(timeTrialXp(0)).toBe(0);
     expect(timeTrialXp(3)).toBe(15);
     expect(timeTrialXp(25)).toBe(50);
+  });
+
+  it("has a title for every driver level", () => {
+    expect(DRIVER_TITLES.length).toBe(TRACKS.length);
+    expect(new Set(DRIVER_TITLES).size).toBe(DRIVER_TITLES.length);
+    expect(driverTitle(0)).toBe(DRIVER_TITLES[0]);
+    expect(driverTitle(150)).toBe(DRIVER_TITLES[1]);
+    expect(driverTitle(99999)).toBe(DRIVER_TITLES[DRIVER_TITLES.length - 1]);
   });
 });

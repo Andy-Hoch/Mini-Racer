@@ -8,7 +8,7 @@ import type { TrackDef } from "../../track";
  */
 export const BAD: TrackDef = {
   id: "bad",
-  version: 2,
+  version: 3,
   name: "Badezimmer",
   description: "Rutschpartie: Enten in der Seifenpfütze, unter der Badewanne durch und eine Haarnadel ums Klo.",
   points: [
@@ -87,5 +87,6 @@ export const BAD: TrackDef = {
     decorKinds: ["duck", "duck", "shampoo", "soap"],
     margin: 1.5,
     scale: [0.75, 0.9],
+    loose: { kinds: ["duck", "soap", "shampoo"], count: 4, onRoad: true },
   },
 };

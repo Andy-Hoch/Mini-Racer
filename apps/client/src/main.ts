@@ -4,6 +4,7 @@ import { DIFFICULTY, Game } from "./game";
 import { setupDebug } from "./debug";
 import * as profile from "./profile";
 import { showWorkshop } from "./ui/workshop";
+import { showSettings } from "./ui/settings";
 import type { XpGain } from "./ui/progress";
 import { loadSettings, saveSettings, showMenu, showPause, showResults, showTimeTrialResults } from "./ui/screens";
 
@@ -21,7 +22,9 @@ function menu(): void {
 }
 
 function showMenuOnly(): void {
-  showMenu(ui, (settings) => game.startRace(settings), garage);
+  showMenu(ui, (settings) => game.startRace(settings), garage, () =>
+    showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
+  );
 }
 
 function garage(carId: string): void {

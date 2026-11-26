@@ -1,4 +1,4 @@
-import type { CarShape, CarTuning } from "@mini-racer/sim";
+import type { CarShape, CarTuning } from "./car";
 
 /**
  * What a car looks like, as plain data (no Three.js): body anchors, wheels and

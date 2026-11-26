@@ -1,4 +1,7 @@
 import * as THREE from "three";
+import { barrierLayout, type BarrierItem } from "./barrierLayout";
+import { buildGridMarks } from "./gridMarks";
+import { buildThemeDecor } from "./themeDecor";
 import { mulberry32, projectOnPath, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { groundTexture } from "./textures";
 import { std } from "./util";
@@ -81,6 +84,8 @@ const tmpQ = new THREE.Quaternion();
 const tmpP = new THREE.Vector3();
 const tmpS = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+const FWD = new THREE.Vector3(0, 0, 1);
+const tmpQ2 = new THREE.Quaternion();
 
 interface BarrierPiece {
   /** Centre on the barrier line (sim coords), direction, length. */
@@ -117,85 +122,52 @@ function barrierPieces(line: Vec2[], outwardLeft: boolean, every = 1, closed = t
   return out;
 }
 
-/** One instanced box per barrier piece, styled per theme. */
+/** The visible barrier pieces (see barrierLayout), instanced, styled per theme. */
 function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group {
   const g = new THREE.Group();
   const style = th.barrierStyle ?? "kerb";
-  const palette = (th.barrierColors ?? [th.barrierA, th.barrierB]).map((c) => new THREE.Color(c));
-  const every = style === "presents" ? 2 : 1;
-  const pieces = t.wallRuns.flatMap((run) => barrierPieces(run.points, run.outwardLeft, every, run.closed));
+  const kerb = style === "kerb";
+  const palette = (kerb ? [th.barrierB, th.barrierA] : (th.barrierColors ?? [th.barrierA, th.barrierB])).map((c) => new THREE.Color(c));
+  const items = barrierLayout(t.wallRuns, style, palette.length, rng);
+  const boxItems = items.filter((i) => i.shape === "box");
+  const stoneItems = items.filter((i) => i.shape === "stone");
 
-  const boxes = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, flatShading: true }),
-    pieces.length,
-  );
-  const ribbons =
-    style === "presents"
-      ? new THREE.InstancedMesh(
-          new THREE.BoxGeometry(1, 1, 1),
-          new THREE.MeshStandardMaterial({ color: 0xf2c94c, roughness: 0.4, metalness: 0.3 }),
-          pieces.length * 2,
-        )
-      : null;
+  const add = (geo: THREE.BufferGeometry, list: BarrierItem[], roughness: number) => {
+    if (!list.length) return;
+    const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness, flatShading: true }), list.length);
+    list.forEach((it, k) => {
+      tmpQ.setFromAxisAngle(UP, it.angle);
+      // Leaning books: tilt around the axis pointing away from the road, onto the neighbour.
+      if (it.tilt) tmpQ.multiply(tmpQ2.setFromAxisAngle(FWD, it.tilt));
+      tmpM.compose(tmpP.set(it.x, it.base + it.h / 2, -it.y), tmpQ, tmpS.set(it.len, it.h, it.depth));
+      mesh.setMatrixAt(k, tmpM);
+      mesh.setColorAt(k, palette[it.color % palette.length].clone().offsetHSL(0, 0, (rng() - 0.5) * (it.shape === "stone" ? 0.1 : 0.04)));
+    });
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  add(new THREE.BoxGeometry(1, 1, 1), boxItems, 0.7);
+  // Low-poly stones: a squashed dodecahedron, each one scaled and turned differently.
+  add(new THREE.DodecahedronGeometry(0.62, 0), stoneItems, 0.95);
 
-  const kerbA = new THREE.Color(th.barrierA);
-  const kerbB = new THREE.Color(th.barrierB);
-  pieces.forEach((p, k) => {
-    let w = 0.7;
-    let h = 0.9;
-    let len = p.len + 0.08;
-    let color = Math.floor(k / 2) % 2 ? kerbA : kerbB;
-    let jitter = 0;
-    switch (style) {
-      case "blocks":
-        w = h = 2.4;
-        len = Math.max(2.4, p.len);
-        color = palette[Math.floor(rng() * palette.length)];
-        jitter = (rng() - 0.5) * 0.25;
-        break;
-      case "planks":
-        w = 0.9;
-        h = 1.3;
-        color = palette[k % palette.length];
-        break;
-      case "books":
-        w = 3.2;
-        h = 3 + rng() * 2.8;
-        len = p.len - 0.12;
-        color = palette[Math.floor(rng() * palette.length)];
-        break;
-      case "tileEdge":
-        w = 1.1;
-        h = 0.8;
-        color = palette[k % 7 === 0 ? 1 % palette.length : 0];
-        break;
-      case "presents":
-        w = 4;
-        h = 2.6 + rng() * 1.6;
-        len = p.len - 0.3;
-        color = palette[Math.floor(rng() * palette.length)];
-        jitter = (rng() - 0.5) * 0.3;
-        break;
-    }
-    // Push wide barriers outwards so their inner face sits on the collision line.
-    const push = style === "kerb" ? 0 : w / 2 - 0.35;
-    const cx = p.x + p.ox * push;
-    const cy = p.y + p.oy * push;
-    tmpQ.setFromAxisAngle(UP, p.angle + jitter);
-    tmpM.compose(tmpP.set(cx, h / 2, -cy), tmpQ, tmpS.set(len, h, w));
-    boxes.setMatrixAt(k, tmpM);
-    boxes.setColorAt(k, color.clone().offsetHSL(0, 0, (rng() - 0.5) * 0.04));
-    if (ribbons) {
-      tmpM.compose(tmpP.set(cx, h / 2, -cy), tmpQ, tmpS.set(len + 0.06, h + 0.06, 0.6));
+  if (style === "presents") {
+    const ribbons = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.4, metalness: 0.3 }),
+      boxItems.length * 2,
+    );
+    const ribbonColors = [0xf2c94c, 0xe9edf2, 0xd8322a, 0x3f9b4b].map((c) => new THREE.Color(c));
+    boxItems.forEach((it, k) => {
+      tmpQ.setFromAxisAngle(UP, it.angle);
+      const y = it.base + it.h / 2;
+      tmpM.compose(tmpP.set(it.x, y, -it.y), tmpQ, tmpS.set(it.len + 0.06, it.h + 0.06, 0.6));
       ribbons.setMatrixAt(k * 2, tmpM);
-      tmpM.compose(tmpP.set(cx, h / 2, -cy), tmpQ, tmpS.set(0.6, h + 0.06, w + 0.06));
+      tmpM.compose(tmpP.set(it.x, y, -it.y), tmpQ, tmpS.set(0.6, it.h + 0.06, it.depth + 0.06));
       ribbons.setMatrixAt(k * 2 + 1, tmpM);
-    }
-  });
-  boxes.castShadow = boxes.receiveShadow = true;
-  g.add(boxes);
-  if (ribbons) {
+      const c = ribbonColors[it.accent % ribbonColors.length];
+      ribbons.setColorAt(k * 2, c);
+      ribbons.setColorAt(k * 2 + 1, c);
+    });
     ribbons.castShadow = true;
     g.add(ribbons);
   }
@@ -417,6 +389,8 @@ export class TrackView {
     start.rotation.y = Math.atan2(t.ty[i0], t.tx[i0]) + Math.PI / 2;
     start.receiveShadow = true;
     group.add(start);
+    group.add(buildGridMarks(t, th));
+    group.add(buildThemeDecor(t));
 
     group.add(buildBarriers(t, th, rng));
     group.add(buildZones(t));

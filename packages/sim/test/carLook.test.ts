@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CARS, NO_TUNING, type CarTuning } from "@mini-racer/sim";
-import { carLook, type TuneGroup } from "../src/render/carParts";
+import { CARS, NO_TUNING, type CarTuning } from "../src";
+import { carLook, type TuneGroup } from "../src/carLook";
 
 const GROUPS: TuneGroup[] = ["engine", "gearbox", "tires"];
 const tuned = (g: TuneGroup, level: number): CarTuning => ({ ...NO_TUNING, [g]: level });

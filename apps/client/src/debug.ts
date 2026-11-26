@@ -1,5 +1,6 @@
 import GUI from "lil-gui";
 import { aiTuning, collisionTuning, physicsTuning, raceTuning } from "@mini-racer/sim";
+import { debugView } from "./render/carView";
 import { markTuning } from "./render/skidmarks";
 
 /** Live physics knobs for tuning the driving feel. Toggle with G. */
@@ -19,6 +20,9 @@ export function setupDebug(): void {
   c.add(collisionTuning, "bounce", 0, 1.2, 0.01).name("Abprallen (Bande/Baum)");
   c.add(collisionTuning, "carBounce", 0, 1.2, 0.01).name("Abprallen (Autos)");
   c.add(collisionTuning, "scrape", 0, 0.5, 0.01).name("Reibung beim Schrammen");
+  c.add(collisionTuning, "spinGain", 0, 1, 0.01).name("Mitdrehen bei Treffern");
+  c.add(physicsTuning, "spinDamp", 1, 12, 0.1).name("Drehen klingt ab");
+  c.add(debugView, "hitboxes").name("Hitboxen zeigen");
   const r = gui.addFolder("Rennen");
   r.add(raceTuning, "draftBoost", 0, 0.3, 0.01).name("Windschatten-Tempo +");
   r.add(raceTuning, "draftRange", 6, 40, 1).name("Windschatten-Reichweite");

@@ -19,6 +19,7 @@ import {
 import { CarView } from "./render/carView";
 import { FollowCamera } from "./render/followCamera";
 import { PropsView } from "./render/propsView";
+import { getPrefs, setPrefs } from "./prefs";
 import { Skidmarks } from "./render/skidmarks";
 import { TrackView } from "./render/trackView";
 import { WindLines } from "./render/windLines";
@@ -132,15 +133,23 @@ export class Game {
     this.keyboard.on("Escape", () => {
       if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
     });
+    this.cam.zoom = getPrefs().cameraZoom;
     window.addEventListener(
       "wheel",
       (e) => {
-        this.cam.zoom = Math.min(1.8, Math.max(0.55, this.cam.zoom * (e.deltaY > 0 ? 1.08 : 0.92)));
+        // Only in a race: in the menus the wheel scrolls.
+        if (this.mode !== "race" || this.paused) return;
+        this.setCameraZoom(this.cam.zoom * (e.deltaY > 0 ? 1.08 : 0.92));
       },
       { passive: true },
     );
 
     requestAnimationFrame(this.frame);
+  }
+
+  /** Camera distance (see FollowCamera.zoom); remembered for next time. */
+  setCameraZoom(zoom: number): void {
+    this.cam.zoom = setPrefs({ cameraZoom: zoom }).cameraZoom;
   }
 
   get debugWorld(): World | null {
@@ -432,6 +441,7 @@ export class Game {
     const t = this.cam.target;
     this.sun.position.set(t.x - 40, 120, -t.y - 50);
     this.sun.target.position.set(t.x, 0, -t.y);
+    this.props?.sync(w.props, alpha, this.paused ? 0 : dt);
     this.props?.update(
       w.racers.map((r) => r.state),
       dt,

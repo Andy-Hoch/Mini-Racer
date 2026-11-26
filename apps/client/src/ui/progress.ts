@@ -1,4 +1,4 @@
-import { driverLevel, nextUnlock, type TrackDef } from "@mini-racer/sim";
+import { driverLevel, driverTitle, nextUnlock, type TrackDef } from "@mini-racer/sim";
 import { el } from "./format";
 import { formatCoins } from "./garage";
 
@@ -23,14 +23,13 @@ function nextText(xp: number): string {
     : `${formatCoins(xp)} EP · alle Strecken frei`;
 }
 
-/** Driver level with a bar towards the next track (menu header). */
+/** Driver title with a slim bar towards the next one (menu header). */
 export function xpMeter(xp: number): HTMLElement {
   const box = el("div", "xp-meter");
   box.title = `${formatCoins(xp)} Erfahrungspunkte`;
   box.innerHTML =
-    `<span class="xp-level">Stufe ${driverLevel(xp)}</span>` +
-    `<span class="xp-side"><i class="xp-bar"><em style="width:${progressOf(xp) * 100}%"></em></i>` +
-    `<small>${nextText(xp)}</small></span>`;
+    `<span class="xp-title">🏁 ${driverTitle(xp)}</span>` +
+    `<i class="xp-bar" aria-hidden="true"><em style="width:${progressOf(xp) * 100}%"></em></i>`;
   return box;
 }
 
@@ -45,12 +44,14 @@ export function xpBlock(gain: XpGain | null, onPickTrack: (trackId: string) => v
   const from = gain.unlocked.length ? 0 : progressOf(gain.before);
   box.innerHTML =
     `<div class="xp-row"><span>Erfahrung</span><b>+${formatCoins(gain.gained)} EP</b></div>` +
-    `<div class="xp-row"><span class="xp-level">Stufe ${driverLevel(after)}</span>` +
+    `<div class="xp-row"><span class="xp-level">${driverTitle(after)}</span>` +
     `<i class="xp-bar"><em style="width:${from * 100}%"></em></i></div>` +
     `<div class="xp-next">${nextText(after)}</div>`;
   const bar = box.querySelector<HTMLElement>(".xp-bar em")!;
   // Fill once the box is on screen, so the transition runs from the old value.
   setTimeout(() => (bar.style.width = `${progressOf(after) * 100}%`), 150);
+  if (driverLevel(after) > driverLevel(gain.before))
+    box.append(el("div", "xp-unlock title", `<span>🏁 Neuer Titel: <b>${driverTitle(after)}</b></span>`));
   for (const t of gain.unlocked) {
     const banner = el("div", "xp-unlock", `<span>🔓 Neue Strecke frei: <b>${t.name}</b></span>`);
     const btn = el("button", "btn small", "Hinfahren");

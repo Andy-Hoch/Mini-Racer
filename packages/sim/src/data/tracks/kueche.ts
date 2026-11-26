@@ -8,7 +8,7 @@ import { roundCornersW, type TrackDef } from "../../track";
  */
 export const KUECHE: TrackDef = {
   id: "kueche",
-  version: 2,
+  version: 3,
   name: "Küchenboden",
   description: "Eckige Kurven, eine enge Kühlschrank-Gasse und ein Slalom im Halbdunkel unter dem Küchentisch.",
   points: roundCornersW(
@@ -85,5 +85,6 @@ export const KUECHE: TrackDef = {
     decorKinds: ["noodle", "noodle", "noodle", "spoon", "mug"],
     margin: 1.5,
     scale: [0.9, 1.1],
+    loose: { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },
   },
 };

@@ -1,0 +1,133 @@
+import type { Track, World } from "@mini-racer/sim";
+import { el, formatTime, hex } from "./format";
+
+/** In-race overlay: position, laps, times, speed, countdown, minimap. */
+export class Hud {
+  readonly root = el("div", "hud hidden");
+  private place = el("div", "hud-place");
+  private lap = el("div", "hud-lap");
+  private times = el("div", "hud-times");
+  private speed = el("div", "hud-speed");
+  private center = el("div", "hud-center");
+  private help = el(
+    "div",
+    "hud-help",
+    "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>Esc</b> Pause",
+  );
+  private mapCanvas = el("canvas", "hud-map");
+  private messageUntil = 0;
+  private mapTrack: Track | null = null;
+  private mapPath: Path2D | null = null;
+  private mapScale = 1;
+  private mapOffX = 0;
+  private mapOffY = 0;
+
+  constructor(parent: HTMLElement) {
+    const tl = el("div", "hud-tl");
+    tl.append(this.place, this.lap, this.times);
+    this.root.append(tl, this.mapCanvas, this.speed, this.center, this.help);
+    parent.append(this.root);
+    this.mapCanvas.width = 360;
+    this.mapCanvas.height = 360;
+  }
+
+  show(on: boolean): void {
+    this.root.classList.toggle("hidden", !on);
+  }
+
+  message(html: string, ms = 1600): void {
+    this.center.innerHTML = html;
+    this.center.classList.remove("pop");
+    void this.center.offsetWidth;
+    this.center.classList.add("pop");
+    this.messageUntil = performance.now() + ms;
+  }
+
+  private buildMap(t: Track): void {
+    const b = t.bounds;
+    const size = this.mapCanvas.width;
+    const pad = 22;
+    this.mapScale = (size - pad * 2) / Math.max(b.maxX - b.minX, b.maxY - b.minY);
+    this.mapOffX = pad + ((size - pad * 2) - (b.maxX - b.minX) * this.mapScale) / 2 - b.minX * this.mapScale;
+    this.mapOffY = pad + ((size - pad * 2) - (b.maxY - b.minY) * this.mapScale) / 2 + b.maxY * this.mapScale;
+    const p = new Path2D();
+    for (let i = 0; i <= t.count; i++) {
+      const k = i % t.count;
+      const [x, y] = this.toMap(t.xs[k], t.ys[k]);
+      if (i === 0) p.moveTo(x, y);
+      else p.lineTo(x, y);
+    }
+    this.mapPath = p;
+    this.mapTrack = t;
+  }
+
+  private toMap(x: number, y: number): [number, number] {
+    return [this.mapOffX + x * this.mapScale, this.mapOffY - y * this.mapScale];
+  }
+
+  private drawMap(world: World, playerId: number): void {
+    const t = world.track;
+    if (this.mapTrack !== t) this.buildMap(t);
+    const ctx = this.mapCanvas.getContext("2d")!;
+    const size = this.mapCanvas.width;
+    ctx.clearRect(0, 0, size, size);
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(20,24,30,0.55)";
+    ctx.lineWidth = 26;
+    ctx.stroke(this.mapPath!);
+    ctx.strokeStyle = "#f4f1ea";
+    ctx.lineWidth = 12;
+    ctx.stroke(this.mapPath!);
+    // Start line.
+    const g = t.gates[0];
+    const [ax, ay] = this.toMap(g.a.x, g.a.y);
+    const [bx, by] = this.toMap(g.b.x, g.b.y);
+    ctx.strokeStyle = "#222";
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(ax + (bx - ax) * 0.3, ay + (by - ay) * 0.3);
+    ctx.lineTo(ax + (bx - ax) * 0.7, ay + (by - ay) * 0.7);
+    ctx.stroke();
+    // Cars, player last so it's on top.
+    const order = [...world.racers].sort((a, b) => (a.id === playerId ? 1 : 0) - (b.id === playerId ? 1 : 0));
+    for (const r of order) {
+      const [x, y] = this.toMap(r.state.x, r.state.y);
+      const me = r.id === playerId;
+      ctx.beginPath();
+      ctx.arc(x, y, me ? 13 : 9, 0, Math.PI * 2);
+      ctx.fillStyle = hex(r.color);
+      ctx.fill();
+      ctx.lineWidth = me ? 5 : 3;
+      ctx.strokeStyle = me ? "#fff" : "rgba(0,0,0,0.6)";
+      ctx.stroke();
+    }
+  }
+
+  update(world: World, playerId: number): void {
+    const me = world.racers[playerId];
+    const n = world.racers.length;
+    this.place.innerHTML = `${me.place}<span>/${n}</span>`;
+    const lapNow = Math.max(1, Math.min(me.lap, world.totalLaps));
+    this.lap.textContent = me.finished ? "Ziel!" : `Runde ${lapNow}/${world.totalLaps}`;
+    const lapTime = world.phase === "countdown" ? 0 : me.finished ? me.lapTimes[me.lapTimes.length - 1] : world.time - me.lapStart;
+    this.times.innerHTML =
+      `<div><span>Runde</span>${formatTime(me.lap === 0 ? world.time : lapTime)}</div>` +
+      `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +
+      `<div><span>Gesamt</span>${formatTime(me.finished ? me.finishTime : Math.max(0, world.time))}</div>`;
+    const kmh = Math.round(Math.hypot(me.state.vx, me.state.vy) * 3.6);
+    this.speed.innerHTML = `${kmh}<span>km/h</span>`;
+
+    if (world.phase === "countdown") {
+      const n = Math.ceil(-world.time);
+      const text = String(Math.max(1, n));
+      if (this.center.dataset.count !== text) {
+        this.center.dataset.count = text;
+        this.message(`<div class="count">${text}</div>`, 1100);
+      }
+    } else {
+      delete this.center.dataset.count;
+    }
+    if (performance.now() > this.messageUntil) this.center.innerHTML = "";
+    this.drawMap(world, playerId);
+  }
+}

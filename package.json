@@ -1,0 +1,12 @@
+{
+  "name": "mini-racer",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "scripts": {
+    "dev": "npm run dev -w @mini-racer/client",
+    "build": "npm run typecheck -w @mini-racer/sim && npm run build -w @mini-racer/client",
+    "test": "npm run test -w @mini-racer/sim",
+    "preview": "npm run preview -w @mini-racer/client"
+  }
+}

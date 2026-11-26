@@ -1,0 +1,339 @@
+import { CARS, TRACKS, type CarStats, type Track, type World } from "@mini-racer/sim";
+import { DIFFICULTY, type Difficulty, type RaceSettings } from "../game";
+import { getTrack } from "../tracks";
+import { el, formatTime, hex } from "./format";
+
+/** Small map of a track: road outline, start line, filled with its floor colour. */
+function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
+  const ctx = cv.getContext("2d")!;
+  const th = t.def.theme;
+  const pad = 12;
+  const b = t.bounds;
+  const scale = Math.min((cv.width - pad * 2) / (b.maxX - b.minX), (cv.height - pad * 2) / (b.maxY - b.minY));
+  const ox = (cv.width - (b.maxX - b.minX) * scale) / 2 - b.minX * scale;
+  const oy = (cv.height - (b.maxY - b.minY) * scale) / 2 + b.maxY * scale;
+  const X = (x: number) => ox + x * scale;
+  const Y = (y: number) => oy - y * scale;
+  ctx.fillStyle = hex(th.ground?.[0] ?? th.grass);
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  const path = new Path2D();
+  for (let i = 0; i <= t.count; i++) {
+    const k = i % t.count;
+    if (i === 0) path.moveTo(X(t.xs[k]), Y(t.ys[k]));
+    else path.lineTo(X(t.xs[k]), Y(t.ys[k]));
+  }
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(29,34,48,0.85)";
+  ctx.lineWidth = t.def.halfWidth * 2 * scale + 4;
+  ctx.stroke(path);
+  ctx.strokeStyle = hex(th.roadStyle === "tape" ? (th.edgeColor ?? 0xe9d9a6) : th.road);
+  ctx.lineWidth = t.def.halfWidth * 2 * scale;
+  ctx.stroke(path);
+  const g = t.gates[0];
+  ctx.strokeStyle = "#fff";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  const i0 = g.sample;
+  const hw = t.hw[i0];
+  ctx.moveTo(X(t.xs[i0] + t.nx[i0] * hw), Y(t.ys[i0] + t.ny[i0] * hw));
+  ctx.lineTo(X(t.xs[i0] - t.nx[i0] * hw), Y(t.ys[i0] - t.ny[i0] * hw));
+  ctx.stroke();
+}
+
+const STAT_LABELS: [keyof CarStats, string][] = [
+  ["speed", "Tempo"],
+  ["accel", "Beschleunigung"],
+  ["steering", "Lenkung"],
+  ["grip", "Grip"],
+  ["weight", "Gewicht"],
+];
+
+const PAINTS = [0xe8452c, 0x2d6cdf, 0xf2b134, 0x3f9b4b, 0xf6a6c8, 0x9b59d0, 0x222831, 0xf4f1ea];
+
+const STORE_KEY = "mini-racer.settings";
+
+export function loadSettings(): RaceSettings {
+  const fallback: RaceSettings = {
+    trackId: TRACKS[0].id,
+    carId: CARS[0].id,
+    color: CARS[0].defaultColor,
+    opponents: 5,
+    difficulty: "normal",
+    laps: TRACKS[0].defaultLaps,
+  };
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return fallback;
+    const s = { ...fallback, ...JSON.parse(raw) } as RaceSettings;
+    if (!CARS.some((c) => c.id === s.carId)) s.carId = fallback.carId;
+    if (!TRACKS.some((t) => t.id === s.trackId)) s.trackId = fallback.trackId;
+    return s;
+  } catch {
+    return fallback;
+  }
+}
+
+function saveSettings(s: RaceSettings): void {
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(s));
+  } catch {
+    /* private mode etc. */
+  }
+}
+
+function segmented<T extends string | number>(
+  label: string,
+  options: [T, string][],
+  value: T,
+  onChange: (v: T) => void,
+): HTMLElement {
+  const wrap = el("div", "field");
+  wrap.append(el("div", "field-label", label));
+  const row = el("div", "seg");
+  for (const [v, text] of options) {
+    const b = el("button", v === value ? "active" : "", text);
+    b.type = "button";
+    b.onclick = () => {
+      row.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      onChange(v);
+    };
+    row.append(b);
+  }
+  wrap.append(row);
+  return wrap;
+}
+
+export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void): () => void {
+  const s = loadSettings();
+  const screen = el("div", "screen menu");
+  const panel = el("div", "panel");
+  panel.append(
+    el("h1", "logo", "Mini<span>-</span>Racer"),
+    el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."),
+  );
+
+  // Car picker.
+  panel.append(el("div", "field-label", "Auto"));
+  const cars = el("div", "cars");
+  const renderCars = () => {
+    cars.innerHTML = "";
+    for (const c of CARS) {
+      const card = el("button", `car${c.id === s.carId ? " active" : ""}`);
+      card.type = "button";
+      const color = c.id === s.carId ? s.color : c.defaultColor;
+      card.innerHTML =
+        `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b></div>` +
+        `<div class="car-desc">${c.description}</div>` +
+        STAT_LABELS.map(
+          ([k, label]) =>
+            `<div class="stat"><span>${label}</span><i><em style="width:${c.stats[k] * 10}%"></em></i></div>`,
+        ).join("");
+      card.onclick = () => {
+        if (s.carId !== c.id) {
+          s.carId = c.id;
+          s.color = c.defaultColor;
+        }
+        renderCars();
+        renderPaint();
+      };
+      cars.append(card);
+    }
+  };
+  panel.append(cars);
+
+  const paint = el("div", "field");
+  const renderPaint = () => {
+    paint.innerHTML = "";
+    paint.append(el("div", "field-label", "Lack"));
+    const row = el("div", "paints");
+    for (const p of PAINTS) {
+      const b = el("button", `paint${p === s.color ? " active" : ""}`);
+      b.type = "button";
+      b.style.background = hex(p);
+      b.setAttribute("aria-label", `Farbe ${hex(p)}`);
+      b.onclick = () => {
+        s.color = p;
+        renderPaint();
+        renderCars();
+      };
+      row.append(b);
+    }
+    paint.append(row);
+  };
+
+  // Track picker: cards with a little map of each track.
+  panel.append(el("div", "field-label spaced", "Strecke"));
+  const tracks = el("div", "tracks");
+  const renderTracks = () => {
+    tracks.innerHTML = "";
+    for (const def of TRACKS) {
+      const card = el("button", `track${def.id === s.trackId ? " active" : ""}`);
+      card.type = "button";
+      const t = getTrack(def.id);
+      const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
+      const cv = el("canvas", "track-map");
+      cv.width = 160;
+      cv.height = 110;
+      drawTrackPreview(cv, t);
+      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span><div class="track-desc">${def.description}</div>`);
+      card.append(cv, info);
+      card.onclick = () => {
+        s.trackId = def.id;
+        renderTracks();
+      };
+      tracks.append(card);
+    }
+  };
+  renderTracks();
+  panel.append(tracks);
+
+  const opts = el("div", "options");
+  opts.append(
+    paint,
+    segmented<number>("Gegner", [[3, "3"], [4, "4"], [5, "5"]], s.opponents, (v) => (s.opponents = v)),
+    segmented<Difficulty>(
+      "Schwierigkeit",
+      (Object.keys(DIFFICULTY) as Difficulty[]).map((d) => [d, DIFFICULTY[d].label] as [Difficulty, string]),
+      s.difficulty,
+      (v) => (s.difficulty = v),
+    ),
+    segmented<number>("Runden", [[2, "2"], [3, "3"], [4, "4"], [5, "5"]], s.laps, (v) => (s.laps = v)),
+  );
+  panel.append(opts);
+
+  const start = el("button", "btn primary big", "Rennen starten");
+  start.type = "button";
+  const go = () => {
+    saveSettings(s);
+    close();
+    onStart({ ...s });
+  };
+  start.onclick = go;
+  panel.append(
+    start,
+    el(
+      "div",
+      "controls",
+      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>Esc</b> Pause · Mausrad: Zoom",
+    ),
+  );
+
+  renderCars();
+  renderPaint();
+  screen.append(panel);
+  root.append(screen);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === "Enter") go();
+  };
+  window.addEventListener("keydown", onKey);
+  function close() {
+    window.removeEventListener("keydown", onKey);
+    screen.remove();
+  }
+  start.focus();
+  return close;
+}
+
+export function showResults(
+  root: HTMLElement,
+  world: World,
+  playerId: number,
+  onAgain: () => void,
+  onMenu: () => void,
+): void {
+  const screen = el("div", "screen results");
+  const panel = el("div", "panel narrow");
+  const me = world.racers[playerId];
+  const title = me.place === 1 ? "Sieg!" : me.place <= 3 ? `Platz ${me.place}!` : `Platz ${me.place}`;
+  panel.append(el("h2", "", title));
+
+  const podium = el("div", "podium");
+  const top = [...world.racers].sort((a, b) => a.place - b.place).slice(0, 3);
+  for (const idx of [1, 0, 2]) {
+    const r = top[idx];
+    if (!r) continue;
+    const col = el("div", `step p${r.place}`);
+    col.innerHTML = `<span class="swatch" style="background:${hex(r.color)}"></span><b>${r.name}</b><div class="block">${r.place}</div>`;
+    podium.append(col);
+  }
+  panel.append(podium);
+
+  const table = el("table", "standings");
+  table.innerHTML = "<tr><th>#</th><th>Fahrer</th><th>Auto</th><th>Zeit</th><th>Beste Runde</th></tr>";
+  const leader = Math.min(...world.racers.filter((r) => r.finished).map((r) => r.finishTime));
+  for (const r of [...world.racers].sort((a, b) => a.place - b.place)) {
+    const tr = el("tr", r.id === playerId ? "me" : "");
+    const time = r.finished
+      ? r.finishTime === leader
+        ? formatTime(r.finishTime)
+        : `+${(r.finishTime - leader).toFixed(2)}s`
+      : "noch unterwegs";
+    tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${r.name}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
+    table.append(tr);
+  }
+  panel.append(table);
+
+  const row = el("div", "btn-row");
+  const again = el("button", "btn primary", "Nochmal");
+  const menu = el("button", "btn", "Menü");
+  again.type = menu.type = "button";
+  const close = () => {
+    window.removeEventListener("keydown", onKey);
+    screen.remove();
+  };
+  again.onclick = () => {
+    close();
+    onAgain();
+  };
+  menu.onclick = () => {
+    close();
+    onMenu();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === "Enter") again.click();
+  };
+  window.addEventListener("keydown", onKey);
+  row.append(again, menu);
+  panel.append(row);
+  screen.append(panel);
+  root.append(screen);
+  again.focus();
+}
+
+export function showPause(root: HTMLElement, onResume: () => void, onRestart: () => void, onMenu: () => void): void {
+  const screen = el("div", "screen pause");
+  const panel = el("div", "panel narrow");
+  panel.append(el("h2", "", "Pause"));
+  const row = el("div", "btn-col");
+  const close = () => {
+    window.removeEventListener("keydown", onKey);
+    screen.remove();
+  };
+  const mk = (label: string, cls: string, fn: () => void) => {
+    const b = el("button", `btn ${cls}`, label);
+    b.type = "button";
+    b.onclick = () => {
+      close();
+      fn();
+    };
+    row.append(b);
+    return b;
+  };
+  const resume = mk("Weiter", "primary", onResume);
+  mk("Neustart", "", onRestart);
+  mk("Aufgeben", "", onMenu);
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === "Escape") {
+      e.stopImmediatePropagation();
+      close();
+      onResume();
+    }
+  };
+  // Defer so the Escape that opened the menu doesn't close it right away.
+  setTimeout(() => window.addEventListener("keydown", onKey), 0);
+  panel.append(row);
+  screen.append(panel);
+  root.append(screen);
+  resume.focus();
+}

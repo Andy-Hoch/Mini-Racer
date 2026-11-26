@@ -15,7 +15,7 @@ npm run build    # Typprüfung + Produktions-Build
 
 GitHub Actions ([ci.yml](.github/workflows/ci.yml)) prüft jeden Pull Request und jeden Merge in `main`: `npm ci`, Tests, Typprüfung und Build.
 
-Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server (`linux/arm64` und `linux/arm/v7`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image steckt ein kleiner nginx ohne Root-Rechte, der das Spiel auf Port 8080 ausliefert. Die fertigen Web-Dateien liegen zusätzlich 14 Tage lang als Artefakt `mini-racer-web` am CI-Lauf.
+Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server (`linux/arm64` und `linux/arm/v7`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image steckt ein kleiner nginx ohne Root-Rechte, der das Spiel auf Port 80 und 8080 ausliefert. Unter `/up` antwortet er immer mit `200 OK`; das ist der Healthcheck, den ONCE (und der Docker-Healthcheck) abfragt. Die fertigen Web-Dateien liegen zusätzlich 14 Tage lang als Artefakt `mini-racer-web` am CI-Lauf.
 
 Auf dem Server (Docker mit Compose-Plugin):
 

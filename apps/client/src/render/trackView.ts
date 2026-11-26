@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { mulberry32, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
+import { mulberry32, projectOnPath, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { groundTexture } from "./textures";
 import { std } from "./util";
 
@@ -12,9 +12,9 @@ const H = {
   zone: 0.045,
 };
 
-/** Builds a strip between two lateral offsets along the whole loop. */
+/** Builds a strip between two lateral offsets along a path (closed loop or open side road). */
 function strip(
-  t: Track,
+  t: Path,
   offA: (i: number) => number,
   offB: (i: number) => number,
   height: number,
@@ -25,7 +25,8 @@ function strip(
   const outer = (i: number) => Math.max(offA(i), offB(i));
   const pos: number[] = [];
   const col: number[] = [];
-  for (let i = 0; i < t.count; i++) {
+  const segs = t.closed ? t.count : t.count - 1;
+  for (let i = 0; i < segs; i++) {
     const j = (i + 1) % t.count;
     const c = color(i);
     if (!c) continue;
@@ -92,11 +93,13 @@ interface BarrierPiece {
   oy: number;
 }
 
-function barrierPieces(line: Vec2[], outwardLeft: boolean, every = 1): BarrierPiece[] {
+function barrierPieces(line: Vec2[], outwardLeft: boolean, every = 1, closed = true): BarrierPiece[] {
   const out: BarrierPiece[] = [];
-  for (let i = 0; i < line.length; i += every) {
+  const last = closed ? line.length : line.length - 1;
+  for (let i = 0; i < last; i += every) {
     const a = line[i];
-    const c = line[(i + every) % line.length];
+    const c = line[closed ? (i + every) % line.length : Math.min(line.length - 1, i + every)];
+    if (a === c) continue;
     const dx = c.x - a.x;
     const dy = c.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
@@ -120,7 +123,7 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
   const style = th.barrierStyle ?? "kerb";
   const palette = (th.barrierColors ?? [th.barrierA, th.barrierB]).map((c) => new THREE.Color(c));
   const every = style === "presents" ? 2 : 1;
-  const pieces = [...barrierPieces(t.leftWall, true, every), ...barrierPieces(t.rightWall, false, every)];
+  const pieces = t.wallRuns.flatMap((run) => barrierPieces(run.points, run.outwardLeft, every, run.closed));
 
   const boxes = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1, 1, 1),
@@ -332,14 +335,28 @@ export class TrackView {
         : groundStyle === "grass"
           ? new THREE.Color(th.grass).offsetHSL(0, -0.05, 0.05)
           : null;
+    // Side roads: only the parts outside the main road get their own markings.
+    const paths: { p: Path; side: boolean }[] = [{ p: t, side: false }, ...t.shortcuts.map((p) => ({ p, side: true }))];
+    const outsideMain = (p: Path, i: number) => {
+      const q = projectOnPath(t, p.xs[i], p.ys[i]);
+      return q.d > t.hw[q.i] + 0.5;
+    };
+    const visible = (p: Path, side: boolean) => {
+      if (!side) return () => true;
+      const flags = Array.from({ length: p.count }, (_, i) => outsideMain(p, i));
+      return (i: number) => flags[i];
+    };
+
     if (runoffColor) {
-      for (const side of [1, -1]) {
-        const mesh = new THREE.Mesh(
-          strip(t, (i) => side * t.hw[i], (i) => side * (t.hw[i] + t.def.runoff), H.runoff, () => runoffColor),
-          vmat,
-        );
-        mesh.receiveShadow = true;
-        group.add(mesh);
+      for (const { p } of paths) {
+        for (const side of [1, -1]) {
+          const mesh = new THREE.Mesh(
+            strip(p, (i) => side * p.hw[i], (i) => side * (p.hw[i] + p.ro[i]), H.runoff, () => runoffColor),
+            vmat,
+          );
+          mesh.receiveShadow = true;
+          group.add(mesh);
+        }
       }
     }
 
@@ -350,34 +367,43 @@ export class TrackView {
       group.add(m);
     };
 
-    // Road surface.
-    if (roadStyle !== "tape") {
-      const roadColor = new THREE.Color(th.road);
-      add(strip(t, (i) => -t.hw[i], (i) => t.hw[i], H.road, () => roadColor));
-    }
+    const SIDE_SURFACE: Partial<Record<string, number>> = { dirt: 0x8a6a45, carpet: th.ground?.[0] ?? th.grass };
+    for (const { p, side } of paths) {
+      const vis = visible(p, side);
+      const only = (c: THREE.Color | null) => (i: number) => (vis(i) ? c : null);
+      const surface = side ? (p as Track["shortcuts"][number]).surface : "road";
+      const special = SIDE_SURFACE[surface];
 
-    if (roadStyle === "asphalt") {
-      // Red/white curbs and a white dashed centre line.
-      const ca = new THREE.Color(th.curbA);
-      const cb = new THREE.Color(th.curbB);
-      for (const side of [1, -1]) {
-        add(strip(t, (i) => side * (t.hw[i] - 0.2), (i) => side * (t.hw[i] + 0.9), H.curb, (i) => (Math.floor(i / 2) % 2 ? ca : cb)));
+      // Road surface.
+      if (roadStyle !== "tape" || special !== undefined) {
+        const roadColor = new THREE.Color(special ?? th.road);
+        add(strip(p, (i) => -p.hw[i], (i) => p.hw[i], H.road, () => roadColor));
       }
-      const white = new THREE.Color(0xf2f2ee);
-      add(strip(t, () => -0.18, () => 0.18, H.line, (i) => (Math.floor(i / 3) % 2 ? white : null)));
-    } else if (roadStyle === "painted") {
-      const edge = new THREE.Color(th.edgeColor ?? 0xf4f1ea);
-      for (const side of [1, -1]) {
-        add(strip(t, (i) => side * (t.hw[i] - 0.75), (i) => side * (t.hw[i] - 0.35), H.curb, () => edge));
-      }
-      const line = new THREE.Color(th.lineColor ?? 0xffffff);
-      add(strip(t, () => -0.22, () => 0.22, H.line, (i) => (Math.floor(i / 2) % 2 ? line : null)));
-    } else {
-      // Masking tape along both edges, in slightly uneven pieces.
-      const tape = new THREE.Color(th.edgeColor ?? 0xe9d9a6);
-      const tapeB = tape.clone().offsetHSL(0, 0, -0.04);
-      for (const side of [1, -1]) {
-        add(strip(t, (i) => side * (t.hw[i] - 0.4), (i) => side * (t.hw[i] + 0.9), H.curb, (i) => (Math.floor(i / 5) % 2 ? tape : tapeB)));
+      if (special !== undefined) continue;
+
+      if (roadStyle === "asphalt") {
+        // Red/white curbs and a white dashed centre line.
+        const ca = new THREE.Color(th.curbA);
+        const cb = new THREE.Color(th.curbB);
+        for (const s of [1, -1]) {
+          add(strip(p, (i) => s * (p.hw[i] - 0.2), (i) => s * (p.hw[i] + 0.9), H.curb, (i) => (vis(i) ? (Math.floor(i / 2) % 2 ? ca : cb) : null)));
+        }
+        const white = new THREE.Color(0xf2f2ee);
+        if (!side) add(strip(p, () => -0.18, () => 0.18, H.line, (i) => (Math.floor(i / 3) % 2 ? white : null)));
+      } else if (roadStyle === "painted") {
+        const edge = new THREE.Color(th.edgeColor ?? 0xf4f1ea);
+        for (const s of [1, -1]) {
+          add(strip(p, (i) => s * (p.hw[i] - 0.75), (i) => s * (p.hw[i] - 0.35), H.curb, only(edge)));
+        }
+        const line = new THREE.Color(th.lineColor ?? 0xffffff);
+        if (!side) add(strip(p, () => -0.22, () => 0.22, H.line, (i) => (Math.floor(i / 2) % 2 ? line : null)));
+      } else {
+        // Masking tape along both edges, in slightly uneven pieces.
+        const tape = new THREE.Color(th.edgeColor ?? 0xe9d9a6);
+        const tapeB = tape.clone().offsetHSL(0, 0, -0.04);
+        for (const s of [1, -1]) {
+          add(strip(p, (i) => s * (p.hw[i] - 0.4), (i) => s * (p.hw[i] + 0.9), H.curb, (i) => (vis(i) ? (Math.floor(i / 5) % 2 ? tape : tapeB) : null)));
+        }
       }
     }
 
@@ -399,8 +425,7 @@ export class TrackView {
 
   /** Little glowing bulbs along the outer barrier. */
   private addFairyLights(t: Track, th: TrackTheme, rng: () => number): void {
-    const line = t.outerWall === "left" ? t.leftWall : t.rightWall;
-    const pieces = barrierPieces(line, t.outerWall === "left", 1);
+    const pieces = t.wallRuns.filter((r) => r.outer).flatMap((r) => barrierPieces(r.points, r.outwardLeft, 1, r.closed));
     const step = 2;
     const count = Math.floor(pieces.length / step);
     const bulbs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: 0xffffff }), count);

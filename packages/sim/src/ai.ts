@@ -1,6 +1,6 @@
 import { angleDiff, clamp } from "./math";
 import { NO_INPUT, type Input } from "./physics";
-import { headingAt, lateralOffset } from "./track";
+import { headingAt, lateralOffset, projectOnPath, type Shortcut } from "./track";
 import type { Racer, World } from "./world";
 import { resetRacer } from "./world";
 
@@ -24,6 +24,14 @@ export interface AiState {
   mistakeTime: number;
   mistakeKind: "lateBrake" | "oversteer";
   mistakeSteer: -1 | 0 | 1;
+  /** Side road this driver has decided to take (index), or -1. */
+  route: number;
+  /** True once the car is actually on that side road. */
+  onRoute: boolean;
+  /** Last side road decision: "index:lap", so each approach is decided once. */
+  decided: string;
+  /** Which side of an island the driver is going around (+1 left, -1 right, 0 none). */
+  islandSide: number;
 }
 
 /** Racecraft knobs. */
@@ -35,6 +43,9 @@ export const aiTuning = {
   defendRange: 10,
   laneSpeed: 4,
   mistakeChance: 0.15,
+  /** Good drivers (skill >= shortcutSkill) take a side road this often. */
+  shortcutChance: 0.4,
+  shortcutSkill: 0.7,
 };
 
 export function createAiState(skill: number, rng: () => number): AiState {
@@ -53,6 +64,10 @@ export function createAiState(skill: number, rng: () => number): AiState {
     mistakeTime: 0,
     mistakeKind: "lateBrake",
     mistakeSteer: 0,
+    route: -1,
+    onRoute: false,
+    decided: "",
+    islandSide: 0,
   };
 }
 
@@ -140,6 +155,83 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
 }
 
 /**
+ * Keeps the wanted lane clear of islands over the next stretch of road.
+ * Returns the adjusted lane and whether an island is being avoided.
+ */
+function avoidIslands(world: World, r: Racer, ai: AiState, wanted: number, lookDist: number): [number, boolean] {
+  const t = world.track;
+  const steps = Math.ceil((lookDist + 14) / t.spacing);
+  let lane = wanted;
+  let found = false;
+  for (let k = 0; k <= steps; k++) {
+    const i = (r.nearest + k) % t.count;
+    const ranges = t.blocked[i];
+    if (!ranges) continue;
+    const room = Math.max(0, t.hw[i] - 2);
+    for (const [lo, hi] of ranges) {
+      if (lane < lo || lane > hi) continue;
+      found = true;
+      const leftOk = hi <= room;
+      const rightOk = lo >= -room;
+      let side = ai.islandSide;
+      if (!side || (side > 0 && !leftOk) || (side < 0 && !rightOk)) {
+        if (leftOk && rightOk) side = room - hi >= lo + room ? 1 : -1;
+        else side = leftOk ? 1 : -1;
+      }
+      ai.islandSide = side;
+      lane = side > 0 ? Math.min(room, hi + 0.3) : Math.max(-room, lo - 0.3);
+    }
+  }
+  if (!found) ai.islandSide = 0;
+  return [lane, found];
+}
+
+/** Point `dist` metres further along a side road from distance `along` (spills onto the main road after its end). */
+function pointOnShortcut(world: World, sc: Shortcut, along: number): { x: number; y: number; i: number; main: number } {
+  const t = world.track;
+  if (along >= sc.length) {
+    const main = (sc.to + Math.round((along - sc.length) / t.spacing)) % t.count;
+    return { x: t.xs[main], y: t.ys[main], i: sc.count - 1, main };
+  }
+  let i = 0;
+  while (i < sc.count - 2 && sc.s[i + 1] < along) i++;
+  const seg = sc.s[i + 1] - sc.s[i] || 1;
+  const u = Math.max(0, Math.min(1, (along - sc.s[i]) / seg));
+  return { x: sc.xs[i] + (sc.xs[i + 1] - sc.xs[i]) * u, y: sc.ys[i] + (sc.ys[i + 1] - sc.ys[i]) * u, i, main: -1 };
+}
+
+/** Decide about upcoming side roads and keep the route state up to date. */
+function updateRoute(world: World, r: Racer, ai: AiState): void {
+  const t = world.track;
+  if (!t.shortcuts.length) return;
+  if (ai.route >= 0) {
+    const sc = t.shortcuts[ai.route];
+    if (r.shortcut === ai.route) ai.onRoute = true;
+    else if (ai.onRoute) {
+      ai.route = -1;
+      ai.onRoute = false;
+    } else {
+      // Missed the entrance: give up once well past it and away from the side road.
+      const past = (r.nearest - sc.from + t.count) % t.count;
+      const near = projectOnPath(sc, r.state.x, r.state.y).d < sc.hw[0] + sc.ro[0] + 2.5;
+      if (past > 6 && past < t.count / 2 && !near) ai.route = -1;
+    }
+    return;
+  }
+  for (const sc of t.shortcuts) {
+    const toEntry = ((sc.from - r.nearest + t.count) % t.count) * t.spacing;
+    if (toEntry < 4 || toEntry > 30) continue;
+    const key = `${sc.index}:${r.lap}`;
+    if (ai.decided === key) continue;
+    ai.decided = key;
+    if (ai.skill >= aiTuning.shortcutSkill && world.rng() < aiTuning.shortcutChance) {
+      ai.route = sc.index;
+      ai.onRoute = false;
+    }
+  }
+}
+
+/**
  * Computer driver. Uses exactly the same input set as a human player,
  * so it obeys the same physics. It aims its *velocity* at a point ahead
  * on the road and over-rotates the heading to swing the drift around.
@@ -167,12 +259,61 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const lookDist = 6 + speed * (0.35 + 0.25 * ai.skill);
   const ahead = (r.nearest + Math.round(lookDist / t.spacing)) % t.count;
   const wobble = Math.sin(world.time * 0.7 + ai.wobblePhase) * (1 - ai.skill) * 3;
-  const wanted = chooseLane(world, r, ai, wobble, dt);
-  const maxStep = aiTuning.laneSpeed * dt;
+  const [wanted, dodging] = avoidIslands(world, r, ai, chooseLane(world, r, ai, wobble, dt), lookDist);
+  const maxStep = aiTuning.laneSpeed * (dodging ? 2.5 : 1) * dt;
   ai.lane += clamp(wanted - ai.lane, -maxStep, maxStep);
-  const lane = clamp(ai.lane, -t.hw[ahead] + 2.5, t.hw[ahead] - 2.5);
-  const tx = t.xs[ahead] + t.nx[ahead] * lane;
-  const ty = t.ys[ahead] + t.ny[ahead] * lane;
+  const lane = clamp(ai.lane, -Math.max(0, t.hw[ahead] - 2), Math.max(0, t.hw[ahead] - 2));
+  let tx = t.xs[ahead] + t.nx[ahead] * lane;
+  let ty = t.ys[ahead] + t.ny[ahead] * lane;
+
+  // Side road: aim along it instead of the main road.
+  updateRoute(world, r, ai);
+  let routeTurn = -1;
+  let narrow = 1;
+  if (ai.route >= 0) {
+    const sc = t.shortcuts[ai.route];
+    let along: number;
+    const q = projectOnPath(sc, s.x, s.y);
+    if (r.shortcut === ai.route || q.d < sc.hw[q.i] + sc.ro[q.i] + 3) along = q.along + lookDist;
+    else {
+      let toFork = (sc.from - r.nearest + t.count) % t.count;
+      if (toFork > t.count / 2) toFork -= t.count;
+      along = lookDist - toFork * t.spacing;
+    }
+    if (along > 0) {
+      const p = pointOnShortcut(world, sc, along);
+      tx = p.x;
+      ty = p.y;
+      // Bend and width of the side road ahead decide the speed.
+      const i0 = Math.max(0, Math.min(sc.count - 1, p.i - Math.round(lookDist / 2 / t.spacing)));
+      const i1 = Math.min(sc.count - 1, p.i + 4);
+      let turn = 0;
+      for (let k = i0 + 1; k <= i1; k++) {
+        turn += Math.abs(angleDiff(Math.atan2(sc.ty[k], sc.tx[k]), Math.atan2(sc.ty[k - 1], sc.tx[k - 1])));
+      }
+      routeTurn = turn;
+      narrow = clamp(0.55 + sc.hw[p.i] / 8, 0.6, 1);
+    }
+  }
+  // Never aim straight through an island: push the aim point to the side we pass on.
+  if (ai.route < 0) {
+    for (const c of t.islands) {
+      if (Math.abs(c.x - s.x) > 40 || Math.abs(c.y - s.y) > 40) continue;
+      const dx = tx - s.x;
+      const dy = ty - s.y;
+      const L2 = dx * dx + dy * dy || 1;
+      const u = clamp(((c.x - s.x) * dx + (c.y - s.y) * dy) / L2, 0, 1);
+      const px = s.x + dx * u - c.x;
+      const py = s.y + dy * u - c.y;
+      const d = Math.hypot(px, py);
+      const need = c.r + 2.6;
+      if (d >= need || u <= 0 || u >= 1) continue;
+      // Side: the one the chord already leans to (or the planned island side).
+      const n = Math.sign(px * t.nx[ahead] + py * t.ny[ahead]) || ai.islandSide || 1;
+      tx += t.nx[ahead] * n * (need - d + 0.5) * 1.5;
+      ty += t.ny[ahead] * n * (need - d + 0.5) * 1.5;
+    }
+  }
   const toTarget = Math.atan2(ty - s.y, tx - s.x);
 
   let desired = toTarget;
@@ -190,7 +331,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
     ai.stuckTime = 0.4;
   }
 
-  const turn = upcomingTurn(world, r.nearest, 10 + speed * 1.3);
+  const turn = routeTurn >= 0 ? routeTurn : upcomingTurn(world, r.nearest, 10 + speed * 1.3);
 
   // Now and then a driver misjudges a corner entry.
   if (world.phase === "racing" && !ai.inCorner && turn > 0.8 && speed > 12) {
@@ -210,7 +351,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   }
   const caution = 1.15 - ai.skill * 0.35;
   const top = r.params.maxSpeed * r.speedMul;
-  const targetSpeed = top * clamp(1.2 - turn * 0.75 * caution, 0.42, 1);
+  const targetSpeed = top * clamp(1.2 - turn * 0.75 * caution, 0.42, 1) * narrow;
 
   const sideways = speed > 3 ? Math.abs(angleDiff(s.heading, Math.atan2(s.vy, s.vx))) : 0;
   const throttle = speed < targetSpeed && Math.abs(headErr) < 2.2;

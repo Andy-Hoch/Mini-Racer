@@ -12,6 +12,8 @@ export type PropKind =
   | "teddy"
   | "marble"
   | "toybox"
+  | "dollhouse"
+  | "toyCar"
   // kitchen
   | "tableLeg"
   | "chairLeg"
@@ -19,6 +21,9 @@ export type PropKind =
   | "mugTipped"
   | "spoon"
   | "noodle"
+  | "kitchenTable"
+  | "catBowl"
+  | "fridge"
   // desk
   | "pencil"
   | "eraser"
@@ -26,16 +31,27 @@ export type PropKind =
   | "paperclip"
   | "books"
   | "ruler"
+  | "tapeTunnel"
+  | "pencilCup"
   // bathroom
   | "duck"
   | "soap"
   | "shampoo"
   | "tubFoot"
+  | "bathtub"
+  | "toilet"
+  | "toiletBrush"
   // christmas
   | "ornament"
   | "present"
   | "xmasTree"
-  | "trainTrack";
+  | "trainTrack"
+  | "pineBranches"
+  | "nutcracker"
+  // park extras
+  | "bridge"
+  | "stream"
+  | "oak";
 
 /**
  * Collision shape in the prop's local space (x forward along its yaw,
@@ -64,6 +80,17 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
     [-4.5, 0, 5.2],
     [4.5, 0, 5.2],
   ],
+  // Doll's house over a side road: only the corner posts collide (the side road has its own walls).
+  dollhouse: [
+    [8, 7, 1],
+    [8, -7, 1],
+    [-8, 7, 1],
+    [-8, -7, 1],
+  ],
+  toyCar: [
+    [-1, 0, 1.2],
+    [1, 0, 1.2],
+  ],
 
   tableLeg: [[0, 0, 1.6]],
   chairLeg: [[0, 0, 1.0]],
@@ -83,7 +110,17 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
     [2.0, 0, 0.7],
     [3.8, 0, 1.6],
   ],
-  noodle: [[0, 0, 0.6]],
+  // Noodles are flat: you drive over them.
+  noodle: [],
+  // Table top is a roof: only the four legs collide.
+  kitchenTable: [
+    [17, 8, 1.5],
+    [17, -8, 1.5],
+    [-17, 8, 1.5],
+    [-17, -8, 1.5],
+  ],
+  catBowl: [[0, 0, 2.4]],
+  fridge: [[0, 0, 7]],
 
   pencil: [
     [-4, 0, 0.45],
@@ -107,6 +144,14 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
     [3, 0, 4.6],
   ],
   ruler: [],
+  // Standing tape roll you drive through: the ring sides collide, the hole is free.
+  tapeTunnel: [
+    [3, 6.6, 2.6],
+    [-3, 6.6, 2.6],
+    [3, -6.6, 2.6],
+    [-3, -6.6, 2.6],
+  ],
+  pencilCup: [[0, 0, 3]],
 
   duck: [[0.3, 0, 2]],
   soap: [
@@ -115,11 +160,42 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
   ],
   shampoo: [[0, 0, 1.6]],
   tubFoot: [[0, 0, 2.2]],
+  // Bathtub on claw feet: drive underneath, only the feet collide.
+  bathtub: [
+    [15, 6.5, 1.6],
+    [15, -6.5, 1.6],
+    [-15, 6.5, 1.6],
+    [-15, -6.5, 1.6],
+  ],
+  toilet: [
+    [0.8, 0, 2.6],
+    [-2.2, 0, 2.3],
+  ],
+  toiletBrush: [[0, 0, 1]],
 
   ornament: [[0, 0, 2]],
   present: [[0, 0, 2.9]],
   xmasTree: [[0, 0, 7.5]],
   trainTrack: [],
+  // Low branches hanging over the road: nothing to hit.
+  pineBranches: [],
+  nutcracker: [[0, 0, 1.5]],
+
+  bridge: [],
+  stream: [],
+  oak: [[0, 0, 2.4]],
+};
+
+/**
+ * Props with a roof you drive under. Their roof parts are never faded out,
+ * so cars underneath are hidden (opacity < 1 lets them shimmer through).
+ */
+export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number }>> = {
+  dollhouse: { opacity: 1 },
+  kitchenTable: { opacity: 0.88 },
+  tapeTunnel: { opacity: 1 },
+  bathtub: { opacity: 1 },
+  pineBranches: { opacity: 0.78 },
 };
 
 /** How far a prop reaches from its centre (for placing it away from the road). */

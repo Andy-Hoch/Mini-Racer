@@ -63,6 +63,19 @@ docker compose pull && docker compose up -d
 - `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
 
-Strecken: Kinderzimmer, Küchenboden, Schreibtisch-Chaos, Badezimmer, Unterm Weihnachtsbaum (Modellauto im Spielzimmer) und der Waldpark. Neue Strecken liegen als Daten in `packages/sim/src/data/tracks/`.
+## Strecken
+
+Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die zum Thema passen:
+
+| Strecke | Charakter | Besonderheiten |
+|---|---|---|
+| Kinderzimmer | verspieltes Chaos | enge Bauklotz-Gasse, Bauklotzturm mitten auf der Straße, Abkürzung quer durchs Puppenhaus (unter dem Dach unsichtbar), Haarnadel um den Teddy |
+| Küchenboden | eckig und eng | Kühlschrank-Gasse, Haarnadel um die Spülmaschinenecke, Slalom zwischen Tisch- und Stuhlbeinen im Halbdunkel unter dem Küchentisch, Milch und Mehl |
+| Schreibtisch-Chaos | schnell und präzise | schmale Lineal-Gerade zwischen Büchern, Stiftebecher im Weg, Abkürzung durch die Tesafilm-Rolle, Kaffeefleck |
+| Badezimmer | Rutschpartie | Entenfamilie in der Seifenpfütze, unter der Badewanne durch (mit versteckter Pfütze), enge Stelle an der Wand, Haarnadel ums Klo |
+| Unterm Weihnachtsbaum | weit und glitzernd | lange Kurve unter halbtransparenten Tannenzweigen, enge Geschenke-Lücke, Geschenke-Gasse als Abkürzung |
+| Waldpark | weit und schnell | breite Kurven, Eiche mitten im Weg, Waldweg als Abkürzung, schmale Holzbrücke über den Bach |
+
+Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
 Stand: Phase 1–2 (Fahrprototyp, Rennen gegen Computergegner), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Pokal-Modus, Gamepad, Garage mit Münzen und Tuning, Items, Online-Multiplayer.

@@ -19,6 +19,31 @@ export interface PropDef extends Placement {
   /** Rotation in radians. For track-relative props it's added to the road direction. */
   yaw?: number;
   scale?: number;
+  /** Deliberately on the road: you drive around it (the road should be wide enough there). */
+  island?: boolean;
+}
+
+/**
+ * A control point: [x, y], optionally with the road half-width there and the
+ * runoff (space between road edge and barrier). Both are interpolated.
+ */
+export type TrackPoint = [number, number] | [number, number, number] | [number, number, number, number];
+
+/**
+ * A narrow side road that leaves the main road at `from` and rejoins it at
+ * `to` (each a lap fraction or the [x, y] of the nearest main-road point),
+ * through the given interior points.
+ */
+export interface ShortcutDef {
+  id: string;
+  from: number | [number, number];
+  to: number | [number, number];
+  points: TrackPoint[];
+  halfWidth: number;
+  /** Space between road and barrier (default 0.4). */
+  runoff?: number;
+  /** What the side road is made of (default: road). */
+  surface?: SurfaceId;
 }
 
 export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour";
@@ -75,10 +100,12 @@ export interface TrackDef {
   id: string;
   name: string;
   description: string;
-  /** Closed loop of control points [x, y] or [x, y, halfWidth]. */
-  points: Array<[number, number] | [number, number, number]>;
+  /** Bump when the layout changes: old records and ghosts no longer count. */
+  version?: number;
+  /** Closed loop of control points. */
+  points: TrackPoint[];
   halfWidth: number;
-  /** Space between road edge and barrier. */
+  /** Default space between road edge and barrier. */
   runoff: number;
   /** What you drive on next to the road. Default: grass. */
   offroad?: SurfaceId;
@@ -89,6 +116,8 @@ export interface TrackDef {
   props?: PropDef[];
   /** Puddles, soap, flour… */
   zones?: ZoneDef[];
+  /** Narrow side roads (shortcuts). */
+  shortcuts?: ShortcutDef[];
   /** Procedural decoration. */
   scatter?: {
     seed: number;
@@ -122,11 +151,12 @@ export interface PlacedProp {
   solid: boolean;
   /** True if a car can reach it (inside the barriers). */
   reachable: boolean;
+  /** Stands on the road on purpose. */
+  island: boolean;
 }
 
-export interface Track {
-  def: TrackDef;
-  /** Centreline samples, spaced ~SAMPLE_SPACING metres apart. */
+/** A sampled centreline with widths: the main loop or a side road. */
+export interface Path {
   xs: Float64Array;
   ys: Float64Array;
   /** Unit tangent (driving direction). */
@@ -135,19 +165,55 @@ export interface Track {
   /** Unit left normal. */
   nx: Float64Array;
   ny: Float64Array;
+  /** Road half-width. */
   hw: Float64Array;
+  /** Runoff between road edge and barrier. */
+  ro: Float64Array;
   /** Cumulative distance along the centreline. */
   s: Float64Array;
   count: number;
   length: number;
+  closed: boolean;
+}
+
+export interface Shortcut extends Path {
+  def: ShortcutDef;
+  index: number;
+  /** Main-loop samples where the side road leaves and rejoins. */
+  from: number;
+  to: number;
+  /** Main-loop samples skipped (to − from, wrapped). */
+  span: number;
+  surface: SurfaceId;
+}
+
+/** A continuous piece of barrier (barriers are cut where side roads pass). */
+export interface WallRun {
+  points: Vec2[];
+  closed: boolean;
+  /** The road lies to the right of the run's direction (barrier faces left-out). */
+  outwardLeft: boolean;
+  /** Part of the barrier around the outside of the loop. */
+  outer: boolean;
+}
+
+export interface Track extends Path {
+  def: TrackDef;
   spacing: number;
   gates: Gate[];
   walls: WallSegment[];
+  wallRuns: WallRun[];
+  /** Uncut barrier lines of the main loop (reference). */
   leftWall: Vec2[];
   rightWall: Vec2[];
   /** Which barrier runs around the outside of the loop. */
   outerWall: "left" | "right";
+  shortcuts: Shortcut[];
   props: PlacedProp[];
+  /** Per main sample: lateral ranges [min, max] taken by islands (null if free). */
+  blocked: ([number, number][] | null)[];
+  /** Collision circles of all islands. */
+  islands: StaticCircle[];
   zones: Zone[];
   grid: SpatialGrid;
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
@@ -201,20 +267,59 @@ export function roundCorners(corners: [number, number][], r: number): [number, n
       out.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]);
     }
   }
-  // The loop closes back on the first midpoint; drop a duplicate if the last corner ended there.
   return out;
 }
 
-/** Centripetal Catmull-Rom on a closed loop, then resampled by arc length. */
-function sampleSpline(def: TrackDef): { pts: Vec2[]; widths: number[] } {
-  const P = def.points.map((p) => ({ x: p[0], y: p[1], w: p[2] ?? def.halfWidth }));
+/**
+ * Like roundCorners, but every corner can carry its own [hw, runoff] which is
+ * copied onto the generated points (for square tracks with narrow sections).
+ */
+export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: number): TrackPoint[] {
+  const pts = roundCorners(
+    corners.map((c) => [c[0], c[1]]),
+    r,
+  );
+  const n = corners.length;
+  // Width of each generated point: from the nearest corner.
+  return pts.map(([x, y]) => {
+    let best = 0;
+    let bd = Infinity;
+    for (let k = 0; k < n; k++) {
+      const d = (corners[k][0] - x) ** 2 + (corners[k][1] - y) ** 2;
+      if (d < bd) {
+        bd = d;
+        best = k;
+      }
+    }
+    const c = corners[best];
+    return [x, y, c[2] ?? hw, c[3] ?? ro] as TrackPoint;
+  });
+}
+
+interface CP {
+  x: number;
+  y: number;
+  w: number;
+  r: number;
+}
+
+/** Centripetal Catmull-Rom through the points (closed loop or open line), resampled by arc length. */
+function samplePoints(points: CP[], closed: boolean): { pts: Vec2[]; hw: number[]; ro: number[] } {
+  const P = points;
   const n = P.length;
-  const dense: { x: number; y: number; w: number }[] = [];
-  for (let i = 0; i < n; i++) {
-    const p0 = P[(i - 1 + n) % n];
-    const p1 = P[i];
-    const p2 = P[(i + 1) % n];
-    const p3 = P[(i + 2) % n];
+  const at = (i: number): CP => {
+    if (closed) return P[(i + n) % n];
+    if (i < 0) return { ...P[0], x: 2 * P[0].x - P[1].x, y: 2 * P[0].y - P[1].y };
+    if (i >= n) return { ...P[n - 1], x: 2 * P[n - 1].x - P[n - 2].x, y: 2 * P[n - 1].y - P[n - 2].y };
+    return P[i];
+  };
+  const dense: CP[] = [];
+  const segs = closed ? n : n - 1;
+  for (let i = 0; i < segs; i++) {
+    const p0 = at(i - 1);
+    const p1 = at(i);
+    const p2 = at(i + 1);
+    const p3 = at(i + 2);
     const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
     const STEPS = Math.max(8, Math.ceil(segLen * 2));
     const t0 = 0;
@@ -236,38 +341,43 @@ function sampleSpline(def: TrackDef): { pts: Vec2[]; widths: number[] } {
       const cx = ((t2 - t) / (t2 - t1)) * b1x + ((t - t1) / (t2 - t1)) * b2x;
       const cy = ((t2 - t) / (t2 - t1)) * b1y + ((t - t1) / (t2 - t1)) * b2y;
       const u = k / STEPS;
-      dense.push({ x: cx, y: cy, w: p1.w + (p2.w - p1.w) * u });
+      dense.push({ x: cx, y: cy, w: p1.w + (p2.w - p1.w) * u, r: p1.r + (p2.r - p1.r) * u });
     }
   }
+  if (!closed) dense.push({ ...P[n - 1] });
   // Resample evenly by arc length.
+  const m = dense.length;
+  const links = closed ? m : m - 1;
   let total = 0;
   const cum: number[] = [0];
-  for (let i = 1; i <= dense.length; i++) {
+  for (let i = 1; i <= links; i++) {
     const a = dense[i - 1];
-    const b = dense[i % dense.length];
+    const b = dense[i % m];
     total += Math.hypot(b.x - a.x, b.y - a.y);
     cum.push(total);
   }
-  const count = Math.max(16, Math.round(total / SAMPLE_SPACING));
+  const count = Math.max(closed ? 16 : 2, Math.round(total / SAMPLE_SPACING));
   const step = total / count;
   const pts: Vec2[] = [];
-  const widths: number[] = [];
+  const hw: number[] = [];
+  const ro: number[] = [];
   let j = 0;
-  for (let i = 0; i < count; i++) {
-    const target = i * step;
-    while (cum[j + 1] < target) j++;
+  const samples = closed ? count : count + 1;
+  for (let i = 0; i < samples; i++) {
+    const target = Math.min(total, i * step);
+    while (j < links - 1 && cum[j + 1] < target) j++;
     const a = dense[j];
-    const b = dense[(j + 1) % dense.length];
+    const b = dense[(j + 1) % m];
     const seg = cum[j + 1] - cum[j] || 1;
-    const u = (target - cum[j]) / seg;
+    const u = Math.min(1, (target - cum[j]) / seg);
     pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u });
-    widths.push(a.w + (b.w - a.w) * u);
+    hw.push(a.w + (b.w - a.w) * u);
+    ro.push(a.r + (b.r - a.r) * u);
   }
-  return { pts, widths };
+  return { pts, hw, ro };
 }
 
-export function buildTrack(def: TrackDef): Track {
-  const { pts, widths } = sampleSpline(def);
+function makePath(pts: Vec2[], hwIn: number[], roIn: number[], closed: boolean): Path {
   const count = pts.length;
   const xs = new Float64Array(count);
   const ys = new Float64Array(count);
@@ -275,18 +385,17 @@ export function buildTrack(def: TrackDef): Track {
   const ty = new Float64Array(count);
   const nx = new Float64Array(count);
   const ny = new Float64Array(count);
-  const hw = new Float64Array(count);
+  const hw = new Float64Array(hwIn);
+  const ro = new Float64Array(roIn);
   const s = new Float64Array(count);
-  let length = 0;
   for (let i = 0; i < count; i++) {
     xs[i] = pts[i].x;
     ys[i] = pts[i].y;
-    hw[i] = widths[i];
   }
-  let area = 0;
+  let length = 0;
   for (let i = 0; i < count; i++) {
-    const prev = (i - 1 + count) % count;
-    const next = (i + 1) % count;
+    const prev = closed ? (i - 1 + count) % count : Math.max(0, i - 1);
+    const next = closed ? (i + 1) % count : Math.min(count - 1, i + 1);
     const dx = xs[next] - xs[prev];
     const dy = ys[next] - ys[prev];
     const l = Math.hypot(dx, dy) || 1;
@@ -295,70 +404,233 @@ export function buildTrack(def: TrackDef): Track {
     nx[i] = -ty[i];
     ny[i] = tx[i];
     s[i] = length;
-    length += Math.hypot(xs[next] - xs[i], ys[next] - ys[i]);
-    area += xs[i] * ys[next] - xs[next] * ys[i];
+    if (closed || i < count - 1) {
+      const k = (i + 1) % count;
+      length += Math.hypot(xs[k] - xs[i], ys[k] - ys[i]);
+    }
   }
+  return { xs, ys, tx, ty, nx, ny, hw, ro, s, count, length, closed };
+}
 
-  // Barriers: offset polylines on both sides.
-  const leftWall: Vec2[] = [];
-  const rightWall: Vec2[] = [];
+/** Closest point on a path: sample segment index, distance, signed lateral offset, distance along. */
+export function projectOnPath(p: Path, x: number, y: number): { i: number; d: number; lat: number; along: number } {
+  let best = { i: 0, d: Infinity, lat: 0, along: 0 };
+  const segs = p.closed ? p.count : p.count - 1;
+  for (let i = 0; i < segs; i++) {
+    const j = (i + 1) % p.count;
+    const ax = p.xs[i];
+    const ay = p.ys[i];
+    const dx = p.xs[j] - ax;
+    const dy = p.ys[j] - ay;
+    const L2 = dx * dx + dy * dy || 1;
+    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+    const cx = ax + dx * u;
+    const cy = ay + dy * u;
+    const d = Math.hypot(x - cx, y - cy);
+    if (d < best.d) {
+      const L = Math.sqrt(L2);
+      const lat = ((x - ax) * -dy + (y - ay) * dx) / L;
+      best = { i: u > 0.5 ? j : i, d, lat, along: p.s[i] + u * L };
+    }
+  }
+  return best;
+}
+
+/** How far a point is inside a path's barrier corridor (> 0 = inside), using the local width. */
+function insideCorridor(p: Path, x: number, y: number, extra = 0): boolean {
+  const q = projectOnPath(p, x, y);
+  return q.d < p.hw[q.i] + p.ro[q.i] + extra;
+}
+
+/**
+ * Splits a barrier line into the runs outside `cut`. At each cut the run
+ * ends exactly on the boundary (found by bisection), so barriers of the main
+ * road and a side road meet without gaps.
+ */
+function cutLine(line: Vec2[], closed: boolean, cut: (p: Vec2) => boolean): Vec2[][] {
+  const n = line.length;
+  const inside = line.map(cut);
+  if (!inside.some(Boolean)) return [line.slice()];
+  const edge = (a: Vec2, b: Vec2): Vec2 => {
+    // a is kept, b is cut.
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 24; k++) {
+      const m = (lo + hi) / 2;
+      const p = { x: a.x + (b.x - a.x) * m, y: a.y + (b.y - a.y) * m };
+      if (cut(p)) hi = m;
+      else lo = m;
+    }
+    return { x: a.x + (b.x - a.x) * lo, y: a.y + (b.y - a.y) * lo };
+  };
+  const runs: Vec2[][] = [];
+  // Start right after a cut point so closed lines don't get split at index 0.
+  const first = closed ? inside.findIndex(Boolean) : -1;
+  const order: number[] = [];
+  if (closed) for (let k = 1; k <= n; k++) order.push((first + k) % n);
+  else for (let k = 0; k < n; k++) order.push(k);
+  let cur: Vec2[] | null = null;
+  let prev = closed ? first : -1;
+  for (const i of order) {
+    if (!inside[i]) {
+      if (!cur) {
+        cur = [];
+        if (prev >= 0 && inside[prev]) cur.push(edge(line[i], line[prev]));
+      }
+      cur.push(line[i]);
+    } else if (cur) {
+      cur.push(edge(line[prev], line[i]));
+      runs.push(cur);
+      cur = null;
+    }
+    prev = i;
+  }
+  if (cur) runs.push(cur);
+  return runs.filter((r) => r.length >= 2);
+}
+
+function offsetLine(p: Path, side: 1 | -1): Vec2[] {
+  const out: Vec2[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const off = (p.hw[i] + p.ro[i]) * side;
+    out.push({ x: p.xs[i] + p.nx[i] * off, y: p.ys[i] + p.ny[i] * off });
+  }
+  return out;
+}
+
+/** True if main sample i lies in the stretch a shortcut skips (exclusive of its ends). */
+function inSpan(sc: Shortcut, i: number, count: number): boolean {
+  const d = (i - sc.from + count) % count;
+  return d > 0 && d < sc.span;
+}
+
+export function buildTrack(def: TrackDef): Track {
+  const cp = (p: TrackPoint, hw: number, ro: number): CP => ({ x: p[0], y: p[1], w: p[2] ?? hw, r: p[3] ?? ro });
+  const sampled = samplePoints(
+    def.points.map((p) => cp(p, def.halfWidth, def.runoff)),
+    true,
+  );
+  const main = makePath(sampled.pts, sampled.hw, sampled.ro, true);
+  const { xs, ys, nx, ny, hw, ro, count } = main;
+
+  let area = 0;
   for (let i = 0; i < count; i++) {
-    const off = hw[i] + def.runoff;
-    leftWall.push({ x: xs[i] + nx[i] * off, y: ys[i] + ny[i] * off });
-    rightWall.push({ x: xs[i] - nx[i] * off, y: ys[i] - ny[i] * off });
+    const j = (i + 1) % count;
+    area += xs[i] * ys[j] - xs[j] * ys[i];
+  }
+  const outerWall: "left" | "right" = area > 0 ? "right" : "left";
+
+  // Side roads: from a main sample through the interior points back to a main sample.
+  const shortcuts: Shortcut[] = (def.shortcuts ?? []).map((sd, index) => {
+    const at = (v: number | [number, number]) => {
+      if (typeof v === "number") return Math.floor((((v % 1) + 1) % 1) * count) % count;
+      let best = 0;
+      let bd = Infinity;
+      for (let i = 0; i < count; i++) {
+        const d = (xs[i] - v[0]) ** 2 + (ys[i] - v[1]) ** 2;
+        if (d < bd) {
+          bd = d;
+          best = i;
+        }
+      }
+      return best;
+    };
+    const from = at(sd.from);
+    const to = at(sd.to);
+    const ro0 = sd.runoff ?? 0.4;
+    // Leave and rejoin the main road tangentially, so the fork is drivable.
+    const lead = 7;
+    const pts: CP[] = [
+      { x: xs[from], y: ys[from], w: sd.halfWidth, r: ro0 },
+      { x: xs[from] + main.tx[from] * lead, y: ys[from] + main.ty[from] * lead, w: sd.halfWidth, r: ro0 },
+      ...sd.points.map((p) => cp(p, sd.halfWidth, ro0)),
+      { x: xs[to] - main.tx[to] * lead, y: ys[to] - main.ty[to] * lead, w: sd.halfWidth, r: ro0 },
+      { x: xs[to], y: ys[to], w: sd.halfWidth, r: ro0 },
+    ];
+    const smp = samplePoints(pts, false);
+    const path = makePath(smp.pts, smp.hw, smp.ro, false);
+    return { ...path, def: sd, index, from, to, span: (to - from + count) % count, surface: sd.surface ?? "road" };
+  });
+
+  // Barriers: offset lines on both sides, cut open where side roads pass.
+  const leftWall = offsetLine(main, 1);
+  const rightWall = offsetLine(main, -1);
+  const wallRuns: WallRun[] = [];
+  const inAnyShortcut = (p: Vec2) => shortcuts.some((sc) => insideCorridor(sc, p.x, p.y));
+  for (const [line, left] of [
+    [leftWall, true],
+    [rightWall, false],
+  ] as const) {
+    const outer = (outerWall === "left") === left;
+    const cutAny = shortcuts.length > 0 && line.some(inAnyShortcut);
+    for (const pts of cutLine(line, true, inAnyShortcut)) {
+      wallRuns.push({ points: pts, closed: !cutAny, outwardLeft: left, outer });
+    }
+  }
+  for (const sc of shortcuts) {
+    const inMain = (p: Vec2) => insideCorridor(main, p.x, p.y, -0.05);
+    const others = (p: Vec2) => shortcuts.some((o) => o !== sc && insideCorridor(o, p.x, p.y));
+    for (const [line, left] of [
+      [offsetLine(sc, 1), true],
+      [offsetLine(sc, -1), false],
+    ] as const) {
+      for (const pts of cutLine(line, false, (p) => inMain(p) || others(p))) {
+        wallRuns.push({ points: pts, closed: false, outwardLeft: left, outer: false });
+      }
+    }
   }
   const walls: WallSegment[] = [];
-  for (const line of [leftWall, rightWall]) {
-    for (let i = 0; i < count; i++) {
-      const a = line[i];
-      const b = line[(i + 1) % count];
+  for (const run of wallRuns) {
+    const n = run.points.length;
+    const segs = run.closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const a = run.points[i];
+      const b = run.points[(i + 1) % n];
       walls.push({ ax: a.x, ay: a.y, bx: b.x, by: b.y });
     }
   }
 
-  // Checkpoint gates span barrier to barrier.
+  // Checkpoint gates span barrier to barrier, never inside a stretch a shortcut skips.
   const gates: Gate[] = [];
   for (let k = 0; k < def.checkpointCount; k++) {
-    const i = Math.floor((k * count) / def.checkpointCount);
-    const off = hw[i] + def.runoff + 1;
+    let i = Math.floor((k * count) / def.checkpointCount);
+    for (const sc of shortcuts) if (inSpan(sc, i, count)) i = (sc.to + 3) % count;
+    if (gates.some((g) => g.sample === i)) continue;
+    const off = hw[i] + ro[i] + 1;
     gates.push({
       sample: i,
       a: { x: xs[i] + nx[i] * off, y: ys[i] + ny[i] * off },
       b: { x: xs[i] - nx[i] * off, y: ys[i] - ny[i] * off },
     });
   }
+  gates.sort((a, b) => a.sample - b.sample);
 
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
   let maxY = -Infinity;
-  for (const p of [...leftWall, ...rightWall]) {
-    minX = Math.min(minX, p.x);
-    minY = Math.min(minY, p.y);
-    maxX = Math.max(maxX, p.x);
-    maxY = Math.max(maxY, p.y);
-  }
+  for (const run of wallRuns)
+    for (const p of run.points) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
 
   const track: Track = {
+    ...main,
     def,
-    xs,
-    ys,
-    tx,
-    ty,
-    nx,
-    ny,
-    hw,
-    s,
-    count,
-    length,
-    spacing: length / count,
+    spacing: main.length / count,
     gates,
     walls,
+    wallRuns,
     leftWall,
     rightWall,
-    // Counter-clockwise loop: the outside is on the right.
-    outerWall: area > 0 ? "right" : "left",
+    outerWall,
+    shortcuts,
     props: [],
+    blocked: new Array(count).fill(null),
+    islands: [],
     zones: [],
     grid: new SpatialGrid(8),
     bounds: { minX, minY, maxX, maxY },
@@ -369,9 +641,44 @@ export function buildTrack(def: TrackDef): Track {
     return { surface: z.surface, look: z.look, x: p.x, y: p.y, rx: z.rx, ry: z.ry ?? z.rx, rot: (z.rot ?? 0) + p.baseYaw };
   });
   track.props = placeProps(track);
+  track.blocked = islandRanges(track);
+  track.islands = track.props.filter((p) => p.island).flatMap((p) => p.colliders);
   for (const w of walls) track.grid.addWall(w);
   for (const p of track.props) for (const c of p.colliders) track.grid.addCircle(c);
   return track;
+}
+
+/** Lateral ranges each island occupies near every main sample (for the computer drivers). */
+function islandRanges(t: Track): ([number, number][] | null)[] {
+  const out: ([number, number][] | null)[] = new Array(t.count).fill(null);
+  for (const p of t.props) {
+    if (!p.island) continue;
+    for (const c of p.colliders) {
+      for (let i = 0; i < t.count; i++) {
+        const vx = c.x - t.xs[i];
+        const vy = c.y - t.ys[i];
+        if (Math.abs(vx) > 30 || Math.abs(vy) > 30) continue;
+        const along = vx * t.tx[i] + vy * t.ty[i];
+        if (Math.abs(along) > c.r + 4) continue;
+        const lat = vx * t.nx[i] + vy * t.ny[i];
+        if (Math.abs(lat) > t.hw[i] + c.r + 2) continue;
+        const pad = c.r + 2.4;
+        (out[i] ??= []).push([lat - pad, lat + pad]);
+      }
+    }
+  }
+  // Merge overlapping ranges.
+  return out.map((r) => {
+    if (!r) return null;
+    r.sort((a, b) => a[0] - b[0]);
+    const m: [number, number][] = [];
+    for (const x of r) {
+      const last = m[m.length - 1];
+      if (last && x[0] <= last[1]) last[1] = Math.max(last[1], x[1]);
+      else m.push([x[0], x[1]]);
+    }
+    return m;
+  });
 }
 
 /** Absolute position for a placement, plus the road direction there (for relative ones). */
@@ -398,7 +705,38 @@ export function distanceToCentreline(t: Track, x: number, y: number): number {
   return Math.sqrt(best);
 }
 
-function makeProp(kind: PropKind, x: number, y: number, yaw: number, scale: number, reachable: boolean): PlacedProp {
+/**
+ * How far a point is from the drivable area (road + runoff of the main loop
+ * and all side roads). Negative = inside it.
+ */
+export function corridorClearance(t: Track, x: number, y: number): number {
+  let best = Infinity;
+  for (const p of [t as Path, ...t.shortcuts]) {
+    const q = projectOnPath(p, x, y);
+    best = Math.min(best, q.d - (p.hw[q.i] + p.ro[q.i]));
+  }
+  return best;
+}
+
+/** How far a point is from any road surface (main or side road). Negative = on a road. */
+export function roadClearance(t: Track, x: number, y: number): number {
+  let best = Infinity;
+  for (const p of [t as Path, ...t.shortcuts]) {
+    const q = projectOnPath(p, x, y);
+    best = Math.min(best, q.d - p.hw[q.i]);
+  }
+  return best;
+}
+
+function makeProp(
+  kind: PropKind,
+  x: number,
+  y: number,
+  yaw: number,
+  scale: number,
+  reachable: boolean,
+  island = false,
+): PlacedProp {
   const c = Math.cos(yaw);
   const s = Math.sin(yaw);
   const colliders = PROP_SHAPES[kind].map(([lx, ly, r]) => ({
@@ -406,18 +744,18 @@ function makeProp(kind: PropKind, x: number, y: number, yaw: number, scale: numb
     y: y + (lx * s + ly * c) * scale,
     r: r * scale,
   }));
-  return { kind, x, y, yaw, scale, colliders, solid: colliders.length > 0, reachable };
+  return { kind, x, y, yaw, scale, colliders, solid: colliders.length > 0, reachable, island };
 }
 
 function placeProps(t: Track): PlacedProp[] {
   const def = t.def;
   const out: PlacedProp[] = [];
-  const barrierDist = (i: number) => t.hw[i] + def.runoff;
   for (const p of def.props ?? []) {
     const pos = resolvePlacement(t, p);
     const yaw = (p.yaw ?? 0) + pos.baseYaw;
-    const reachable = distanceToCentreline(t, pos.x, pos.y) < def.halfWidth + def.runoff;
-    out.push(makeProp(p.kind, pos.x, pos.y, yaw, p.scale ?? 1, reachable));
+    const scale = p.scale ?? 1;
+    const reachable = corridorClearance(t, pos.x, pos.y) < propExtent(p.kind, scale) + 0.5;
+    out.push(makeProp(p.kind, pos.x, pos.y, yaw, scale, reachable, p.island ?? false));
   }
   const sc = def.scatter;
   if (!sc) return out;
@@ -427,7 +765,7 @@ function placeProps(t: Track): PlacedProp[] {
   const clearOf = (x: number, y: number, ext: number) =>
     !out.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 1.2);
 
-  // Obstacles in the runoff zone, never on the road itself, kept away from the start grid.
+  // Obstacles in the runoff zone, never on a road, kept away from the start grid and side roads.
   let placed = 0;
   let guard = 0;
   while (placed < sc.runoffObstacles && guard++ < 5000) {
@@ -438,13 +776,14 @@ function placeProps(t: Track): PlacedProp[] {
     const ext = propExtent(kind, scale);
     const side = rng() < 0.5 ? 1 : -1;
     const lo = t.hw[i] + 1.2 + ext;
-    const hi = barrierDist(i) - ext - 0.3;
+    const hi = t.hw[i] + t.ro[i] - ext - 0.3;
     if (hi <= lo) continue;
     const off = lo + rng() * (hi - lo);
     const x = t.xs[i] + t.nx[i] * off * side;
     const y = t.ys[i] + t.ny[i] * off * side;
-    // Must not reach the road anywhere (tight curves) or other props.
-    if (distanceToCentreline(t, x, y) < t.hw[i] + 1 + ext) continue;
+    // Must not reach any road (tight curves, side roads) or other props.
+    if (roadClearance(t, x, y) < 1 + ext) continue;
+    if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 2)) continue;
     if (!clearOf(x, y, ext)) continue;
     const yaw = Math.atan2(t.ty[i], t.tx[i]) + (rng() - 0.5) * 0.6;
     out.push(makeProp(kind, x, y, yaw, scale, true));
@@ -462,7 +801,7 @@ function placeProps(t: Track): PlacedProp[] {
     const kind = pick(decor);
     const scale = smin + rng() * (smax - smin) * 1.4;
     const ext = propExtent(kind, scale);
-    if (distanceToCentreline(t, x, y) < def.halfWidth + def.runoff + sc.margin + ext) continue;
+    if (corridorClearance(t, x, y) < sc.margin + ext) continue;
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
     out.push(makeProp(kind, x, y, rng() * Math.PI * 2, scale, false));
     placed++;
@@ -520,4 +859,24 @@ export function lateralOffset(t: Track, i: number, x: number, y: number): number
 
 export function headingAt(t: Track, i: number): number {
   return Math.atan2(t.ty[i], t.tx[i]);
+}
+
+/**
+ * If (x, y) is on a side road (inside its barriers but outside the main
+ * road's), which one and where: `u` = 0..1 along it, `lat` = lateral offset.
+ */
+export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { sc: Shortcut; u: number; lat: number } | null {
+  if (!t.shortcuts.length) return null;
+  const i = nearestSample(t, x, y, mainHint);
+  if (Math.hypot(t.xs[i] - x, t.ys[i] - y) <= t.hw[i] + t.ro[i] + 0.5) return null;
+  for (const sc of t.shortcuts) {
+    const q = projectOnPath(sc, x, y);
+    if (q.d <= sc.hw[q.i] + sc.ro[q.i] + 0.5) return { sc, u: q.along / sc.length, lat: q.lat };
+  }
+  return null;
+}
+
+/** Main-loop sample that corresponds to a position `u` along a side road. */
+export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
+  return (sc.from + Math.round(Math.max(0, Math.min(1, u)) * sc.span)) % t.count;
 }

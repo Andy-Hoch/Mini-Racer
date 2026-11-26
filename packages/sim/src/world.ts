@@ -2,7 +2,7 @@ import { collideBodies, collideCircle, collideSegment } from "./collision";
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
-import { headingAt, lateralOffset, nearestSample, zoneAt, type Track, type ZoneLook } from "./track";
+import { headingAt, lateralOffset, nearestSample, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
 
 export const TICK_RATE = 60;
@@ -53,6 +53,11 @@ export interface Racer {
   draft: number;
   /** What the tyres picked up from a puddle or flour heap (fades after leaving it). */
   coat: TyreCoat;
+  /** Index of the side road the car is on, or -1 on the main road. */
+  shortcut: number;
+  /** On a side road: lateral offset and half-width there. */
+  scLat: number;
+  scHalf: number;
 }
 
 export interface TyreCoat {
@@ -163,6 +168,9 @@ export function createWorld(opts: WorldOptions): World {
       speedMul: 1,
       draft: 0,
       coat: { look: null, amount: 0 },
+      shortcut: -1,
+      scLat: 0,
+      scHalf: 0,
     };
   });
   return {
@@ -204,12 +212,39 @@ function rawDraft(world: World, r: Racer): number {
 export function resetRacer(world: World, r: Racer): void {
   const t = world.track;
   const i = r.nearest;
-  r.state.x = t.xs[i];
-  r.state.y = t.ys[i];
+  // Next to an island instead of on top of it.
+  let off = 0;
+  for (const [lo, hi] of t.blocked[i] ?? []) {
+    if (off < lo || off > hi) continue;
+    const room = t.hw[i] - 2;
+    off = room - hi > lo + room ? Math.min(room, hi + 0.5) : Math.max(-room, lo - 0.5);
+  }
+  r.state.x = t.xs[i] + t.nx[i] * off;
+  r.state.y = t.ys[i] + t.ny[i] * off;
   r.state.vx = 0;
   r.state.vy = 0;
   r.state.heading = headingAt(t, i);
   r.prev = { x: r.state.x, y: r.state.y, heading: r.state.heading };
+  r.shortcut = -1;
+}
+
+/** Updates where on the track a car is: nearest main sample, or progress along a side road. */
+function locate(world: World, r: Racer): void {
+  const t = world.track;
+  const sc = shortcutAt(t, r.state.x, r.state.y, r.nearest);
+  if (sc) {
+    r.shortcut = sc.sc.index;
+    r.scLat = sc.lat;
+    const k = Math.min(sc.sc.count - 1, Math.round(sc.u * (sc.sc.count - 1)));
+    r.scHalf = sc.sc.hw[k];
+    // Progress only moves forward while on the side road.
+    const mapped = shortcutToMain(t, sc.sc, sc.u);
+    const ahead = (r.nearest - mapped + t.count) % t.count;
+    if (!(ahead > 0 && ahead <= sc.sc.span)) r.nearest = mapped;
+    return;
+  }
+  r.shortcut = -1;
+  r.nearest = nearestSample(t, r.state.x, r.state.y, r.nearest);
 }
 
 /** Progress in metres along the race (for ranking and catch-up). */
@@ -323,10 +358,17 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
     r.draft = raw > r.draft ? Math.min(raw, r.draft + dt / T.draftRise) : Math.max(raw, r.draft - dt * 3);
     r.speedMul *= 1 + T.draftBoost * r.draft;
 
-    const lat = Math.abs(lateralOffset(t, r.nearest, r.state.x, r.state.y));
-    r.onRoad = lat <= t.hw[r.nearest] + 0.6;
+    const offroad = t.def.offroad ?? "grass";
+    let roadSurface: SurfaceId = "road";
+    if (r.shortcut >= 0) {
+      r.onRoad = Math.abs(r.scLat) <= r.scHalf + 0.6;
+      roadSurface = t.shortcuts[r.shortcut].surface;
+    } else {
+      const lat = Math.abs(lateralOffset(t, r.nearest, r.state.x, r.state.y));
+      r.onRoad = lat <= t.hw[r.nearest] + 0.6;
+    }
     const zone = t.zones.length ? zoneAt(t, r.state.x, r.state.y) : null;
-    r.surface = zone ? zone.surface : r.onRoad ? "road" : (t.def.offroad ?? "grass");
+    r.surface = zone ? zone.surface : r.onRoad ? roadSurface : offroad;
     let surf = SURFACES[r.surface];
     if (zone && (zone.surface === "slick" || zone.surface === "flour")) {
       r.coat.look = zone.look;
@@ -364,7 +406,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   }
 
   for (const r of world.racers) {
-    r.nearest = nearestSample(t, r.state.x, r.state.y, r.nearest);
+    locate(world, r);
     if (!r.finished) checkGates(world, r, r.prev.x, r.prev.y);
   }
 

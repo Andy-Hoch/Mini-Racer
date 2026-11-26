@@ -6,8 +6,11 @@ import {
   createWorld,
   DT,
   NO_INPUT,
+  projectOnPath,
+  roadClearance,
   stepWorld,
   TRACKS,
+  type Path,
   type World,
 } from "../src";
 
@@ -21,26 +24,39 @@ describe("tracks", () => {
         expect(t.length).toBeLessThan(700);
       }
       for (const p of t.props) {
+        // Islands stand on the road on purpose (tested separately).
+        if (p.island) continue;
         for (const c of p.colliders) {
-          let best = Infinity;
-          for (let i = 0; i < t.count; i++) best = Math.min(best, Math.hypot(t.xs[i] - c.x, t.ys[i] - c.y));
-          expect(best - c.r, `${p.kind} at ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBeGreaterThan(def.halfWidth + 0.2);
+          expect(roadClearance(t, c.x, c.y) - c.r, `${p.kind} at ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBeGreaterThan(0.2);
         }
       }
     });
 
     it(`${def.name}: barriers never cut into the drivable corridor`, () => {
       const t = buildTrack(def);
-      // Every barrier point must be at least (halfWidth + runoff) away from the whole centreline,
+      // Every barrier point must keep the local (road + runoff) distance from every centreline,
       // otherwise corners are too tight and the barrier folds over itself.
       // Small tolerance: samples are 2 m apart, so the measured distance wobbles a bit.
-      for (const line of [t.leftWall, t.rightWall]) {
-        line.forEach((p, k) => {
-          const need = t.hw[k] + def.runoff - 0.6;
-          let best = Infinity;
-          for (let i = 0; i < t.count; i++) best = Math.min(best, Math.hypot(t.xs[i] - p.x, t.ys[i] - p.y));
-          expect(best).toBeGreaterThan(need);
-        });
+      for (const run of t.wallRuns) {
+        for (const p of run.points) {
+          for (const path of [t as Path, ...t.shortcuts]) {
+            const q = projectOnPath(path, p.x, p.y);
+            expect(q.d, `wall point ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBeGreaterThan(path.hw[q.i] + path.ro[q.i] - 0.6);
+          }
+        }
+      }
+    });
+
+    it(`${def.name}: islands leave a gap wider than a car on at least one side`, () => {
+      const t = buildTrack(def);
+      for (const p of t.props.filter((q) => q.island)) {
+        for (const c of p.colliders) {
+          const q = projectOnPath(t, c.x, c.y);
+          const lat = q.lat;
+          const left = t.hw[q.i] - (lat + c.r);
+          const right = t.hw[q.i] + (lat - c.r);
+          expect(Math.max(left, right), `${p.kind} at ${p.x.toFixed(1)},${p.y.toFixed(1)}`).toBeGreaterThan(2 * 1.9 + 1);
+        }
       }
     });
   }

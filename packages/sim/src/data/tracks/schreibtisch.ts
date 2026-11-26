@@ -1,28 +1,40 @@
 import type { TrackDef } from "../../track";
 
-/** A paper road on a wooden desk, walled in by books, with a coffee spill in the S-bend. */
+/**
+ * Fast and precise: a paper road on a wooden desk. The ruler straight is the
+ * narrowest and fastest part, with books right next to the road. Then a wide
+ * sheet of paper with the pencil cup in the middle, an S-bend you can cut
+ * straight through a giant roll of tape, and a coffee spill at its exit.
+ */
 export const SCHREIBTISCH: TrackDef = {
   id: "schreibtisch",
+  version: 2,
   name: "Schreibtisch-Chaos",
-  description: "Eine Papierstraße zwischen Bücherstapeln. Lange Lineal-Gerade, rutschiger Kaffeefleck.",
+  description: "Schmale Lineal-Gerade zwischen Büchern, ein Stiftebecher im Weg und ein Tunnel durch die Tesafilm-Rolle.",
   points: [
-    [0, -49],
-    [42, -49],
-    [91, -46],
-    [119, -21],
-    [115, 14],
-    [84, 31],
-    [42, 20],
-    [7, 31],
-    [-35, 53],
-    [-81, 45],
-    [-105, 11],
-    [-95, -28],
-    [-70, -46],
-    [-42, -49],
+    [-40, -50, 7, 3],
+    [-5, -50, 6, 2],
+    // Ruler straight: narrow and fast, books right at the edge.
+    [18, -50, 4.5, 0.8],
+    [80, -50, 4.5, 0.8],
+    [104, -40, 6, 3],
+    [117, -15, 7, 3],
+    // Wide sheet of paper with the pencil cup.
+    [110, 14, 10, 2],
+    [86, 28, 10, 2],
+    // S-bend (or straight through the tape roll).
+    [62, 22, 6.5, 1.5],
+    [44, 40, 7, 2],
+    [24, 42, 7, 3],
+    [6, 26, 7, 3],
+    [-20, 34, 7, 3],
+    [-58, 44, 7, 3],
+    [-92, 26, 6.5, 3],
+    [-100, -8, 7, 3],
+    [-80, -40, 7, 3],
   ],
   halfWidth: 7,
-  runoff: 5,
+  runoff: 3,
   offroad: "wood",
   checkpointCount: 10,
   defaultLaps: 4,
@@ -43,25 +55,38 @@ export const SCHREIBTISCH: TrackDef = {
     barrierColors: [0xc0392b, 0x2d6cdf, 0x27ae60, 0xf2b134, 0x8e44ad, 0x34495e, 0xe67e22],
     lighting: "indoor",
   },
-  zones: [{ surface: "slick", look: "coffee", x: 42, y: 20.5, rx: 7.5, ry: 4.5, rot: 0.15 }],
+  shortcuts: [
+    {
+      id: "tesatunnel",
+      from: [62, 22],
+      to: [6, 26],
+      points: [
+        [46, 21],
+        [32, 21],
+        [18, 22],
+      ],
+      halfWidth: 2.6,
+    },
+  ],
+  zones: [{ surface: "slick", look: "coffee", x: 0, y: 25, rx: 7, ry: 5, rot: 0.2 }],
   props: [
-    { kind: "mug", x: 44, y: 1, scale: 1.15 },
-    { kind: "ruler", x: 22, y: -64.5 },
-    { kind: "pencil", x: 18, y: -58.6, yaw: 0.04 },
-    { kind: "pencil", x: 86, y: 2, yaw: 1.9 },
-    { kind: "books", x: 5, y: -4, yaw: 0.2, scale: 1.5 },
-    { kind: "tapeRoll", x: 66, y: -18 },
-    { kind: "eraser", x: -48, y: -12, yaw: 0.6 },
-    { kind: "books", x: -60, y: 12, yaw: -0.4 },
+    { kind: "tapeTunnel", x: 32, y: 21, yaw: 0 },
+    { kind: "pencilCup", t: 0.373, off: 0.5, island: true },
+    // The ruler lies along the straight (flat, you drive on it).
+    { kind: "ruler", x: 49, y: -50 },
+    // A pencil lying across half the road.
+    { kind: "pencil", x: -58, y: 47.5, yaw: 1.45, island: true },
+    { kind: "mug", x: 40, y: -20, scale: 1.15 },
+    { kind: "books", x: -40, y: 0, yaw: 0.2, scale: 1.5 },
     // Paper clips lie flat on the road: you just drive over them.
-    { kind: "paperclip", t: 0.3, off: 2, yaw: 0.7 },
-    { kind: "paperclip", t: 0.78, off: -3, yaw: -0.4 },
-    { kind: "paperclip", t: 0.52, off: 0.5, yaw: 1.3 },
+    { kind: "paperclip", t: 0.08, off: 2, yaw: 0.7 },
+    { kind: "paperclip", t: 0.6, off: -3, yaw: -0.4 },
+    { kind: "paperclip", t: 0.9, off: 0.5, yaw: 1.3 },
   ],
   scatter: {
     seed: 23,
     outside: 45,
-    runoffObstacles: 10,
+    runoffObstacles: 8,
     kinds: ["eraser", "paperclip", "tapeRoll"],
     decorKinds: ["books", "pencil", "pencil", "eraser", "tapeRoll", "paperclip", "mug"],
     margin: 1.5,

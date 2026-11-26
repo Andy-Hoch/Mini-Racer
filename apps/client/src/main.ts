@@ -3,7 +3,7 @@ import { raceReward, raceXp, timeTrialReward, timeTrialXp } from "@mini-racer/si
 import { DIFFICULTY, Game } from "./game";
 import { setupDebug } from "./debug";
 import * as profile from "./profile";
-import { showGarage } from "./ui/garage";
+import { showWorkshop } from "./ui/workshop";
 import type { XpGain } from "./ui/progress";
 import { loadSettings, saveSettings, showMenu, showPause, showResults, showTimeTrialResults } from "./ui/screens";
 
@@ -25,13 +25,12 @@ function showMenuOnly(): void {
 }
 
 function garage(carId: string): void {
-  showGarage(ui, carId, (chosen) => {
+  game.setSuspended(true);
+  showWorkshop(ui, carId, (chosen) => {
+    game.setSuspended(false);
     if (chosen) {
       const s = loadSettings();
-      if (s.carId !== chosen) {
-        s.carId = chosen;
-        s.color = game.carColor(chosen);
-      }
+      s.carId = chosen;
       saveSettings(s);
     }
     showMenuOnly();

@@ -25,6 +25,8 @@ export interface Racer {
   isPlayer: boolean;
   car: CarDef;
   color: number;
+  /** Tuning the car was built with (the client shows it on the model). */
+  tuning: CarTuning;
   params: CarParams;
   state: CarState;
   /** Previous tick, for render interpolation. */
@@ -147,6 +149,7 @@ export function createWorld(opts: WorldOptions): World {
       isPlayer: setup.isPlayer,
       car: setup.car,
       color: setup.color,
+      tuning: setup.tuning ?? NO_TUNING,
       params,
       state,
       prev: { x: state.x, y: state.y, heading: state.heading },

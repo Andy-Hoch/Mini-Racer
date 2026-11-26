@@ -38,6 +38,32 @@ export function upgradeCost(car: CarDef, part: TuningPart, level: number): numbe
   return round5(LEVEL_COST[level] * info.factor * carClass);
 }
 
+/** Paint shop: twelve colours, one price for a new coat. */
+export const PAINT_COLORS = [
+  0xe8452c, 0xf28a2e, 0xf2b134, 0x3f9b4b, 0x7fd6a8, 0x2fb7b0,
+  0x2d6cdf, 0x9b59d0, 0xf6a6c8, 0xb9c0c9, 0x222831, 0xf4f1ea,
+];
+export const PAINT_NAMES: Record<number, string> = {
+  0xe8452c: "Rot",
+  0xf28a2e: "Orange",
+  0xf2b134: "Gelb",
+  0x3f9b4b: "Grün",
+  0x7fd6a8: "Mint",
+  0x2fb7b0: "Türkis",
+  0x2d6cdf: "Blau",
+  0x9b59d0: "Lila",
+  0xf6a6c8: "Rosa",
+  0xb9c0c9: "Silber",
+  0x222831: "Schwarz",
+  0xf4f1ea: "Weiß",
+};
+export const PAINT_COST = 100;
+
+/** A random colour from the palette (`rng` returns 0..1, e.g. Math.random). */
+export function randomPaint(rng: () => number = Math.random): number {
+  return PAINT_COLORS[Math.min(PAINT_COLORS.length - 1, Math.floor(rng() * PAINT_COLORS.length))];
+}
+
 /** A tuning object with every part on the same level (computer drivers). */
 export function uniformTuning(level: number): CarTuning {
   const l = Math.max(0, Math.min(MAX_TUNING_LEVEL, Math.round(level)));

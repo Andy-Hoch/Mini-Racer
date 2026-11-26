@@ -1,7 +1,7 @@
 import { CARS, TRACKS, trackUnlockXp, type Reward, type Track, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getTrackRecord } from "../records";
-import { getProfile, owns, trackUnlocked, tuningOf } from "../profile";
+import { getProfile, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins, statBars } from "./garage";
 import { getTrack } from "../tracks";
 import { el, formatTime, hex } from "./format";
@@ -56,8 +56,6 @@ function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
   ctx.stroke();
 }
 
-const PAINTS = [0xe8452c, 0x2d6cdf, 0xf2b134, 0x3f9b4b, 0xf6a6c8, 0x9b59d0, 0x222831, 0xf4f1ea];
-
 const STORE_KEY = "mini-racer.settings";
 
 export function loadSettings(): RaceSettings {
@@ -65,7 +63,6 @@ export function loadSettings(): RaceSettings {
     mode: "race",
     trackId: TRACKS[0].id,
     carId: CARS[0].id,
-    color: CARS[0].defaultColor,
     opponents: 5,
     difficulty: "normal",
     laps: TRACKS[0].defaultLaps,
@@ -73,7 +70,8 @@ export function loadSettings(): RaceSettings {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
-    const s = { ...fallback, ...JSON.parse(raw) } as RaceSettings;
+    const { color: _oldColor, ...stored } = JSON.parse(raw) as RaceSettings & { color?: number };
+    const s = { ...fallback, ...stored };
     if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
@@ -136,7 +134,7 @@ export function showMenu(
 
   // Car picker: own cars to choose, the others lead to the garage.
   const carHead = el("div", "field-row");
-  const garageBtn = el("button", "btn small", "Garage &amp; Tuning");
+  const garageBtn = el("button", "btn small", "Werkstatt");
   garageBtn.type = "button";
   garageBtn.onclick = () => openGarage(s.carId);
   carHead.append(el("div", "field-label", "Auto"), garageBtn);
@@ -148,7 +146,7 @@ export function showMenu(
       const mine = owns(c.id);
       const card = el("button", `car${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
       card.type = "button";
-      const color = c.id === s.carId ? s.color : c.defaultColor;
+      const color = mine ? paintOf(c.id) : c.defaultColor;
       card.innerHTML =
         `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b>` +
         (mine ? "" : `<span class="lock">${coinChip(c.price, "small")}</span>`) +
@@ -159,37 +157,13 @@ export function showMenu(
           openGarage(c.id);
           return;
         }
-        if (s.carId !== c.id) {
-          s.carId = c.id;
-          s.color = c.defaultColor;
-        }
+        s.carId = c.id;
         renderCars();
-        renderPaint();
       };
       cars.append(card);
     }
   };
   panel.append(cars);
-
-  const paint = el("div", "field");
-  const renderPaint = () => {
-    paint.innerHTML = "";
-    paint.append(el("div", "field-label", "Lack"));
-    const row = el("div", "paints");
-    for (const p of PAINTS) {
-      const b = el("button", `paint${p === s.color ? " active" : ""}`);
-      b.type = "button";
-      b.style.background = hex(p);
-      b.setAttribute("aria-label", `Farbe ${hex(p)}`);
-      b.onclick = () => {
-        s.color = p;
-        renderPaint();
-        renderCars();
-      };
-      row.append(b);
-    }
-    paint.append(row);
-  };
 
   // Track picker: cards with a little map of each track.
   panel.append(el("div", "field-label spaced", "Strecke"));
@@ -277,7 +251,6 @@ export function showMenu(
         applyMode();
       },
     ),
-    paint,
     ...raceOnly,
     ttHint,
   );
@@ -299,7 +272,6 @@ export function showMenu(
   );
 
   renderCars();
-  renderPaint();
   screen.append(panel);
   root.append(screen);
   const onKey = (e: KeyboardEvent) => {

@@ -9,6 +9,7 @@ import {
   stepWorld,
   TRACKS,
   uniformTuning,
+  NO_TUNING,
   type GhostLap,
   type Lighting,
   type RacerSetup,
@@ -25,7 +26,7 @@ import { getTrack } from "./tracks";
 import { Keyboard } from "./input";
 import { Hud } from "./ui/hud";
 import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
-import { tuningOf } from "./profile";
+import { paintOf, tuningOf } from "./profile";
 import { formatTime } from "./ui/format";
 
 export type Difficulty = "easy" | "normal" | "hard";
@@ -35,7 +36,6 @@ export interface RaceSettings {
   mode: GameMode;
   trackId: string;
   carId: string;
-  color: number;
   opponents: number;
   difficulty: Difficulty;
   laps: number;
@@ -151,10 +151,6 @@ export class Game {
     return this.mode === "race" && this.lastSettings?.mode === "timeTrial";
   }
 
-  carColor(carId: string): number {
-    return carById(carId).defaultColor;
-  }
-
   get recordTime(): number | null {
     return this.record;
   }
@@ -214,7 +210,7 @@ export class Game {
       v.dispose();
     }
     this.views = world.racers.map((r) => {
-      const v = new CarView(r.car.shape, r.color);
+      const v = new CarView(r.car.shape, r.color, r.tuning);
       this.scene.add(v.group);
       v.update(r, 1);
       return v;
@@ -246,6 +242,8 @@ export class Game {
       car,
       color: car.defaultColor,
       aiSkill: 0.55 + (i % 3) * 0.15,
+      // Behind the menu the cars show off some visible tuning.
+      tuning: { ...NO_TUNING, engine: (i * 2) % 6, gearbox: (i * 3 + 1) % 6, tires: (i * 5 + 2) % 6 },
     }));
     const world = createWorld({ track, racers, totalLaps: 999, seed: Date.now() & 0xffff, skipCountdown: true });
     this.mode = "attract";
@@ -280,7 +278,7 @@ export class Game {
         tuning: uniformTuning(diff.tuning),
       });
     }
-    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color, tuning: tuningOf(s.carId) });
+    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: tuningOf(s.carId) });
     const world = createWorld({ track, racers, totalLaps: s.laps, seed, rubberBand: diff.rubber });
     this.mode = "race";
     this.paused = false;
@@ -291,7 +289,7 @@ export class Game {
 
   /** Alone on the track, endless laps, racing your own best-lap ghost. */
   private startTimeTrial(s: RaceSettings, track: Track): void {
-    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color, tuning: tuningOf(s.carId) }];
+    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: tuningOf(s.carId) }];
     const world = createWorld({ track, racers, totalLaps: 99, seed: 1, rubberBand: 0 });
     this.mode = "race";
     this.paused = false;
@@ -305,7 +303,7 @@ export class Game {
   private ensureGhostView(): void {
     if (this.ghostView || !this.ghost || !this.lastSettings) return;
     const car = carById(this.lastSettings.carId);
-    this.ghostView = new CarView(car.shape, 0xffffff);
+    this.ghostView = new CarView(car.shape, 0xffffff, tuningOf(car.id));
     this.ghostView.makeGhost();
     this.ghostView.group.visible = false;
     this.scene.add(this.ghostView.group);
@@ -347,6 +345,12 @@ export class Game {
   restart(): void {
     if (this.lastSettings) this.startRace(this.lastSettings);
   }
+
+  /** Stops simulating and rendering while a full-screen view (the workshop) covers the game. */
+  setSuspended(on: boolean): void {
+    this.suspended = on;
+  }
+  private suspended = false;
 
   setPaused(on: boolean): void {
     this.paused = on;
@@ -398,6 +402,7 @@ export class Game {
     requestAnimationFrame(this.frame);
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    if (this.suspended) return;
     const w = this.world;
     if (!w) return;
 

@@ -1,10 +1,11 @@
-import { CARS, TRACKS, type Reward, type Track, type World } from "@mini-racer/sim";
+import { CARS, TRACKS, trackUnlockXp, type Reward, type Track, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getTrackRecord } from "../records";
-import { getProfile, owns, tuningOf } from "../profile";
+import { getProfile, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins, statBars } from "./garage";
 import { getTrack } from "../tracks";
 import { el, formatTime, hex } from "./format";
+import { xpBlock, xpMeter, type XpGain } from "./progress";
 
 /** Small map of a track: road outline, start line, filled with its floor colour. */
 function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
@@ -55,8 +56,6 @@ function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
   ctx.stroke();
 }
 
-const PAINTS = [0xe8452c, 0x2d6cdf, 0xf2b134, 0x3f9b4b, 0xf6a6c8, 0x9b59d0, 0x222831, 0xf4f1ea];
-
 const STORE_KEY = "mini-racer.settings";
 
 export function loadSettings(): RaceSettings {
@@ -64,7 +63,6 @@ export function loadSettings(): RaceSettings {
     mode: "race",
     trackId: TRACKS[0].id,
     carId: CARS[0].id,
-    color: CARS[0].defaultColor,
     opponents: 5,
     difficulty: "normal",
     laps: TRACKS[0].defaultLaps,
@@ -72,9 +70,10 @@ export function loadSettings(): RaceSettings {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
-    const s = { ...fallback, ...JSON.parse(raw) } as RaceSettings;
+    const { color: _oldColor, ...stored } = JSON.parse(raw) as RaceSettings & { color?: number };
+    const s = { ...fallback, ...stored };
     if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
-    if (!TRACKS.some((t) => t.id === s.trackId)) s.trackId = fallback.trackId;
+    if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
     return s;
   } catch {
@@ -122,7 +121,9 @@ export function showMenu(
   const screen = el("div", "screen menu");
   const panel = el("div", "panel");
   const top = el("div", "menu-top");
-  top.append(el("h1", "logo", "Mini<span>-</span>Racer"), el("div", "", coinChip(getProfile().coins, "big")));
+  const status = el("div", "menu-status");
+  status.append(xpMeter(getProfile().xp), el("div", "", coinChip(getProfile().coins, "big")));
+  top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
   panel.append(top, el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."));
 
   const openGarage = (carId: string) => {
@@ -133,7 +134,7 @@ export function showMenu(
 
   // Car picker: own cars to choose, the others lead to the garage.
   const carHead = el("div", "field-row");
-  const garageBtn = el("button", "btn small", "Garage &amp; Tuning");
+  const garageBtn = el("button", "btn small", "Werkstatt");
   garageBtn.type = "button";
   garageBtn.onclick = () => openGarage(s.carId);
   carHead.append(el("div", "field-label", "Auto"), garageBtn);
@@ -145,7 +146,7 @@ export function showMenu(
       const mine = owns(c.id);
       const card = el("button", `car${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
       card.type = "button";
-      const color = c.id === s.carId ? s.color : c.defaultColor;
+      const color = mine ? paintOf(c.id) : c.defaultColor;
       card.innerHTML =
         `<div class="car-head"><span class="swatch" style="background:${hex(color)}"></span><b>${c.name}</b>` +
         (mine ? "" : `<span class="lock">${coinChip(c.price, "small")}</span>`) +
@@ -156,37 +157,13 @@ export function showMenu(
           openGarage(c.id);
           return;
         }
-        if (s.carId !== c.id) {
-          s.carId = c.id;
-          s.color = c.defaultColor;
-        }
+        s.carId = c.id;
         renderCars();
-        renderPaint();
       };
       cars.append(card);
     }
   };
   panel.append(cars);
-
-  const paint = el("div", "field");
-  const renderPaint = () => {
-    paint.innerHTML = "";
-    paint.append(el("div", "field-label", "Lack"));
-    const row = el("div", "paints");
-    for (const p of PAINTS) {
-      const b = el("button", `paint${p === s.color ? " active" : ""}`);
-      b.type = "button";
-      b.style.background = hex(p);
-      b.setAttribute("aria-label", `Farbe ${hex(p)}`);
-      b.onclick = () => {
-        s.color = p;
-        renderPaint();
-        renderCars();
-      };
-      row.append(b);
-    }
-    paint.append(row);
-  };
 
   // Track picker: cards with a little map of each track.
   panel.append(el("div", "field-label spaced", "Strecke"));
@@ -194,8 +171,10 @@ export function showMenu(
   const renderTracks = () => {
     tracks.innerHTML = "";
     for (const def of TRACKS) {
-      const card = el("button", `track${def.id === s.trackId ? " active" : ""}`);
+      const open = trackUnlocked(def.id);
+      const card = el("button", `track${def.id === s.trackId ? " active" : ""}${open ? "" : " locked"}`);
       card.type = "button";
+      if (!open) card.setAttribute("aria-disabled", "true");
       const t = getTrack(def.id);
       const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
       const cv = el("canvas", "track-map");
@@ -203,9 +182,11 @@ export function showMenu(
       cv.height = 110;
       drawTrackPreview(cv, t);
       const rec = getTrackRecord(def.id);
-      const recText = rec
-        ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
-        : "";
+      const recText = !open
+        ? `<div class="track-lock">🔒 Frei ab ${formatCoins(trackUnlockXp(def.id))} EP</div>`
+        : rec
+          ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
+          : "";
       const info = el(
         "div",
         "track-info",
@@ -213,6 +194,12 @@ export function showMenu(
       );
       card.append(cv, info);
       card.onclick = () => {
+        if (!open) {
+          card.classList.remove("nope");
+          void card.offsetWidth;
+          card.classList.add("nope");
+          return;
+        }
         s.trackId = def.id;
         renderTracks();
       };
@@ -264,7 +251,6 @@ export function showMenu(
         applyMode();
       },
     ),
-    paint,
     ...raceOnly,
     ttHint,
   );
@@ -286,7 +272,6 @@ export function showMenu(
   );
 
   renderCars();
-  renderPaint();
   screen.append(panel);
   root.append(screen);
   const onKey = (e: KeyboardEvent) => {
@@ -317,6 +302,7 @@ export function showResults(
   world: World,
   playerId: number,
   reward: Reward | null,
+  xp: XpGain | null,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -353,6 +339,13 @@ export function showResults(
   panel.append(table);
   const rb = rewardBlock(reward);
   if (rb) panel.append(rb);
+  const xb = xpBlock(xp, (trackId) => {
+    const st = loadSettings();
+    st.trackId = trackId;
+    saveSettings(st);
+    menu.click();
+  });
+  if (xb) panel.append(xb);
 
   const row = el("div", "btn-row");
   const again = el("button", "btn primary", "Nochmal");
@@ -389,6 +382,7 @@ export function showTimeTrialResults(
   record: number | null,
   newRecord: boolean,
   reward: Reward | null,
+  xp: XpGain | null,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -417,6 +411,13 @@ export function showTimeTrialResults(
   panel.append(table);
   const rb = rewardBlock(reward);
   if (rb) panel.append(rb);
+  const xb = xpBlock(xp, (trackId) => {
+    const st = loadSettings();
+    st.trackId = trackId;
+    saveSettings(st);
+    menu.click();
+  });
+  if (xb) panel.append(xb);
 
   const row = el("div", "btn-row");
   const again = el("button", "btn primary", "Nochmal");

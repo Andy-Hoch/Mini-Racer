@@ -2,10 +2,15 @@ import {
   CARS,
   carById,
   MAX_TUNING_LEVEL,
+  isTrackUnlocked,
+  newlyUnlocked,
   NO_TUNING,
+  PAINT_COST,
+  randomPaint,
   START_COINS,
   upgradeCost,
   type CarTuning,
+  type TrackDef,
   type TuningPart,
 } from "@mini-racer/sim";
 
@@ -16,13 +21,30 @@ export interface Profile {
   tuning: Record<string, CarTuning>;
   /** Lifetime coins earned (for fun stats). */
   earned: number;
+  /** Experience points: only ever grow, unlock tracks. */
+  xp: number;
+  /** Paint per owned car. */
+  paint: Record<string, number>;
 }
 
 const KEY = "mini-racer.profile";
 const listeners = new Set<() => void>();
 
 function fresh(): Profile {
-  return { coins: START_COINS, owned: CARS.filter((c) => c.price === 0).map((c) => c.id), tuning: {}, earned: 0 };
+  const owned = CARS.filter((c) => c.price === 0).map((c) => c.id);
+  const paint: Record<string, number> = {};
+  for (const id of owned) paint[id] = randomPaint();
+  return { coins: START_COINS, owned, tuning: {}, earned: 0, xp: 0, paint };
+}
+
+/** Colour last picked in the old free paint picker (saves from before the paint shop). */
+function oldMenuColor(): { carId: string; color: number } | null {
+  try {
+    const s = JSON.parse(localStorage.getItem("mini-racer.settings") ?? "null");
+    return s && typeof s.carId === "string" && typeof s.color === "number" ? { carId: s.carId, color: s.color } : null;
+  } catch {
+    return null;
+  }
 }
 
 function load(): Profile {
@@ -34,6 +56,14 @@ function load(): Profile {
     p.owned = Array.isArray(p.owned) ? p.owned.filter((id) => CARS.some((c) => c.id === id)) : fresh().owned;
     for (const c of CARS) if (c.price === 0 && !p.owned.includes(c.id)) p.owned.push(c.id);
     if (!p.tuning || typeof p.tuning !== "object") p.tuning = {};
+    p.xp = Math.max(0, Math.floor(Number(p.xp) || 0));
+    if (!p.paint || typeof p.paint !== "object") p.paint = {};
+    // Every owned car needs a colour: the one from the old menu, else a random one.
+    const old = oldMenuColor();
+    for (const id of p.owned) {
+      if (typeof p.paint[id] === "number") continue;
+      p.paint[id] = old && old.carId === id ? old.color : randomPaint();
+    }
     return p;
   } catch {
     return fresh();
@@ -41,6 +71,11 @@ function load(): Profile {
 }
 
 let profile = load();
+try {
+  localStorage.setItem(KEY, JSON.stringify(profile));
+} catch {
+  /* storage unavailable */
+}
 
 function save(): void {
   try {
@@ -76,12 +111,41 @@ export function addCoins(n: number): void {
   save();
 }
 
+/** Adds experience points. Returns the tracks this unlocked (usually none). */
+export function addXp(n: number): TrackDef[] {
+  const gained = Math.max(0, Math.round(n));
+  if (gained === 0) return [];
+  const unlocked = newlyUnlocked(profile.xp, gained);
+  profile.xp += gained;
+  save();
+  return unlocked;
+}
+
+export function trackUnlocked(trackId: string): boolean {
+  return isTrackUnlocked(trackId, profile.xp);
+}
+
 /** Buys a car if affordable. Returns true on success. */
 export function buyCar(carId: string): boolean {
   const car = carById(carId);
   if (owns(carId) || profile.coins < car.price) return false;
   profile.coins -= car.price;
   profile.owned.push(carId);
+  profile.paint[carId] = randomPaint();
+  save();
+  return true;
+}
+
+/** The car's paint (owned cars), or its factory colour. */
+export function paintOf(carId: string): number {
+  return profile.paint[carId] ?? carById(carId).defaultColor;
+}
+
+/** Repaints an owned car for PAINT_COST coins. Returns true on success. */
+export function repaint(carId: string, color: number): boolean {
+  if (!owns(carId) || paintOf(carId) === color || profile.coins < PAINT_COST) return false;
+  profile.coins -= PAINT_COST;
+  profile.paint[carId] = color;
   save();
   return true;
 }
@@ -115,6 +179,11 @@ export function setTireMode(carId: string, mode: CarTuning["tireMode"]): void {
 /** Debug helper (browser console): `profile.cheat(1000)`. */
 export function cheat(n: number): void {
   addCoins(n);
+}
+
+/** Debug helper (browser console): `profile.cheatXp(500)`. */
+export function cheatXp(n: number): TrackDef[] {
+  return addXp(n);
 }
 
 /** Starts over (debug). */

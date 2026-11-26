@@ -1,9 +1,10 @@
 import "./style.css";
-import { raceReward, timeTrialReward } from "@mini-racer/sim";
+import { raceReward, raceXp, timeTrialReward, timeTrialXp } from "@mini-racer/sim";
 import { DIFFICULTY, Game } from "./game";
 import { setupDebug } from "./debug";
 import * as profile from "./profile";
-import { showGarage } from "./ui/garage";
+import { showWorkshop } from "./ui/workshop";
+import type { XpGain } from "./ui/progress";
 import { loadSettings, saveSettings, showMenu, showPause, showResults, showTimeTrialResults } from "./ui/screens";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
@@ -24,17 +25,23 @@ function showMenuOnly(): void {
 }
 
 function garage(carId: string): void {
-  showGarage(ui, carId, (chosen) => {
+  game.setSuspended(true);
+  showWorkshop(ui, carId, (chosen) => {
+    game.setSuspended(false);
     if (chosen) {
       const s = loadSettings();
-      if (s.carId !== chosen) {
-        s.carId = chosen;
-        s.color = game.carColor(chosen);
-      }
+      s.carId = chosen;
       saveSettings(s);
     }
     showMenuOnly();
   });
+}
+
+/** Adds EP to the profile and reports what changed for the results screen. */
+function gainXp(n: number): XpGain {
+  const before = profile.getProfile().xp;
+  const unlocked = profile.addXp(n);
+  return { before, gained: profile.getProfile().xp - before, unlocked };
 }
 
 game.onPauseRequest = () => {
@@ -63,6 +70,7 @@ game.onPauseRequest = () => {
       const world = game.debugWorld!;
       const reward = timeTrialReward(world.racers[0].lapTimes.length, game.newRecord);
       profile.addCoins(reward.total);
+      const xp = gainXp(timeTrialXp(world.racers[0].lapTimes.length));
       showTimeTrialResults(
         ui,
         world,
@@ -70,6 +78,7 @@ game.onPauseRequest = () => {
         game.recordTime,
         game.newRecord,
         reward,
+        xp,
         () => {
           resume();
           game.restart();
@@ -97,7 +106,15 @@ game.onRaceEnd = (world, playerId) => {
     newRecord: game.newRecord,
   });
   profile.addCoins(reward.total);
-  showResults(ui, world, playerId, reward, () => game.restart(), menu);
+  const xp = gainXp(
+    raceXp({
+      place: me.place,
+      field: world.racers.length,
+      laps: world.totalLaps,
+      difficultyMul: DIFFICULTY[settings.difficulty].coins,
+    }),
+  );
+  showResults(ui, world, playerId, reward, xp, () => game.restart(), menu);
 };
 
 menu();

@@ -63,13 +63,33 @@ docker compose pull && docker compose up -d
 - `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
 
-## Garage, Münzen und Tuning
+## Werkstatt, Münzen und Tuning
+
+Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Im Rennen fährt eine vereinfachte Variante desselben Autos.
+
 
 - **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählen die Rundenzahl und die Schwierigkeit (Leicht ×0,7, Schwer ×1,5) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
 - **Autos kaufen:** Der Flitzer gehört dir von Anfang an, die anderen Autos kosten 400 bis 3.000 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Teure Autos haben teurere Teile. Der Reifen-Modus „Drift“ tauscht Grip gegen längere Drifts und ist kostenlos umschaltbar.
-- **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich.
+- **Sichtbares Tuning:** Tempo (Motor), Beschleunigung (Getriebe) und Grip (Reifen) sieht man am Auto, mit jeder Stufe krasser:
+  - **Tempo:** Endrohr, Doppelauspuff, Lufthutze, Kompressor mit Ansaugtrichtern; auf Stufe 5 Sidepipes und Flammen beim Gasgeben.
+  - **Beschleunigung:** farbige Felgen, breitere Reifen, größere Hinterräder (das Heck hebt sich), Slicks mit rotem Streifen, Wheelie-Bar.
+  - **Grip:** Frontlippe, Entenbürzel, Flügel auf Stützen, Seitenschweller; auf Stufe 5 ein GT-Flügel mit Endplatten, Canards und Diffusor.
+  - Jedes Auto hat eine eigene Note: Die Seifenkiste bekommt Aufziehschlüssel, Rasenmäher-Motor und Düsentriebwerk, der Brummi Chrom-Kamine, Zwillingsreifen und Schmutzfänger, der Eiswagen einen Waffel-Spoiler, die Rakete Seitenbooster und wachsende Leitwerke.
+  - Die Teile stehen als Daten in `apps/client/src/render/carParts.ts`, Rennen und Werkstatt bauen daraus ihr Modell (`carModel.ts`).
+- **Lack:** Jedes Auto kommt in einer zufälligen Farbe. Umlackieren kostet 100 Münzen (12 Farben).
+- **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich. Man sieht es an ihren Autos.
 - **Spielstand:** Liegt im Browser (localStorage). Zum Testen in der Konsole: `profile.cheat(1000)` oder `profile.resetProfile()`.
+
+## Erfahrung und Strecken
+
+Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du mit Erfahrungspunkten (EP) frei. EP werden nicht ausgegeben wie Münzen, sie sammeln sich nur an.
+
+- **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit Runden und Schwierigkeit wie bei den Münzen. Beispiele (Normal, 3 Runden): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
+- **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
+- **Freischalten:** Küchenboden 150 · Schreibtisch-Chaos 400 · Badezimmer 700 · Unterm Weihnachtsbaum 1.050 · Waldpark 1.500 EP, also etwa 30 durchschnittliche Rennen bis zur letzten Strecke. Die Zahl freier Strecken ist deine Fahrerstufe.
+- **Anzeige:** Das Menü zeigt die Stufe und einen Balken bis zur nächsten Strecke, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
+- **Zum Testen** in der Konsole: `profile.cheatXp(500)`. Die Schwellen stehen in `packages/sim/src/progression.ts`.
 
 ## Strecken
 
@@ -86,4 +106,4 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 
 Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
-Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).
+Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).

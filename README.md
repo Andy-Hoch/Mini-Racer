@@ -71,6 +71,16 @@ docker compose pull && docker compose up -d
 - **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich.
 - **Spielstand:** Liegt im Browser (localStorage). Zum Testen in der Konsole: `profile.cheat(1000)` oder `profile.resetProfile()`.
 
+## Erfahrung und Strecken
+
+Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du mit Erfahrungspunkten (EP) frei. EP werden nicht ausgegeben wie Münzen, sie sammeln sich nur an.
+
+- **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit Runden und Schwierigkeit wie bei den Münzen. Beispiele (Normal, 3 Runden): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
+- **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
+- **Freischalten:** Küchenboden 150 · Schreibtisch-Chaos 400 · Badezimmer 700 · Unterm Weihnachtsbaum 1.050 · Waldpark 1.500 EP, also etwa 30 durchschnittliche Rennen bis zur letzten Strecke. Die Zahl freier Strecken ist deine Fahrerstufe.
+- **Anzeige:** Das Menü zeigt die Stufe und einen Balken bis zur nächsten Strecke, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
+- **Zum Testen** in der Konsole: `profile.cheatXp(500)`. Die Schwellen stehen in `packages/sim/src/progression.ts`.
+
 ## Strecken
 
 Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die zum Thema passen:
@@ -86,4 +96,4 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 
 Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
-Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).
+Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).

@@ -1,9 +1,15 @@
-import { decodeGhost, encodeGhost, type GhostLap } from "@mini-racer/sim";
+import { decodeGhost, encodeGhost, TRACKS, type GhostLap } from "@mini-racer/sim";
 
 /** Personal bests and best-lap ghosts per track and car, kept in localStorage. */
 
 const RECORDS_KEY = "mini-racer.records";
-const ghostKey = (track: string, car: string) => `mini-racer.ghost.${track}.${car}`;
+
+/** Track id plus layout version: a rebuilt track starts with fresh records. */
+function trackKey(track: string): string {
+  const v = TRACKS.find((t) => t.id === track)?.version;
+  return v ? `${track}@${v}` : track;
+}
+const ghostKey = (track: string, car: string) => `mini-racer.ghost.${trackKey(track)}.${car}`;
 
 function readRecords(): Record<string, number> {
   try {
@@ -16,16 +22,17 @@ function readRecords(): Record<string, number> {
 }
 
 export function getRecord(track: string, car: string): number | null {
-  const t = readRecords()[`${track}:${car}`];
+  const t = readRecords()[`${trackKey(track)}:${car}`];
   return typeof t === "number" && t > 0 ? t : null;
 }
 
 /** Best lap on a track with any car. */
 export function getTrackRecord(track: string): { time: number; car: string } | null {
   let best: { time: number; car: string } | null = null;
+  const want = trackKey(track);
   for (const [key, time] of Object.entries(readRecords())) {
     const [t, car] = key.split(":");
-    if (t === track && typeof time === "number" && (!best || time < best.time)) best = { time, car };
+    if (t === want && typeof time === "number" && (!best || time < best.time)) best = { time, car };
   }
   return best;
 }
@@ -33,7 +40,7 @@ export function getTrackRecord(track: string): { time: number; car: string } | n
 /** Stores the lap if it beats the record. Returns true for a new record. */
 export function submitLap(track: string, car: string, time: number): boolean {
   const all = readRecords();
-  const key = `${track}:${car}`;
+  const key = `${trackKey(track)}:${car}`;
   if (all[key] && all[key] <= time) return false;
   all[key] = time;
   try {

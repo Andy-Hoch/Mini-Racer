@@ -1,23 +1,42 @@
-import { roundCorners, type TrackDef } from "../../track";
+import { roundCornersW, type TrackDef } from "../../track";
 
-/** Masking-tape track on kitchen tiles: square corners, a milk puddle and a heap of flour. */
+/**
+ * Square and tight: a masking-tape track on kitchen tiles. A very narrow
+ * alley along the fridge, a hairpin around the dishwasher corner, and a
+ * slalom between table and chair legs in the half-dark under the kitchen
+ * table. Milk behind the table, flour in the hairpin.
+ */
 export const KUECHE: TrackDef = {
   id: "kueche",
+  version: 2,
   name: "Küchenboden",
-  description: "Mit Klebeband auf die Fliesen geklebt: eckige Kurven, eine Milchpfütze und ein Mehlhaufen.",
-  points: roundCorners(
+  description: "Eckige Kurven, eine enge Kühlschrank-Gasse und ein Slalom im Halbdunkel unter dem Küchentisch.",
+  points: roundCornersW(
     [
-      [-75, -50],
-      [75, -50],
-      [75, 5],
-      [20, 5],
-      [20, 50],
-      [-75, 50],
+      [-75, -50, 7, 2.5],
+      [-20, -50, 8.5, 3],
+      [40, -50, 8, 3],
+      [75, -50, 6, 2],
+      // Fridge alley: barely wider than two cars.
+      [75, -34, 4.2, 0.8],
+      [75, 2, 4, 0.8],
+      [75, 18, 6, 2],
+      // Hairpin around the dishwasher corner.
+      [38, 18, 6.5, 2],
+      [38, -20, 6.5, 2],
+      [8, -20, 6.5, 2],
+      [8, 50, 7, 2],
+      // Under the kitchen table: wide, but full of legs.
+      [-10, 50, 10, 1.2],
+      [-54, 50, 10, 1.2],
+      [-78, 50, 7, 2.5],
     ],
-    14,
+    11,
+    7,
+    2.5,
   ),
   halfWidth: 7,
-  runoff: 4,
+  runoff: 2.5,
   offroad: "tiles",
   checkpointCount: 10,
   defaultLaps: 4,
@@ -38,29 +57,30 @@ export const KUECHE: TrackDef = {
     lighting: "indoor",
   },
   zones: [
-    { surface: "slick", look: "milk", x: 75, y: -22, rx: 6.5, ry: 10, rot: 0.15 },
-    { surface: "flour", look: "flour", x: -25, y: 50, rx: 5.5, ry: 4.5, rot: 0.4 },
+    // Milk right behind the table exit, flour in the hairpin.
+    { surface: "slick", look: "milk", x: -78, y: 26, rx: 6, ry: 9, rot: 0.1 },
+    { surface: "flour", look: "flour", x: 28, y: -20, rx: 4.5, ry: 4, rot: 0.4 },
   ],
   props: [
+    // Kitchen table over the top straight: its legs stand on the road.
+    { kind: "kitchenTable", x: -32, y: 50, island: true },
+    // Chair legs make it a slalom.
+    { kind: "chairLeg", x: -22, y: 46.8, island: true },
+    { kind: "chairLeg", x: -32, y: 53.4, island: true },
+    { kind: "chairLeg", x: -42, y: 46.8, island: true },
     // The milk came from somewhere...
-    { kind: "mugTipped", x: 91, y: -21, yaw: 0.35, scale: 1.1 },
-    // Kitchen table in the infield.
-    { kind: "tableLeg", x: -50, y: -24 },
-    { kind: "tableLeg", x: -6, y: -24 },
-    { kind: "tableLeg", x: -50, y: 24 },
-    { kind: "tableLeg", x: -6, y: 24 },
-    // A chair in the notch outside the L.
-    { kind: "chairLeg", x: 44, y: 28 },
-    { kind: "chairLeg", x: 60, y: 28 },
-    { kind: "chairLeg", x: 44, y: 44 },
-    { kind: "chairLeg", x: 60, y: 44 },
-    { kind: "spoon", x: -94, y: 4, yaw: 1.25, scale: 1.1 },
-    { kind: "spoon", x: 52, y: -16, yaw: 2.6 },
+    { kind: "mugTipped", x: -94, y: 27, yaw: 0.35, scale: 1.1 },
+    // Fridge and cupboard form the alley.
+    { kind: "fridge", x: 92, y: -18 },
+    { kind: "fridge", x: 92, y: 0, yaw: 0.02 },
+    { kind: "catBowl", x: 23, y: -3 },
+    { kind: "spoon", x: -40, y: -60, yaw: 0, scale: 1.1 },
+    { kind: "mug", x: 23, y: 8 },
   ],
   scatter: {
     seed: 11,
     outside: 30,
-    runoffObstacles: 12,
+    runoffObstacles: 6,
     kinds: ["noodle"],
     decorKinds: ["noodle", "noodle", "noodle", "spoon", "mug"],
     margin: 1.5,

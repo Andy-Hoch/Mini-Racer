@@ -24,6 +24,7 @@ export class Hud {
   private messageUntil = 0;
   private mapTrack: Track | null = null;
   private mapPath: Path2D | null = null;
+  private mapShortcuts: Path2D | null = null;
   private mapScale = 1;
   private mapOffX = 0;
   private mapOffY = 0;
@@ -64,6 +65,15 @@ export class Hud {
       else p.lineTo(x, y);
     }
     this.mapPath = p;
+    const sc = new Path2D();
+    for (const s of t.shortcuts) {
+      for (let i = 0; i < s.count; i++) {
+        const [x, y] = this.toMap(s.xs[i], s.ys[i]);
+        if (i === 0) sc.moveTo(x, y);
+        else sc.lineTo(x, y);
+      }
+    }
+    this.mapShortcuts = sc;
     this.mapTrack = t;
   }
 
@@ -84,6 +94,13 @@ export class Hud {
     ctx.strokeStyle = "#f4f1ea";
     ctx.lineWidth = 12;
     ctx.stroke(this.mapPath!);
+    if (t.shortcuts.length) {
+      ctx.strokeStyle = "rgba(244,241,234,0.85)";
+      ctx.lineWidth = 5;
+      ctx.setLineDash([9, 7]);
+      ctx.stroke(this.mapShortcuts!);
+      ctx.setLineDash([]);
+    }
     // Start line.
     const g = t.gates[0];
     const [ax, ay] = this.toMap(g.a.x, g.a.y);

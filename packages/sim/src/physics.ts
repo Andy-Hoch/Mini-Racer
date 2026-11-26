@@ -24,7 +24,7 @@ export interface Surface {
   speedFactor: number;
 }
 
-export type SurfaceId = "road" | "grass" | "carpet" | "mat" | "tiles" | "wood" | "slick" | "flour";
+export type SurfaceId = "road" | "grass" | "carpet" | "mat" | "tiles" | "wood" | "slick" | "flour" | "dirt";
 
 export const SURFACES: Record<SurfaceId, Surface> = {
   road: { grip: 1, drag: 0, speedFactor: 1 },
@@ -40,6 +40,8 @@ export const SURFACES: Record<SurfaceId, Surface> = {
   slick: { grip: 0.15, drag: 0, speedFactor: 1 },
   /** A heap of flour: sticky and slow. */
   flour: { grip: 0.7, drag: 14, speedFactor: 0.4 },
+  /** Forest path: bumpy and a little slower than the road. */
+  dirt: { grip: 0.8, drag: 2, speedFactor: 0.8 },
 };
 
 export const ROAD: Surface = SURFACES.road;

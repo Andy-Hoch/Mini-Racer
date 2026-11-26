@@ -84,8 +84,8 @@ describe("tyre coat", () => {
     const clean = coatWorld();
     // Dip the tyres in the milk puddle.
     const r = coated.racers[0];
-    r.state.x = 75;
-    r.state.y = -22;
+    r.state.x = -78;
+    r.state.y = 26;
     stepWorld(coated, { 0: NO_INPUT }, DT);
     expect(r.coat.look).toBe("milk");
     expect(r.coat.amount).toBe(1);

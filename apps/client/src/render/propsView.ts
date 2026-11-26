@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { mulberry32, propExtent, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
+import { mulberry32, PROP_ROOFS, propExtent, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
 
-type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus";
+type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus" | "ring";
 type MatKey = "matte" | "shiny" | "metal" | "glow";
 type V3 = [number, number, number];
 
@@ -19,6 +19,8 @@ interface Part {
   mat?: MatKey;
   /** Tall parts fade out when a car drives close, so cars are never hidden. */
   canopy?: boolean;
+  /** Roof you drive under: never faded, hides the cars below. */
+  roof?: boolean;
 }
 
 const GEOS: Record<GeoKey, THREE.BufferGeometry> = {
@@ -30,6 +32,7 @@ const GEOS: Record<GeoKey, THREE.BufferGeometry> = {
   dodeca: new THREE.DodecahedronGeometry(1, 0),
   box: new THREE.BoxGeometry(1, 1, 1),
   torus: new THREE.TorusGeometry(1, 0.3, 6, 14),
+  ring: new THREE.TorusGeometry(1, 0.12, 6, 28),
 };
 
 function material(key: MatKey, color: number): THREE.Material {
@@ -144,7 +147,8 @@ function partsFor(kind: PropKind): Part[] {
     case "tableLeg":
       return [P("box", 0xb98250, [0, 15, 0], [2.6, 30, 2.6], { canopy: true })];
     case "chairLeg":
-      return [P("cyl", 0x8a5a33, [0, 11, 0], [0.9, 22, 0.9], { canopy: true })];
+      // Short enough to stand under the table top.
+      return [P("cyl", 0x8a5a33, [0, 3.8, 0], [0.9, 7.6, 0.9]), P("cyl", 0x6b4529, [0, 7.7, 0], [1.1, 0.3, 1.1])];
     case "mug":
       return [
         P("cyl", "accent", [0, 2.5, 0], [2.6, 5, 2.6], { mat: "shiny" }),
@@ -261,6 +265,170 @@ function partsFor(kind: PropKind): Part[] {
         P("box", 0x9b7b55, [0, 0.62, 0.7], [8.4, 0.05, 0.35]),
         P("box", 0x9b7b55, [0, 0.62, -0.7], [8.4, 0.05, 0.35]),
       ];
+
+    case "dollhouse": {
+      const wall = 0xf6c3d0;
+      const trim = 0xffffff;
+      const parts = [
+        // Side walls (the side road runs along x through the house).
+        P("box", wall, [0, 3.6, 7], [16, 7.2, 0.6]),
+        P("box", wall, [0, 3.6, -7], [16, 7.2, 0.6]),
+        // Front and back with a big door each.
+        ...[8, -8].flatMap((x) => [
+          P("box", wall, [x, 3.6, 5.1], [0.6, 7.2, 3.8]),
+          P("box", wall, [x, 3.6, -5.1], [0.6, 7.2, 3.8]),
+          P("box", wall, [x, 6.3, 0], [0.6, 1.8, 6.4]),
+          P("box", trim, [x + Math.sign(x) * 0.35, 5.3, 0], [0.12, 0.3, 6.6]),
+        ]),
+        // Ceiling and gable roof hide whatever drives inside.
+        P("box", trim, [0, 7.35, 0], [16.6, 0.3, 14.6], { roof: true }),
+        P("box", 0xc0392b, [0, 9.6, 3.9], [17.6, 0.6, 8.6], { rot: [-0.55, 0, 0], roof: true }),
+        P("box", 0xc0392b, [0, 9.6, -3.9], [17.6, 0.6, 8.6], { rot: [0.55, 0, 0], roof: true }),
+        P("box", 0xf6c3d0, [8.4, 9.4, 0], [0.4, 3.6, 12], { roof: true }),
+        P("box", 0xf6c3d0, [-8.4, 9.4, 0], [0.4, 3.6, 12], { roof: true }),
+        P("box", 0x8e5b3a, [-4, 12.5, 3], [1.8, 3, 1.8], { roof: true }),
+      ];
+      for (const x of [-4.5, 0, 4.5])
+        for (const z of [7.35, -7.35]) {
+          parts.push(P("box", 0xfff2b0, [x, 4.2, z], [2, 2, 0.08], { mat: "glow" }));
+          parts.push(P("box", trim, [x, 4.2, z * 1.002], [2.3, 0.25, 0.1]));
+        }
+      return parts;
+    }
+    case "toyCar":
+      return [
+        P("box", "accent", [0, 1, 0], [3.8, 1.1, 2.1], { mat: "shiny" }),
+        P("box", "accent", [-0.3, 1.9, 0], [2, 0.9, 1.8], { mat: "shiny" }),
+        P("box", 0x26334a, [0.75, 1.9, 0], [0.1, 0.7, 1.6], { mat: "shiny" }),
+        ...[1.2, -1.2].flatMap((x) => [1.1, -1.1].map((z) => P("cyl", DARK, [x, 0.5, z], [0.5, 0.35, 0.5], { rot: [HALF_PI, 0, 0] }))),
+      ];
+
+    case "kitchenTable": {
+      const top = 0xd8b07a;
+      const parts = [
+        P("box", top, [0, 9.6, 0], [40, 1.2, 22], { roof: true }),
+        P("box", 0xb98250, [0, 8.6, 9.6], [37, 1, 0.8], { roof: true }),
+        P("box", 0xb98250, [0, 8.6, -9.6], [37, 1, 0.8], { roof: true }),
+        P("box", 0xb98250, [18.4, 8.6, 0], [0.8, 1, 18], { roof: true }),
+        P("box", 0xb98250, [-18.4, 8.6, 0], [0.8, 1, 18], { roof: true }),
+        // Table cloth corner and a plate on top.
+        P("box", 0xe8452c, [9, 10.25, 3], [12, 0.1, 12], { rot: [0, 0.2, 0], roof: true }),
+        P("cyl", 0xf4f1ea, [-6, 10.4, -3], [3, 0.3, 3], { mat: "shiny", roof: true }),
+      ];
+      for (const x of [17, -17]) for (const z of [8, -8]) parts.push(P("cyl", 0xb98250, [x, 4.5, z], [1.2, 9, 1.2]));
+      return parts;
+    }
+    case "catBowl":
+      return [
+        P("cyl", 0x2d6cdf, [0, 0.6, 0], [2.4, 1.2, 2.4], { mat: "shiny" }),
+        P("cyl", 0x7a4f2a, [0, 1.15, 0], [1.9, 0.2, 1.9]),
+        P("dodeca", 0x8a5a33, [0.5, 1.4, 0.3], [0.5, 0.4, 0.5]),
+        P("dodeca", 0x8a5a33, [-0.6, 1.4, -0.2], [0.45, 0.35, 0.45]),
+      ];
+    case "fridge":
+      return [
+        P("box", 0xf2f4f5, [0, 15, 0], [12, 30, 12], { mat: "shiny" }),
+        P("box", 0xc8cdd2, [6.1, 20, 3.5], [0.4, 6, 0.8], { mat: "metal" }),
+        P("box", 0xc8cdd2, [6.1, 8, 3.5], [0.4, 4, 0.8], { mat: "metal" }),
+        P("box", 0xd8dde2, [6.05, 13, 0], [0.1, 0.2, 12]),
+      ];
+
+    case "tapeTunnel":
+      // A huge roll of tape standing on its edge, half sunk into the desk: drive through the hole.
+      return [
+        P("torus", 0xe8dfc4, [0, 3, 0], [7.5, 7.5, 18], { rot: [0, HALF_PI, 0], mat: "shiny", roof: true }),
+        P("ring", 0x9b7b55, [0, 3, 0], [5.6, 5.6, 46], { rot: [0, HALF_PI, 0], roof: true }),
+      ];
+    case "pencilCup": {
+      const parts = [
+        P("cyl", 0x34495e, [0, 4, 0], [3, 8, 3], { mat: "metal", canopy: true }),
+        P("cyl", 0x2a2a2e, [0, 7.98, 0], [2.7, 0.06, 2.7], { canopy: true }),
+      ];
+      const cols = [0xf4c430, 0xe8452c, 0x2d6cdf, 0x3f9b4b, 0x9b59d0];
+      cols.forEach((c, k) => {
+        const a = (k / cols.length) * Math.PI * 2;
+        parts.push(P("hex", c, [Math.cos(a) * 1.3, 9.5, Math.sin(a) * 1.3], [0.42, 9, 0.42], { rot: [Math.sin(a) * 0.25, 0, -Math.cos(a) * 0.25], canopy: true }));
+      });
+      return parts;
+    }
+
+    case "bathtub": {
+      const enamel = 0xf7f8f6;
+      const parts = [
+        P("box", enamel, [0, 8.5, 0], [30, 6, 15], { mat: "shiny", roof: true }),
+        P("cyl", enamel, [15, 8.5, 0], [7.5, 6, 7.5], { mat: "shiny", roof: true }),
+        P("cyl", enamel, [-15, 8.5, 0], [7.5, 6, 7.5], { mat: "shiny", roof: true }),
+        P("box", 0xbfe6f0, [0, 11.55, 0], [28, 0.1, 12], { mat: "shiny", roof: true }),
+        P("cyl", 0xbfe6f0, [13.5, 11.55, 0], [6, 0.1, 6], { mat: "shiny", roof: true }),
+        P("cyl", 0xbfe6f0, [-13.5, 11.55, 0], [6, 0.1, 6], { mat: "shiny", roof: true }),
+        P("cyl", 0xc8cdd2, [-19, 13.5, 0], [0.5, 4, 0.5], { mat: "metal", roof: true }),
+        P("box", 0xc8cdd2, [-17.6, 15.3, 0], [3, 0.6, 0.6], { mat: "metal", roof: true }),
+      ];
+      for (const x of [15, -15])
+        for (const z of [6.5, -6.5]) {
+          parts.push(P("cyl", GOLD, [x, 3.3, z], [0.7, 5.2, 0.7], { mat: "metal" }));
+          parts.push(P("ball", GOLD, [x, 1, z], [1.5, 1, 1.5], { mat: "metal" }));
+        }
+      return parts;
+    }
+    case "toilet":
+      return [
+        P("ball", 0xf7f8f6, [0.8, 2.2, 0], [3.2, 2.2, 2.5], { mat: "shiny" }),
+        P("ball", 0xe6eef0, [0.9, 4.25, 0], [3, 0.25, 2.3], { mat: "shiny" }),
+        P("box", 0xf7f8f6, [-2.3, 4.5, 0], [2, 7, 4.6], { mat: "shiny", canopy: true }),
+        P("box", 0xc8cdd2, [-2.3, 8.1, 1.5], [0.8, 0.2, 0.8], { mat: "metal", canopy: true }),
+      ];
+    case "toiletBrush":
+      return [
+        P("cyl", 0xf7f8f6, [0, 1.2, 0], [1, 2.4, 1], { mat: "shiny" }),
+        P("cyl", 0x2fb3c0, [0, 5, 0], [0.18, 5.5, 0.18], { canopy: true }),
+        P("ball", 0x2fb3c0, [0, 7.9, 0], [0.4, 0.4, 0.4], { canopy: true }),
+      ];
+
+    case "pineBranches": {
+      const parts: Part[] = [];
+      const greens = [0x2f6e3b, 0x2a6334, 0x357a40];
+      for (let k = 0; k < 7; k++) {
+        const x = -14 + k * 4.6;
+        const z = Math.sin(k * 1.7) * 3;
+        parts.push(P("cone", greens[k % 3], [x, 7 + (k % 2) * 0.8, z], [7.5, 2.2, 7.5], { roof: true }));
+        parts.push(P("ball", [0xff5a4f, 0xffd23f, 0x5ab4ff, 0x5cff7a][k % 4], [x + 1.5, 6.6, z - 3], [0.45, 0.45, 0.45], { mat: "glow", roof: true }));
+        parts.push(P("ball", PALETTES.ornament![k % 5], [x - 2, 5.6, z + 2.4], [0.9, 0.9, 0.9], { mat: "metal", roof: true }));
+      }
+      return parts;
+    }
+    case "nutcracker":
+      return [
+        P("cyl", 0x1d2a5a, [0, 1.6, 0], [1.3, 3.2, 1.3]),
+        P("cyl", 0xc0392b, [0, 4.6, 0], [1.4, 3, 1.4], { canopy: true }),
+        P("ball", 0xf3d2b0, [0, 7.1, 0], [1.2, 1.3, 1.2], { canopy: true }),
+        P("cyl", DARK, [0, 9, 0], [1.15, 2.6, 1.15], { canopy: true }),
+        P("box", GOLD, [1.2, 4.8, 0], [0.2, 2.4, 1.6], { mat: "metal", canopy: true }),
+        P("box", 0xffffff, [1.05, 6.6, 0], [0.4, 0.5, 1.4], { canopy: true }),
+      ];
+
+    case "bridge": {
+      // Wooden deck lying on the road, planks across, posts and rails at the barrier line.
+      const parts = [P("box", 0xa8794a, [0, 0.022, 0], [30, 0.02, 10.4])];
+      for (let x = -14; x <= 14; x += 2) parts.push(P("box", 0x7a5232, [x, 0.033, 0], [0.18, 0.004, 10.4]));
+      for (const z of [5.6, -5.6]) {
+        parts.push(P("box", 0x8a5a33, [0, 1.5, z], [30.5, 0.4, 0.4]));
+        for (let x = -15; x <= 15; x += 5) parts.push(P("cyl", 0x6b4529, [x, 0.9, z], [0.3, 1.8, 0.3]));
+      }
+      return parts;
+    }
+    case "stream":
+      return [
+        P("box", 0x4f9fd6, [0, 0.008, 0], [140, 0.01, 9], { mat: "shiny" }),
+        P("box", 0x9bd3f2, [0, 0.01, 2.6], [140, 0.006, 1.2], { mat: "shiny" }),
+      ];
+    case "oak":
+      return [
+        P("cyl", 0x6b4529, [0, 2.4, 0], [1.7, 4.8, 1.7]),
+        P("ico", 0x3f7f35, [0, 7.5, 0], [6.5, 4.5, 6.5], { canopy: true }),
+        P("ico", 0x4f9043, [2, 9.4, 1.4], [4, 3.2, 4], { canopy: true }),
+        P("ico", 0x37702f, [-2.4, 8.8, -1.6], [4.2, 3, 4.2], { canopy: true }),
+      ];
   }
 }
 
@@ -320,12 +488,22 @@ export class PropsView {
       const colors = resolveColors(p.kind, parts, rng);
       if (p.reachable) {
         const fadeMats: THREE.Material[] = [];
+        const roofOpacity = PROP_ROOFS[p.kind]?.opacity ?? 1;
         parts.forEach((part, idx) => {
           const mat = material(part.mat ?? "matte", colors[idx]);
           const mesh = new THREE.Mesh(GEOS[part.geo], mat);
           partMatrix(p, part).decompose(mesh.position, mesh.quaternion, mesh.scale);
-          mesh.castShadow = p.solid;
+          mesh.castShadow = p.solid || !!part.roof;
           mesh.receiveShadow = true;
+          if (part.roof) {
+            // Drawn after the cars; see-through roofs let them shimmer through.
+            mesh.renderOrder = 4;
+            if (roofOpacity < 1) {
+              mat.transparent = true;
+              mat.opacity = roofOpacity;
+              mat.depthWrite = false;
+            }
+          }
           this.group.add(mesh);
           if (part.canopy) fadeMats.push(mat);
         });

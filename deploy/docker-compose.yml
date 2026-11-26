@@ -1,0 +1,8 @@
+# Auf dem Server: docker compose up -d
+# Update nach einem neuen Merge: docker compose pull && docker compose up -d
+services:
+  mini-racer:
+    image: ghcr.io/andy-hoch/mini-racer:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"

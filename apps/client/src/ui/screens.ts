@@ -30,6 +30,18 @@ function drawTrackPreview(cv: HTMLCanvasElement, t: Track): void {
   ctx.strokeStyle = hex(th.roadStyle === "tape" ? (th.edgeColor ?? 0xe9d9a6) : th.road);
   ctx.lineWidth = t.def.halfWidth * 2 * scale;
   ctx.stroke(path);
+  for (const sc of t.shortcuts) {
+    const sp = new Path2D();
+    for (let i = 0; i < sc.count; i++) {
+      if (i === 0) sp.moveTo(X(sc.xs[i]), Y(sc.ys[i]));
+      else sp.lineTo(X(sc.xs[i]), Y(sc.ys[i]));
+    }
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = "rgba(29,34,48,0.85)";
+    ctx.lineWidth = 3;
+    ctx.stroke(sp);
+    ctx.setLineDash([]);
+  }
   const g = t.gates[0];
   ctx.strokeStyle = "#fff";
   ctx.lineWidth = 3;

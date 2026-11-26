@@ -20,8 +20,8 @@ const desk = TRACKS.find((t) => t.id === "schreibtisch")!;
 describe("surfaces and zones", () => {
   it("finds the milk puddle and nothing next to it", () => {
     const t = buildTrack(kitchen);
-    expect(zoneAt(t, 75, -22)?.surface).toBe("slick");
-    expect(zoneAt(t, 75, -22)?.look).toBe("milk");
+    expect(zoneAt(t, -78, 26)?.surface).toBe("slick");
+    expect(zoneAt(t, -78, 26)?.look).toBe("milk");
     expect(zoneAt(t, 0, -50)).toBeNull();
   });
 
@@ -40,7 +40,7 @@ describe("surfaces and zones", () => {
 describe("rotated props", () => {
   it("a pencil collides along its whole length, following its yaw", () => {
     const t = buildTrack(desk);
-    const pencil = t.props.find((p) => p.kind === "pencil" && Math.abs(p.yaw - 1.9) < 0.01)!;
+    const pencil = t.props.find((p) => p.kind === "pencil" && Math.abs(p.yaw - 1.45) < 0.01)!;
     expect(pencil.colliders.length).toBeGreaterThan(5);
     // A point 3.5 units along the pencil's axis must be covered.
     const x = pencil.x + Math.cos(pencil.yaw) * 3.5;

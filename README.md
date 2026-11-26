@@ -11,6 +11,32 @@ npm test         # Simulationstests (Physik, Runden, KI fährt jede Strecke)
 npm run build    # Typprüfung + Produktions-Build
 ```
 
+## CI und Server-Paket
+
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) prüft jeden Pull Request und jeden Merge in `main`: `npm ci`, Tests, Typprüfung und Build.
+
+Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server (`linux/arm64` und `linux/arm/v7`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image steckt ein kleiner nginx ohne Root-Rechte, der das Spiel auf Port 8080 ausliefert. Die fertigen Web-Dateien liegen zusätzlich 14 Tage lang als Artefakt `mini-racer-web` am CI-Lauf.
+
+Auf dem Server (Docker mit Compose-Plugin):
+
+```bash
+echo <TOKEN> | docker login ghcr.io -u Andy-Hoch --password-stdin
+```
+
+Das Repo ist privat, deshalb ist auch das Image privat. Als Token reicht ein GitHub-Token (classic) mit dem Recht `read:packages`.
+
+Danach [deploy/docker-compose.yml](deploy/docker-compose.yml) auf den Server kopieren (z. B. mit `scp`) und im selben Ordner starten:
+
+```bash
+docker compose up -d
+```
+
+Das Spiel läuft dann auf `http://<server>:8080`. Nach einem neuen Merge holt dieser Befehl die neue Version:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
 ## Steuerung
 
 | Taste | Wirkung |
@@ -37,6 +63,19 @@ npm run build    # Typprüfung + Produktions-Build
 - `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
 
-Strecken: Kinderzimmer, Küchenboden, Schreibtisch-Chaos, Badezimmer, Unterm Weihnachtsbaum (Modellauto im Spielzimmer) und der Waldpark. Neue Strecken liegen als Daten in `packages/sim/src/data/tracks/`.
+## Strecken
+
+Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die zum Thema passen:
+
+| Strecke | Charakter | Besonderheiten |
+|---|---|---|
+| Kinderzimmer | verspieltes Chaos | enge Bauklotz-Gasse, Bauklotzturm mitten auf der Straße, Abkürzung quer durchs Puppenhaus (unter dem Dach unsichtbar), Haarnadel um den Teddy |
+| Küchenboden | eckig und eng | Kühlschrank-Gasse, Haarnadel um die Spülmaschinenecke, Slalom zwischen Tisch- und Stuhlbeinen im Halbdunkel unter dem Küchentisch, Milch und Mehl |
+| Schreibtisch-Chaos | schnell und präzise | schmale Lineal-Gerade zwischen Büchern, Stiftebecher im Weg, Abkürzung durch die Tesafilm-Rolle, Kaffeefleck |
+| Badezimmer | Rutschpartie | Entenfamilie in der Seifenpfütze, unter der Badewanne durch (mit versteckter Pfütze), enge Stelle an der Wand, Haarnadel ums Klo |
+| Unterm Weihnachtsbaum | weit und glitzernd | lange Kurve unter halbtransparenten Tannenzweigen, enge Geschenke-Lücke, Geschenke-Gasse als Abkürzung |
+| Waldpark | weit und schnell | breite Kurven, Eiche mitten im Weg, Waldweg als Abkürzung, schmale Holzbrücke über den Bach |
+
+Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
 Stand: Phase 1–2 (Fahrprototyp, Rennen gegen Computergegner), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Pokal-Modus, Gamepad, Garage mit Münzen und Tuning, Items, Online-Multiplayer.

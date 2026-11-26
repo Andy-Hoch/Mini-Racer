@@ -75,6 +75,10 @@ body {
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3), 0 0 0 3px rgba(29, 34, 48, 0.85);
 }
 
+.panel.wide {
+  width: min(920px, 100%);
+}
+
 .panel.narrow {
   width: min(520px, 100%);
   text-align: center;
@@ -178,7 +182,7 @@ button {
 }
 
 .stat i {
-  display: block;
+  display: flex;
   height: 6px;
   background: var(--line);
   border-radius: 3px;
@@ -189,6 +193,18 @@ button {
   display: block;
   height: 100%;
   background: var(--accent);
+}
+
+/* Tuned part of a stat. */
+.stat b {
+  display: block;
+  height: 100%;
+  background: #2fb36b;
+}
+
+.stat .minus {
+  color: #2d6cdf;
+  font-weight: 700;
 }
 
 .swatch {
@@ -630,4 +646,260 @@ button {
 .lil-gui.root {
   pointer-events: auto;
   z-index: 10;
+}
+
+/* ---------- Coins ---------- */
+
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.coin {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe680, #e8b32c 60%, #b8860b);
+  box-shadow: inset 0 0 0 1.5px #b8860b;
+}
+
+.coins.big {
+  font-size: 22px;
+  background: var(--ink);
+  color: #ffd23f;
+  border-radius: 999px;
+  padding: 4px 12px 4px 8px;
+}
+
+.coins.big .coin {
+  width: 20px;
+  height: 20px;
+}
+
+.coins.small {
+  font-size: 12px;
+}
+
+.coins.inline {
+  font-size: inherit;
+}
+
+.menu-top,
+.garage-head,
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-row {
+  margin-bottom: 6px;
+}
+
+.field-row .field-label {
+  margin: 0;
+}
+
+.btn.small {
+  padding: 5px 12px;
+  font-size: 13px;
+  box-shadow: 0 3px 0 var(--ink);
+  border-width: 2px;
+  border-radius: 9px;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.car.locked {
+  background: #f1eee6;
+}
+
+.car.locked .stat em {
+  background: #a9adb6;
+}
+
+.car .lock {
+  margin-left: auto;
+}
+
+/* ---------- Garage ---------- */
+
+.screen.garage {
+  background: rgba(20, 26, 20, 0.45);
+}
+
+.garage-head h2 {
+  margin: 0;
+}
+
+.garage-body {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 18px;
+  margin-top: 14px;
+}
+
+.garage-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.garage-car {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+.garage-car .badge,
+.garage-car .coins {
+  margin-left: auto;
+}
+
+.garage-car.locked {
+  background: #f1eee6;
+  color: var(--muted);
+}
+
+.garage-car.active {
+  border-color: var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.garage-car:focus-visible {
+  outline: 3px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.badge.soft {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.garage-title {
+  font-size: 24px;
+  font-weight: 900;
+  font-style: italic;
+  display: flex;
+  align-items: center;
+}
+
+.garage-detail .stat {
+  grid-template-columns: 120px 1fr;
+  font-size: 12px;
+}
+
+.garage-detail .stat i {
+  height: 9px;
+}
+
+.buy-box {
+  margin-top: 16px;
+}
+
+.hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.parts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 7px 10px;
+}
+
+.part-info b {
+  display: block;
+  font-size: 14px;
+}
+
+.part-info small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pips {
+  display: flex;
+  gap: 3px;
+}
+
+.pips i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.pips i.on {
+  background: #2fb36b;
+}
+
+/* ---------- Rewards ---------- */
+
+.reward {
+  margin-top: 14px;
+  background: #fff6d6;
+  border: 2px solid #e8b32c;
+  border-radius: 12px;
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.reward div {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+}
+
+.reward-total {
+  border-top: 1px solid rgba(184, 134, 11, 0.4);
+  margin-top: 4px;
+  padding-top: 6px !important;
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.reward-balance {
+  color: var(--muted);
+  font-size: 12px;
+  justify-content: flex-end !important;
+}
+
+@media (max-width: 640px) {
+  .garage-body {
+    grid-template-columns: 1fr;
+  }
+  .garage-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }

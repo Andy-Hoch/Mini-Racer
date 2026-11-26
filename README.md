@@ -63,6 +63,14 @@ docker compose pull && docker compose up -d
 - `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
 
+## Garage, Münzen und Tuning
+
+- **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählen die Rundenzahl und die Schwierigkeit (Leicht ×0,7, Schwer ×1,5) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
+- **Autos kaufen:** Der Flitzer gehört dir von Anfang an, die anderen Autos kosten 400 bis 3.000 Münzen.
+- **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Teure Autos haben teurere Teile. Der Reifen-Modus „Drift“ tauscht Grip gegen längere Drifts und ist kostenlos umschaltbar.
+- **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich.
+- **Spielstand:** Liegt im Browser (localStorage). Zum Testen in der Konsole: `profile.cheat(1000)` oder `profile.resetProfile()`.
+
 ## Strecken
 
 Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die zum Thema passen:
@@ -78,4 +86,4 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 
 Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
-Stand: Phase 1–2 (Fahrprototyp, Rennen gegen Computergegner), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Pokal-Modus, Gamepad, Garage mit Münzen und Tuning, Items, Online-Multiplayer.
+Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).

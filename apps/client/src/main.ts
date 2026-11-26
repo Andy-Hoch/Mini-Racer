@@ -90,6 +90,7 @@ game.onRaceEnd = (world, playerId) => {
   const othersBest = Math.min(...world.racers.filter((r) => r.id !== playerId).map((r) => r.bestLap));
   const reward = raceReward({
     place: me.place,
+    field: world.racers.length,
     laps: world.totalLaps,
     difficultyMul: DIFFICULTY[settings.difficulty].coins,
     fastestLap: isFinite(me.bestLap) && me.bestLap <= othersBest,

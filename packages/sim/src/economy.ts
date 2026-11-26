@@ -56,6 +56,8 @@ export interface Reward {
 
 export interface RaceRewardInput {
   place: number;
+  /** Number of racers including the player. */
+  field: number;
   laps: number;
   /** Multiplier for the difficulty (easy < 1 < hard). */
   difficultyMul: number;
@@ -65,12 +67,20 @@ export interface RaceRewardInput {
   newRecord: boolean;
 }
 
-const PLACE_COINS = [150, 100, 70, 50, 35, 25];
+/**
+ * Base coins by the number of opponents finishing behind you (index, capped
+ * at 5). Last (0 behind) pays the same as second-to-last (1 behind), and
+ * 1st of 3 pays the same as 3rd of 5: what counts is how many you beat.
+ */
+export const BEATEN_COINS = [25, 25, 45, 70, 105, 150];
 
-/** Coins for a finished race: by place (scaled by laps and difficulty), plus bonuses. */
+/** Coins for a finished race: by opponents beaten (scaled by laps and difficulty), plus bonuses. */
 export function raceReward(r: RaceRewardInput): Reward {
-  const base = PLACE_COINS[Math.min(PLACE_COINS.length, Math.max(1, r.place)) - 1];
-  const lines: RewardLine[] = [{ label: `Platz ${r.place}`, coins: round5(base * (r.laps / 3) * r.difficultyMul) }];
+  const place = Math.max(1, Math.min(r.field, r.place));
+  const behind = Math.max(0, r.field - place);
+  const base = BEATEN_COINS[Math.min(BEATEN_COINS.length - 1, behind)];
+  const label = `Platz ${place} von ${r.field} · ${behind} Gegner hinter dir`;
+  const lines: RewardLine[] = [{ label, coins: round5(base * (r.laps / 3) * r.difficultyMul) }];
   if (r.fastestLap) lines.push({ label: "Schnellste Runde", coins: 30 });
   if (r.newRecord) lines.push({ label: "Neuer Rekord", coins: 25 });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };

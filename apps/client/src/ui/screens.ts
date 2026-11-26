@@ -225,7 +225,12 @@ export function showMenu(
   const start = el("button", "btn primary big", "Rennen starten");
   start.type = "button";
   const raceOnly = [
-    segmented<number>("Gegner", [[3, "3"], [4, "4"], [5, "5"]], s.opponents, (v) => (s.opponents = v)),
+    segmented<number>(
+      "Gegner",
+      [1, 2, 3, 4, 5].map((n) => [n, String(n)] as [number, string]),
+      s.opponents,
+      (v) => (s.opponents = v),
+    ),
     segmented<Difficulty>(
       "Schwierigkeit",
       (Object.keys(DIFFICULTY) as Difficulty[]).map((d) => [d, DIFFICULTY[d].label] as [Difficulty, string]),

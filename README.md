@@ -65,7 +65,7 @@ docker compose pull && docker compose up -d
 
 ## Garage, Münzen und Tuning
 
-- **Münzen** gibt es nach jedem Rennen. Wie viele, hängt ab von der Platzierung, der Rundenzahl und der Schwierigkeit (Leicht ×0,7, Schwer ×1,5). Dazu kommen Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
+- **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählen die Rundenzahl und die Schwierigkeit (Leicht ×0,7, Schwer ×1,5) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
 - **Autos kaufen:** Der Flitzer gehört dir von Anfang an, die anderen Autos kosten 400 bis 3.000 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Teure Autos haben teurere Teile. Der Reifen-Modus „Drift“ tauscht Grip gegen längere Drifts und ist kostenlos umschaltbar.
 - **Gegner:** Auf „Normal“ sind die Computergegner leicht getunt, auf „Schwer“ deutlich.

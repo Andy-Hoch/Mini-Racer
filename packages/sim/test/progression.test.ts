@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import {
+  driverLevel,
+  isTrackUnlocked,
+  newlyUnlocked,
+  nextUnlock,
+  raceXp,
+  timeTrialXp,
+  TRACK_UNLOCK_XP,
+  TRACKS,
+  tracksByUnlock,
+} from "../src";
+
+const xp = (place: number, field: number, laps = 3, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
+
+describe("track unlocks", () => {
+  it("a fresh profile can only drive the first track", () => {
+    const open = TRACKS.filter((t) => isTrackUnlocked(t.id, 0)).map((t) => t.id);
+    expect(open).toEqual(["kinderzimmer"]);
+    expect(driverLevel(0)).toBe(1);
+  });
+
+  it("every track has a threshold, and they rise in menu order", () => {
+    for (const t of TRACKS) expect(TRACK_UNLOCK_XP[t.id], t.id).toBeTypeOf("number");
+    const xs = TRACKS.map((t) => TRACK_UNLOCK_XP[t.id]);
+    for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
+    expect(tracksByUnlock().map((t) => t.id)).toEqual(TRACKS.map((t) => t.id));
+  });
+
+  it("the last track takes about 30 average races", () => {
+    const average = xp(3, 6);
+    const races = Math.max(...Object.values(TRACK_UNLOCK_XP)) / average;
+    expect(races).toBeGreaterThanOrEqual(25);
+    expect(races).toBeLessThanOrEqual(35);
+  });
+
+  it("nextUnlock counts down and ends with null", () => {
+    expect(nextUnlock(0)).toMatchObject({ at: 150, missing: 150, from: 0 });
+    expect(nextUnlock(0)!.track.id).toBe("kueche");
+    expect(nextUnlock(520)).toMatchObject({ at: 700, missing: 180, from: 400 });
+    expect(nextUnlock(520)!.track.id).toBe("bad");
+    expect(nextUnlock(1500)).toBeNull();
+    expect(driverLevel(1500)).toBe(TRACKS.length);
+  });
+
+  it("newlyUnlocked reports only the tracks crossed by this gain", () => {
+    expect(newlyUnlocked(100, 30)).toEqual([]);
+    expect(newlyUnlocked(130, 30).map((t) => t.id)).toEqual(["kueche"]);
+    expect(newlyUnlocked(0, 450).map((t) => t.id)).toEqual(["kueche", "schreibtisch"]);
+  });
+});
+
+describe("experience points", () => {
+  it("matches the examples", () => {
+    expect(xp(6, 6)).toBe(20);
+    expect(xp(3, 6)).toBe(50);
+    expect(xp(1, 6)).toBe(70);
+    expect(xp(1, 2, 3, 0.7)).toBe(20);
+  });
+
+  it("more opponents behind you never give fewer EP", () => {
+    for (let field = 2; field <= 6; field++) {
+      for (let place = 2; place <= field; place++) expect(xp(place - 1, field)).toBeGreaterThanOrEqual(xp(place, field));
+    }
+    expect(xp(1, 3)).toBe(xp(3, 5));
+  });
+
+  it("scales with laps and difficulty, always at least 5", () => {
+    expect(xp(1, 6, 5)).toBeGreaterThan(xp(1, 6, 3));
+    expect(xp(1, 6, 3, 1.5)).toBeGreaterThan(xp(1, 6, 3, 1));
+    expect(xp(2, 2, 2, 0.7)).toBe(10);
+    expect(xp(2, 2, 1, 0.7)).toBe(5);
+    expect(xp(9, 2)).toBe(20);
+  });
+
+  it("time trial: 5 per lap, up to ten laps", () => {
+    expect(timeTrialXp(0)).toBe(0);
+    expect(timeTrialXp(3)).toBe(15);
+    expect(timeTrialXp(25)).toBe(50);
+  });
+});

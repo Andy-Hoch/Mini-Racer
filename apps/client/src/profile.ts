@@ -2,10 +2,13 @@ import {
   CARS,
   carById,
   MAX_TUNING_LEVEL,
+  isTrackUnlocked,
+  newlyUnlocked,
   NO_TUNING,
   START_COINS,
   upgradeCost,
   type CarTuning,
+  type TrackDef,
   type TuningPart,
 } from "@mini-racer/sim";
 
@@ -16,13 +19,15 @@ export interface Profile {
   tuning: Record<string, CarTuning>;
   /** Lifetime coins earned (for fun stats). */
   earned: number;
+  /** Experience points: only ever grow, unlock tracks. */
+  xp: number;
 }
 
 const KEY = "mini-racer.profile";
 const listeners = new Set<() => void>();
 
 function fresh(): Profile {
-  return { coins: START_COINS, owned: CARS.filter((c) => c.price === 0).map((c) => c.id), tuning: {}, earned: 0 };
+  return { coins: START_COINS, owned: CARS.filter((c) => c.price === 0).map((c) => c.id), tuning: {}, earned: 0, xp: 0 };
 }
 
 function load(): Profile {
@@ -34,6 +39,7 @@ function load(): Profile {
     p.owned = Array.isArray(p.owned) ? p.owned.filter((id) => CARS.some((c) => c.id === id)) : fresh().owned;
     for (const c of CARS) if (c.price === 0 && !p.owned.includes(c.id)) p.owned.push(c.id);
     if (!p.tuning || typeof p.tuning !== "object") p.tuning = {};
+    p.xp = Math.max(0, Math.floor(Number(p.xp) || 0));
     return p;
   } catch {
     return fresh();
@@ -76,6 +82,20 @@ export function addCoins(n: number): void {
   save();
 }
 
+/** Adds experience points. Returns the tracks this unlocked (usually none). */
+export function addXp(n: number): TrackDef[] {
+  const gained = Math.max(0, Math.round(n));
+  if (gained === 0) return [];
+  const unlocked = newlyUnlocked(profile.xp, gained);
+  profile.xp += gained;
+  save();
+  return unlocked;
+}
+
+export function trackUnlocked(trackId: string): boolean {
+  return isTrackUnlocked(trackId, profile.xp);
+}
+
 /** Buys a car if affordable. Returns true on success. */
 export function buyCar(carId: string): boolean {
   const car = carById(carId);
@@ -115,6 +135,11 @@ export function setTireMode(carId: string, mode: CarTuning["tireMode"]): void {
 /** Debug helper (browser console): `profile.cheat(1000)`. */
 export function cheat(n: number): void {
   addCoins(n);
+}
+
+/** Debug helper (browser console): `profile.cheatXp(500)`. */
+export function cheatXp(n: number): TrackDef[] {
+  return addXp(n);
 }
 
 /** Starts over (debug). */

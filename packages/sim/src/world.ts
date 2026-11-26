@@ -2,7 +2,7 @@ import { collideBodies, collideCircle, collideSegment } from "./collision";
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
-import { headingAt, lateralOffset, nearestSample, zoneAt, type Track } from "./track";
+import { headingAt, lateralOffset, nearestSample, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
 
 export const TICK_RATE = 60;
@@ -49,7 +49,31 @@ export interface Racer {
   /** True after finishing: the computer takes over the player's car. */
   autopilot: boolean;
   speedMul: number;
+  /** 0..1: how much slipstream the car is getting from someone ahead. */
+  draft: number;
+  /** What the tyres picked up from a puddle or flour heap (fades after leaving it). */
+  coat: TyreCoat;
 }
+
+export interface TyreCoat {
+  look: ZoneLook | null;
+  amount: number;
+}
+
+/** Slipstream and tyre-coat knobs (debug panel). */
+export const raceTuning = {
+  draftRange: 18,
+  draftMinRange: 4,
+  draftWidth: 2.2,
+  draftBoost: 0.08,
+  /** Seconds to build up full slipstream. */
+  draftRise: 0.6,
+  /** Grip lost right after leaving a slick puddle (fades out). */
+  coatSlickGrip: 0.45,
+  coatSlickTime: 1.5,
+  coatFlourGrip: 0.15,
+  coatFlourTime: 2.5,
+};
 
 export type WorldPhase = "countdown" | "racing" | "done";
 
@@ -137,6 +161,8 @@ export function createWorld(opts: WorldOptions): World {
       ai: setup.isPlayer ? null : createAiState(setup.aiSkill ?? 0.6, rng),
       autopilot: false,
       speedMul: 1,
+      draft: 0,
+      coat: { look: null, amount: 0 },
     };
   });
   return {
@@ -151,6 +177,27 @@ export function createWorld(opts: WorldOptions): World {
     finishOrder: [],
     rubberBand: opts.rubberBand ?? 1,
   };
+}
+
+/** Raw slipstream for `r` this tick: a car close ahead, roughly in its wake. */
+function rawDraft(world: World, r: Racer): number {
+  const s = r.state;
+  const speed = Math.hypot(s.vx, s.vy);
+  if (speed < 10) return 0;
+  const dx = s.vx / speed;
+  const dy = s.vy / speed;
+  const T = raceTuning;
+  let best = 0;
+  for (const o of world.racers) {
+    if (o === r) continue;
+    const ox = o.state.x - s.x;
+    const oy = o.state.y - s.y;
+    const along = ox * dx + oy * dy;
+    if (along < T.draftMinRange || along > T.draftRange) continue;
+    if (Math.abs(ox * dy - oy * dx) > T.draftWidth) continue;
+    best = Math.max(best, 1 - along / T.draftRange);
+  }
+  return best;
 }
 
 /** Puts a car back on the centreline at its nearest point, facing forward. */
@@ -253,6 +300,9 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   const humans = world.racers.filter((r) => r.isPlayer && !r.finished);
   const humanProgress = humans.length ? Math.max(...humans.map((r) => raceProgress(world, r))) : null;
 
+  // Slipstream from the positions at the start of the tick (order-independent).
+  const drafts = world.racers.map((r) => rawDraft(world, r));
+
   for (const r of world.racers) {
     const driverless = r.ai !== null || r.autopilot;
     if (driverless) {
@@ -268,11 +318,27 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
       r.speedMul = 1 + clamp(gap * 0.35, -0.06, 0.08) * world.rubberBand;
     }
 
+    const T = raceTuning;
+    const raw = drafts[r.id];
+    r.draft = raw > r.draft ? Math.min(raw, r.draft + dt / T.draftRise) : Math.max(raw, r.draft - dt * 3);
+    r.speedMul *= 1 + T.draftBoost * r.draft;
+
     const lat = Math.abs(lateralOffset(t, r.nearest, r.state.x, r.state.y));
     r.onRoad = lat <= t.hw[r.nearest] + 0.6;
     const zone = t.zones.length ? zoneAt(t, r.state.x, r.state.y) : null;
     r.surface = zone ? zone.surface : r.onRoad ? "road" : (t.def.offroad ?? "grass");
-    stepCar(r.state, r.input, r.params, SURFACES[r.surface], dt, r.speedMul);
+    let surf = SURFACES[r.surface];
+    if (zone && (zone.surface === "slick" || zone.surface === "flour")) {
+      r.coat.look = zone.look;
+      r.coat.amount = 1;
+    } else if (r.coat.amount > 0) {
+      const flour = r.coat.look === "flour";
+      r.coat.amount = Math.max(0, r.coat.amount - dt / (flour ? T.coatFlourTime : T.coatSlickTime));
+      const loss = (flour ? T.coatFlourGrip : T.coatSlickGrip) * r.coat.amount;
+      surf = { ...surf, grip: surf.grip * (1 - loss) };
+      if (r.coat.amount === 0) r.coat.look = null;
+    }
+    stepCar(r.state, r.input, r.params, surf, dt, r.speedMul);
   }
 
   // Collisions: props and barriers, then car vs car.

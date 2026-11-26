@@ -9,3 +9,4 @@ export * from "./ai";
 export * from "./data/cars";
 export { WALDPARK } from "./data/tracks/waldpark";
 export { TRACKS } from "./data/tracks";
+export * from "./ghost";

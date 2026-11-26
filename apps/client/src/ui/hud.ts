@@ -2,6 +2,12 @@ import type { Track, World } from "@mini-racer/sim";
 import { el, formatTime, hex } from "./format";
 
 /** In-race overlay: position, laps, times, speed, countdown, minimap. */
+export interface HudExtra {
+  timeTrial: boolean;
+  /** Personal best on this track with this car. */
+  record: number | null;
+}
+
 export class Hud {
   readonly root = el("div", "hud hidden");
   private place = el("div", "hud-place");
@@ -103,17 +109,29 @@ export class Hud {
     }
   }
 
-  update(world: World, playerId: number): void {
+  update(world: World, playerId: number, extra: HudExtra = { timeTrial: false, record: null }): void {
     const me = world.racers[playerId];
     const n = world.racers.length;
-    this.place.innerHTML = `${me.place}<span>/${n}</span>`;
     const lapNow = Math.max(1, Math.min(me.lap, world.totalLaps));
-    this.lap.textContent = me.finished ? "Ziel!" : `Runde ${lapNow}/${world.totalLaps}`;
     const lapTime = world.phase === "countdown" ? 0 : me.finished ? me.lapTimes[me.lapTimes.length - 1] : world.time - me.lapStart;
-    this.times.innerHTML =
-      `<div><span>Runde</span>${formatTime(me.lap === 0 ? world.time : lapTime)}</div>` +
-      `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +
-      `<div><span>Gesamt</span>${formatTime(me.finished ? me.finishTime : Math.max(0, world.time))}</div>`;
+    const record = `<div><span>Rekord</span>${formatTime(extra.record ?? Infinity)}</div>`;
+    if (extra.timeTrial) {
+      this.place.innerHTML = `${lapNow}<span>. Runde</span>`;
+      this.lap.textContent = "Zeitfahren";
+      this.times.innerHTML =
+        `<div><span>Runde</span>${formatTime(me.lap === 0 ? 0 : lapTime)}</div>` +
+        `<div><span>Letzte</span>${formatTime(me.lapTimes[me.lapTimes.length - 1] ?? Infinity)}</div>` +
+        `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +
+        record;
+    } else {
+      this.place.innerHTML = `${me.place}<span>/${n}</span>`;
+      this.lap.textContent = me.finished ? "Ziel!" : `Runde ${lapNow}/${world.totalLaps}`;
+      this.times.innerHTML =
+        `<div><span>Runde</span>${formatTime(me.lap === 0 ? world.time : lapTime)}</div>` +
+        `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +
+        `<div><span>Gesamt</span>${formatTime(me.finished ? me.finishTime : Math.max(0, world.time))}</div>` +
+        record;
+    }
     const kmh = Math.round(Math.hypot(me.state.vx, me.state.vy) * 3.6);
     this.speed.innerHTML = `${kmh}<span>km/h</span>`;
 

@@ -1,5 +1,6 @@
 import { CARS, TRACKS, type CarStats, type Track, type World } from "@mini-racer/sim";
-import { DIFFICULTY, type Difficulty, type RaceSettings } from "../game";
+import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
+import { getTrackRecord } from "../records";
 import { getTrack } from "../tracks";
 import { el, formatTime, hex } from "./format";
 
@@ -54,6 +55,7 @@ const STORE_KEY = "mini-racer.settings";
 
 export function loadSettings(): RaceSettings {
   const fallback: RaceSettings = {
+    mode: "race",
     trackId: TRACKS[0].id,
     carId: CARS[0].id,
     color: CARS[0].defaultColor,
@@ -67,6 +69,7 @@ export function loadSettings(): RaceSettings {
     const s = { ...fallback, ...JSON.parse(raw) } as RaceSettings;
     if (!CARS.some((c) => c.id === s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId)) s.trackId = fallback.trackId;
+    if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
     return s;
   } catch {
     return fallback;
@@ -176,7 +179,15 @@ export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void):
       cv.width = 160;
       cv.height = 110;
       drawTrackPreview(cv, t);
-      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span><div class="track-desc">${def.description}</div>`);
+      const rec = getTrackRecord(def.id);
+      const recText = rec
+        ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
+        : "";
+      const info = el(
+        "div",
+        "track-info",
+        `<b>${def.name}</b><span class="badge">${size}</span><div class="track-desc">${def.description}</div>${recText}`,
+      );
       card.append(cv, info);
       card.onclick = () => {
         s.trackId = def.id;
@@ -188,9 +199,9 @@ export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void):
   renderTracks();
   panel.append(tracks);
 
-  const opts = el("div", "options");
-  opts.append(
-    paint,
+  const start = el("button", "btn primary big", "Rennen starten");
+  start.type = "button";
+  const raceOnly = [
     segmented<number>("Gegner", [[3, "3"], [4, "4"], [5, "5"]], s.opponents, (v) => (s.opponents = v)),
     segmented<Difficulty>(
       "Schwierigkeit",
@@ -199,11 +210,38 @@ export function showMenu(root: HTMLElement, onStart: (s: RaceSettings) => void):
       (v) => (s.difficulty = v),
     ),
     segmented<number>("Runden", [[2, "2"], [3, "3"], [4, "4"], [5, "5"]], s.laps, (v) => (s.laps = v)),
+  ];
+  const ttHint = el(
+    "div",
+    "field tt-hint",
+    "Allein auf der Strecke, so viele Runden du willst. Deine beste Runde fährt als Geist mit. Beenden mit <b>Esc</b>.",
+  );
+  const applyMode = () => {
+    const tt = s.mode === "timeTrial";
+    for (const f of raceOnly) f.classList.toggle("hidden", tt);
+    ttHint.classList.toggle("hidden", !tt);
+    start.textContent = tt ? "Zeitfahren starten" : "Rennen starten";
+  };
+  const opts = el("div", "options");
+  opts.append(
+    segmented<GameMode>(
+      "Modus",
+      [
+        ["race", "Rennen"],
+        ["timeTrial", "Zeitfahren"],
+      ],
+      s.mode,
+      (v) => {
+        s.mode = v;
+        applyMode();
+      },
+    ),
+    paint,
+    ...raceOnly,
+    ttHint,
   );
   panel.append(opts);
-
-  const start = el("button", "btn primary big", "Rennen starten");
-  start.type = "button";
+  applyMode();
   const go = () => {
     saveSettings(s);
     close();
@@ -301,7 +339,74 @@ export function showResults(
   again.focus();
 }
 
-export function showPause(root: HTMLElement, onResume: () => void, onRestart: () => void, onMenu: () => void): void {
+/** End of a time-trial session: every lap, best lap, record. */
+export function showTimeTrialResults(
+  root: HTMLElement,
+  world: World,
+  playerId: number,
+  record: number | null,
+  newRecord: boolean,
+  onAgain: () => void,
+  onMenu: () => void,
+): void {
+  const screen = el("div", "screen results");
+  const panel = el("div", "panel narrow");
+  const me = world.racers[playerId];
+  panel.append(el("h2", "", newRecord ? "Neuer Rekord!" : "Zeitfahren"));
+  panel.append(
+    el(
+      "p",
+      "tt-summary",
+      `${world.track.def.name} · ${me.car.name}<br>Beste Runde <b>${formatTime(me.bestLap)}</b> · Rekord <b>${formatTime(record ?? Infinity)}</b>`,
+    ),
+  );
+  const table = el("table", "standings");
+  table.innerHTML = "<tr><th>Runde</th><th>Zeit</th><th></th></tr>";
+  if (me.lapTimes.length === 0) {
+    table.innerHTML += '<tr><td colspan="3">Noch keine Runde ganz gefahren.</td></tr>';
+  }
+  me.lapTimes.forEach((t, i) => {
+    const best = t === me.bestLap;
+    const tr = el("tr", best ? "me" : "");
+    tr.innerHTML = `<td>${i + 1}</td><td>${formatTime(t)}</td><td>${best ? "beste" : `+${(t - me.bestLap).toFixed(2)} s`}</td>`;
+    table.append(tr);
+  });
+  panel.append(table);
+
+  const row = el("div", "btn-row");
+  const again = el("button", "btn primary", "Nochmal");
+  const menu = el("button", "btn", "Menü");
+  again.type = menu.type = "button";
+  const close = () => {
+    window.removeEventListener("keydown", onKey);
+    screen.remove();
+  };
+  again.onclick = () => {
+    close();
+    onAgain();
+  };
+  menu.onclick = () => {
+    close();
+    onMenu();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === "Enter") again.click();
+  };
+  window.addEventListener("keydown", onKey);
+  row.append(again, menu);
+  panel.append(row);
+  screen.append(panel);
+  root.append(screen);
+  again.focus();
+}
+
+export function showPause(
+  root: HTMLElement,
+  onResume: () => void,
+  onRestart: () => void,
+  onMenu: () => void,
+  quitLabel = "Aufgeben",
+): void {
   const screen = el("div", "screen pause");
   const panel = el("div", "panel narrow");
   panel.append(el("h2", "", "Pause"));
@@ -322,7 +427,7 @@ export function showPause(root: HTMLElement, onResume: () => void, onRestart: ()
   };
   const resume = mk("Weiter", "primary", onResume);
   mk("Neustart", "", onRestart);
-  mk("Aufgeben", "", onMenu);
+  mk(quitLabel, "", onMenu);
   const onKey = (e: KeyboardEvent) => {
     if (e.code === "Escape") {
       e.stopImmediatePropagation();

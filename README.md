@@ -21,7 +21,16 @@ npm run build    # Typprüfung + Produktions-Build
 | R | zurück auf die Strecke |
 | Esc | Pause |
 | Mausrad | Zoom |
-| G | Debug-Panel für die Fahrphysik |
+| G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren |
+
+## Spielmodi und Rennfeeling
+
+- **Rennen** gegen bis zu 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
+- **Zeitfahren:** allein, beliebig viele Runden. Deine beste Runde fährt als durchsichtiger Geist mit. Beenden mit Esc.
+- **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Geister und Rekorde liegen nur im Browser (localStorage).
+- **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
+- **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.
+- **Ideallinie:** Reifenspuren bleiben das ganze Rennen liegen. Wo alle fahren, wird der Boden Runde für Runde dunkler. Das ist nur Optik und ändert den Grip nicht.
 
 ## Aufbau
 
@@ -30,4 +39,4 @@ npm run build    # Typprüfung + Produktions-Build
 
 Strecken: Kinderzimmer, Küchenboden, Schreibtisch-Chaos, Badezimmer, Unterm Weihnachtsbaum (Modellauto im Spielzimmer) und der Waldpark. Neue Strecken liegen als Daten in `packages/sim/src/data/tracks/`.
 
-Stand: Phase 1–2 (Fahrprototyp, Rennen gegen Computergegner) plus 5 Spielzimmer-Strecken. Als Nächstes: Garage mit Münzen und Tuning, weitere Strecken, Items, Online-Multiplayer.
+Stand: Phase 1–2 (Fahrprototyp, Rennen gegen Computergegner), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Pokal-Modus, Gamepad, Garage mit Münzen und Tuning, Items, Online-Multiplayer.

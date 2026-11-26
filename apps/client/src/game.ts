@@ -5,8 +5,10 @@ import {
   createWorld,
   DT,
   resetRacer,
+  ghostPose,
   stepWorld,
   TRACKS,
+  type GhostLap,
   type Lighting,
   type RacerSetup,
   type Track,
@@ -17,13 +19,18 @@ import { FollowCamera } from "./render/followCamera";
 import { PropsView } from "./render/propsView";
 import { Skidmarks } from "./render/skidmarks";
 import { TrackView } from "./render/trackView";
+import { WindLines } from "./render/windLines";
 import { getTrack } from "./tracks";
 import { Keyboard } from "./input";
 import { Hud } from "./ui/hud";
+import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
+import { formatTime } from "./ui/format";
 
 export type Difficulty = "easy" | "normal" | "hard";
+export type GameMode = "race" | "timeTrial";
 
 export interface RaceSettings {
+  mode: GameMode;
   trackId: string;
   carId: string;
   color: number;
@@ -62,6 +69,7 @@ export class Game {
   private trackView: TrackView | null = null;
   private props: PropsView | null = null;
   private skid = new Skidmarks();
+  private wind = new WindLines();
 
   private world: World | null = null;
   private views: CarView[] = [];
@@ -73,6 +81,15 @@ export class Game {
   private finishTimer = -1;
   private ended = false;
   private lastSettings: RaceSettings | null = null;
+
+  // Time trial: best-lap ghost and the lap being recorded.
+  private ghost: GhostLap | null = null;
+  private ghostView: CarView | null = null;
+  private recording: number[] = [];
+  /** Record (track + car) at the start of the session, for the HUD and deltas. */
+  private record: number | null = null;
+  /** True once the player set a new record in this session. */
+  newRecord = false;
 
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -97,7 +114,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.skid.mesh);
+    this.scene.add(this.skid.group, this.wind.mesh);
 
     this.hud = new Hud(ui);
 
@@ -127,6 +144,18 @@ export class Game {
     return this.world;
   }
 
+  get isTimeTrial(): boolean {
+    return this.mode === "race" && this.lastSettings?.mode === "timeTrial";
+  }
+
+  get recordTime(): number | null {
+    return this.record;
+  }
+
+  get currentSettings(): RaceSettings | null {
+    return this.lastSettings;
+  }
+
   /** Test helper: advance the sim synchronously (works even when the tab is throttled). */
   debugAdvance(seconds: number): void {
     const ticks = Math.round(seconds / DT);
@@ -151,6 +180,7 @@ export class Game {
     this.trackView = new TrackView(this.track);
     this.props = new PropsView(this.track);
     this.scene.add(this.trackView.group, this.props.group);
+    this.skid.setTrack(this.track);
     const th = this.track.def.theme;
     this.scene.background = new THREE.Color(th.ground?.[0] ?? th.grass);
     this.applyLighting(th.lighting ?? "outdoor");
@@ -182,6 +212,14 @@ export class Game {
       v.update(r, 1);
       return v;
     });
+    if (this.ghostView) {
+      this.scene.remove(this.ghostView.group);
+      this.ghostView.dispose();
+      this.ghostView = null;
+    }
+    this.ghost = null;
+    this.recording = [];
+    this.newRecord = false;
     this.world = world;
     this.playerId = playerId;
     this.skid.clear();
@@ -204,6 +242,7 @@ export class Game {
     }));
     const world = createWorld({ track, racers, totalLaps: 999, seed: Date.now() & 0xffff, skipCountdown: true });
     this.mode = "attract";
+    this.lastSettings = null;
     this.paused = false;
     this.setWorld(world, -1);
     this.hud.show(false);
@@ -212,6 +251,10 @@ export class Game {
   startRace(s: RaceSettings): void {
     this.lastSettings = s;
     const track = this.loadTrack(s.trackId);
+    if (s.mode === "timeTrial") {
+      this.startTimeTrial(s, track);
+      return;
+    }
     const diff = DIFFICULTY[s.difficulty];
     const seed = (Date.now() & 0xffff) + 1;
     const pool = CARS.filter((c) => c.id !== "rakete" || s.difficulty === "hard");
@@ -234,7 +277,63 @@ export class Game {
     this.mode = "race";
     this.paused = false;
     this.setWorld(world, racers.length - 1);
+    this.record = getRecord(s.trackId, s.carId);
     this.hud.show(true);
+  }
+
+  /** Alone on the track, endless laps, racing your own best-lap ghost. */
+  private startTimeTrial(s: RaceSettings, track: Track): void {
+    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: s.color }];
+    const world = createWorld({ track, racers, totalLaps: 99, seed: 1, rubberBand: 0 });
+    this.mode = "race";
+    this.paused = false;
+    this.setWorld(world, 0);
+    this.record = getRecord(s.trackId, s.carId);
+    this.ghost = loadGhost(s.trackId, s.carId);
+    this.ensureGhostView();
+    this.hud.show(true);
+  }
+
+  private ensureGhostView(): void {
+    if (this.ghostView || !this.ghost || !this.lastSettings) return;
+    const car = carById(this.lastSettings.carId);
+    this.ghostView = new CarView(car.shape, 0xffffff);
+    this.ghostView.makeGhost();
+    this.ghostView.group.visible = false;
+    this.scene.add(this.ghostView.group);
+  }
+
+  /** Lap finished by the player: records, ghost, message. */
+  private onPlayerLap(final: boolean): void {
+    const w = this.world!;
+    const s = this.lastSettings!;
+    const me = w.racers[this.playerId];
+    const last = me.lapTimes[me.lapTimes.length - 1];
+    const before = this.record;
+    const isRecord = submitLap(s.trackId, s.carId, last);
+    if (isRecord) {
+      this.record = last;
+      this.newRecord = true;
+    }
+    const tt = s.mode === "timeTrial";
+    if (tt && (!this.ghost || last < this.ghost.lapTime) && this.recording.length > 30) {
+      const step = 2;
+      const n = Math.floor(this.recording.length / 3 / step);
+      const samples = new Float32Array(n * 3);
+      for (let j = 0; j < n; j++) samples.set(this.recording.slice(j * step * 3, j * step * 3 + 3), j * 3);
+      this.ghost = { lapTime: last, step, samples };
+      saveGhost(s.trackId, s.carId, this.ghost);
+      this.ensureGhostView();
+    }
+    this.recording = [];
+
+    let sub = "";
+    if (isRecord) sub = "<small>Neuer Rekord!</small>";
+    else if (tt && before !== null) sub = `<small>+${(last - before).toFixed(2)} s</small>`;
+    else if (last <= me.bestLap + 1e-9 && me.lapTimes.length > 1) sub = "<small>Schnellste Runde!</small>";
+    if (final) return;
+    const head = tt ? formatTime(last) : me.lap === w.totalLaps ? "Letzte Runde!" : `Runde ${me.lap}`;
+    this.hud.message(`${head}${sub}`, 1800);
   }
 
   restart(): void {
@@ -258,19 +357,18 @@ export class Game {
       if (e.type === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
       if (e.racer !== this.playerId) continue;
       const me = w.racers[this.playerId];
-      if (e.type === "lap") {
-        const last = me.lapTimes[me.lapTimes.length - 1];
-        const best = last <= me.bestLap + 1e-9 && me.lapTimes.length > 1;
-        const final = me.lap === w.totalLaps;
-        this.hud.message(
-          `${final ? "Letzte Runde!" : `Runde ${me.lap}`}${best ? '<small>Schnellste Runde!</small>' : ""}`,
-          1800,
-        );
-      }
+      if (e.type === "lap") this.onPlayerLap(false);
       if (e.type === "finish") {
-        this.hud.message(`Ziel!<small>Platz ${me.place}</small>`, 3000);
+        this.onPlayerLap(true);
+        this.hud.message(`Ziel!<small>Platz ${me.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
         this.finishTimer = w.time;
       }
+    }
+
+    // Record the player's current lap for the ghost.
+    if (this.isTimeTrial) {
+      const me = w.racers[this.playerId];
+      if (me.lap >= 1 && !me.finished) this.recording.push(me.state.x, me.state.y, me.state.heading);
     }
 
     // Results once everyone is through, or a few seconds after the player finished.
@@ -305,6 +403,14 @@ export class Game {
     const alpha = this.paused ? 1 : this.acc / DT;
 
     w.racers.forEach((r, i) => this.views[i].update(r, alpha));
+    if (this.ghostView && this.ghost) {
+      const me = w.racers[this.playerId];
+      const ticks = (w.time - me.lapStart) / DT - 1 + alpha;
+      const pose = me.lap >= 1 && w.phase === "racing" ? ghostPose(this.ghost, ticks) : null;
+      this.ghostView.group.visible = pose !== null;
+      if (pose) this.ghostView.setPose(pose.x, pose.y, pose.heading);
+    }
+    this.wind.update(w.racers, alpha, this.paused ? 0 : dt);
     const f = w.racers[this.focusId()];
     const fx = f.prev.x + (f.state.x - f.prev.x) * alpha;
     const fy = f.prev.y + (f.state.y - f.prev.y) * alpha;
@@ -318,7 +424,9 @@ export class Game {
       dt,
     );
     this.trackView?.animate(now / 1000);
-    if (this.mode === "race") this.hud.update(w, this.playerId);
+    if (this.mode === "race")
+      this.hud.update(w, this.playerId, { timeTrial: this.isTimeTrial, record: this.record });
+    this.skid.flush(this.renderer);
     this.renderer.render(this.scene, this.cam.camera);
   };
 }

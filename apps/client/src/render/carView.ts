@@ -171,7 +171,39 @@ export class CarView {
     this.body.rotation.x += (roll - this.body.rotation.x) * 0.2;
   }
 
+  private ghostMats: THREE.Material[] = [];
+
+  /** Turns this car into a see-through ghost (best-lap replay). */
+  makeGhost(opacity = 0.38): void {
+    const cache = new Map<THREE.Material, THREE.Material>();
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = false;
+      m.receiveShadow = false;
+      const src = m.material as THREE.Material;
+      let g = cache.get(src);
+      if (!g) {
+        g = src.clone();
+        g.transparent = true;
+        g.opacity = opacity;
+        g.depthWrite = false;
+        cache.set(src, g);
+        this.ghostMats.push(g);
+      }
+      m.material = g;
+    });
+    this.group.renderOrder = 2;
+  }
+
+  /** Places the car directly (no sim racer behind it). */
+  setPose(x: number, y: number, heading: number): void {
+    this.group.position.set(x, 0, -y);
+    this.group.rotation.y = heading;
+  }
+
   dispose(): void {
+    for (const m of this.ghostMats) m.dispose();
     this.bodyMat.dispose();
   }
 }

@@ -1,7 +1,7 @@
 import "./style.css";
 import { Game } from "./game";
 import { setupDebug } from "./debug";
-import { showMenu, showPause, showResults } from "./ui/screens";
+import { showMenu, showPause, showResults, showTimeTrialResults } from "./ui/screens";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const ui = document.getElementById("ui") as HTMLElement;
@@ -24,6 +24,7 @@ game.onPauseRequest = () => {
     paused = false;
     game.setPaused(false);
   };
+  const timeTrial = game.isTimeTrial;
   showPause(
     ui,
     resume,
@@ -32,9 +33,30 @@ game.onPauseRequest = () => {
       game.restart();
     },
     () => {
-      resume();
-      menu();
+      if (!timeTrial) {
+        resume();
+        menu();
+        return;
+      }
+      // Time trial: stay paused behind the summary.
+      const world = game.debugWorld!;
+      showTimeTrialResults(
+        ui,
+        world,
+        0,
+        game.recordTime,
+        game.newRecord,
+        () => {
+          resume();
+          game.restart();
+        },
+        () => {
+          resume();
+          menu();
+        },
+      );
     },
+    timeTrial ? "Beenden" : "Aufgeben",
   );
 };
 

@@ -258,6 +258,25 @@ button {
   line-height: 1.3;
 }
 
+.track-record {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent-dark);
+  margin-top: 3px;
+}
+
+.tt-hint {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+  align-self: end;
+}
+
+.tt-summary {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+
 .badge {
   display: inline-block;
   margin-left: 6px;

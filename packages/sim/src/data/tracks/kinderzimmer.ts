@@ -45,7 +45,6 @@ export const KINDERZIMMER: TrackDef = {
   runoff: 5,
   offroad: "carpet",
   checkpointCount: 10,
-  defaultLaps: 4,
   theme: {
     grass: 0x7fbf5a,
     grassPatch: 0x6fae4c,

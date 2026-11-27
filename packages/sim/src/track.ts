@@ -111,7 +111,6 @@ export interface TrackDef {
   /** What you drive on next to the road. Default: grass. */
   offroad?: SurfaceId;
   checkpointCount: number;
-  defaultLaps: number;
   theme: TrackTheme;
   /** Hand-placed obstacles and decoration. */
   props?: PropDef[];

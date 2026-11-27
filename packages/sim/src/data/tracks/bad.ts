@@ -40,7 +40,6 @@ export const BAD: TrackDef = {
   runoff: 3,
   offroad: "mat",
   checkpointCount: 10,
-  defaultLaps: 4,
   theme: {
     grass: 0xf3b6c9,
     grassPatch: 0xf3b6c9,

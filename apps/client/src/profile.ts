@@ -8,10 +8,10 @@ import {
   PAINT_COST,
   randomPaint,
   START_COINS,
-  upgradeCost,
+  TUNING_PARTS,
+  upgradeCostBetween,
   type CarTuning,
   type TrackDef,
-  type TuningPart,
 } from "@mini-racer/sim";
 
 /** The player's progress: coins, owned cars and their tuning. Kept in localStorage. */
@@ -25,7 +25,18 @@ export interface Profile {
   xp: number;
   /** Paint per owned car. */
   paint: Record<string, number>;
+  /** Tracks unlocked under the older, cheaper EP thresholds: they stay open. */
+  keptTracks: string[];
 }
+
+/** EP thresholds before the exponential ones (saves from then keep their tracks). */
+const LEGACY_UNLOCK_XP: Record<string, number> = {
+  kueche: 150,
+  schreibtisch: 400,
+  bad: 700,
+  weihnachten: 1050,
+  waldpark: 1500,
+};
 
 const KEY = "mini-racer.profile";
 const listeners = new Set<() => void>();
@@ -34,7 +45,7 @@ function fresh(): Profile {
   const owned = CARS.filter((c) => c.price === 0).map((c) => c.id);
   const paint: Record<string, number> = {};
   for (const id of owned) paint[id] = randomPaint();
-  return { coins: START_COINS, owned, tuning: {}, earned: 0, xp: 0, paint };
+  return { coins: START_COINS, owned, tuning: {}, earned: 0, xp: 0, paint, keptTracks: [] };
 }
 
 /** Colour last picked in the old free paint picker (saves from before the paint shop). */
@@ -47,16 +58,32 @@ function oldMenuColor(): { carId: string; color: number } | null {
   }
 }
 
+function cleanTuning(t: Partial<CarTuning> | undefined): CarTuning {
+  const out = { ...NO_TUNING };
+  for (const p of TUNING_PARTS) {
+    const v = Math.round(Number(t?.[p.id]) || 0);
+    out[p.id] = Math.max(0, Math.min(MAX_TUNING_LEVEL, v));
+  }
+  return out;
+}
+
 function load(): Profile {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return fresh();
-    const p = { ...fresh(), ...JSON.parse(raw) } as Profile;
+    const stored = JSON.parse(raw) as Partial<Profile>;
+    const p = { ...fresh(), ...stored } as Profile;
     p.coins = Math.max(0, Math.floor(Number(p.coins) || 0));
     p.owned = Array.isArray(p.owned) ? p.owned.filter((id) => CARS.some((c) => c.id === id)) : fresh().owned;
     for (const c of CARS) if (c.price === 0 && !p.owned.includes(c.id)) p.owned.push(c.id);
     if (!p.tuning || typeof p.tuning !== "object") p.tuning = {};
+    // Only known parts survive (drops the old drift/grip tyre switch).
+    for (const id of Object.keys(p.tuning)) p.tuning[id] = cleanTuning(p.tuning[id]);
     p.xp = Math.max(0, Math.floor(Number(p.xp) || 0));
+    // Saves from before the exponential thresholds keep the tracks they had.
+    if (!Array.isArray(stored.keptTracks)) {
+      p.keptTracks = Object.keys(LEGACY_UNLOCK_XP).filter((id) => p.xp >= LEGACY_UNLOCK_XP[id] && !isTrackUnlocked(id, p.xp));
+    } else p.keptTracks = stored.keptTracks.filter((id) => typeof id === "string");
     if (!p.paint || typeof p.paint !== "object") p.paint = {};
     // Every owned car needs a colour: the one from the old menu, else a random one.
     const old = oldMenuColor();
@@ -101,7 +128,7 @@ export function owns(carId: string): boolean {
 }
 
 export function tuningOf(carId: string): CarTuning {
-  return { ...NO_TUNING, ...profile.tuning[carId] };
+  return cleanTuning(profile.tuning[carId]);
 }
 
 export function addCoins(n: number): void {
@@ -115,14 +142,14 @@ export function addCoins(n: number): void {
 export function addXp(n: number): TrackDef[] {
   const gained = Math.max(0, Math.round(n));
   if (gained === 0) return [];
-  const unlocked = newlyUnlocked(profile.xp, gained);
+  const unlocked = newlyUnlocked(profile.xp, gained, profile.keptTracks);
   profile.xp += gained;
   save();
   return unlocked;
 }
 
 export function trackUnlocked(trackId: string): boolean {
-  return isTrackUnlocked(trackId, profile.xp);
+  return isTrackUnlocked(trackId, profile.xp, profile.keptTracks);
 }
 
 /** Buys a car if affordable. Returns true on success. */
@@ -141,39 +168,29 @@ export function paintOf(carId: string): number {
   return profile.paint[carId] ?? carById(carId).defaultColor;
 }
 
-/** Repaints an owned car for PAINT_COST coins. Returns true on success. */
-export function repaint(carId: string, color: number): boolean {
-  if (!owns(carId) || paintOf(carId) === color || profile.coins < PAINT_COST) return false;
-  profile.coins -= PAINT_COST;
-  profile.paint[carId] = color;
-  save();
-  return true;
+/** What the workshop changes cost in total: tuning up to `target` plus an optional new paint. */
+export function workshopCost(carId: string, target: CarTuning, paint: number | null): number {
+  const tuning = upgradeCostBetween(carById(carId), tuningOf(carId), target);
+  return tuning + (paint !== null && paint !== paintOf(carId) ? PAINT_COST : 0);
 }
 
-/** Price of the next level of a part, or null if maxed out. */
-export function nextUpgradeCost(carId: string, part: TuningPart): number | null {
-  const level = tuningOf(carId)[part];
-  if (level >= MAX_TUNING_LEVEL) return null;
-  return upgradeCost(carById(carId), part, level + 1);
-}
-
-/** Raises a part by one level if the car is owned and the coins are there. */
-export function buyUpgrade(carId: string, part: TuningPart): boolean {
-  const cost = nextUpgradeCost(carId, part);
-  if (!owns(carId) || cost === null || profile.coins < cost) return false;
-  const t = tuningOf(carId);
-  t[part] += 1;
-  profile.tuning[carId] = t;
+/**
+ * Applies the workshop changes in one go: tuning up to `target` (never
+ * down) and an optional repaint. Nothing happens unless the coins cover all
+ * of it. Returns true on success.
+ */
+export function applyWorkshop(carId: string, target: CarTuning, paint: number | null): boolean {
+  if (!owns(carId)) return false;
+  const current = tuningOf(carId);
+  const next = cleanTuning(target);
+  for (const p of TUNING_PARTS) next[p.id] = Math.max(current[p.id], next[p.id]);
+  const cost = workshopCost(carId, next, paint);
+  if (cost === 0 || profile.coins < cost) return false;
   profile.coins -= cost;
+  profile.tuning[carId] = next;
+  if (paint !== null) profile.paint[carId] = paint;
   save();
   return true;
-}
-
-/** Grip or drift tyres: switching is free. */
-export function setTireMode(carId: string, mode: CarTuning["tireMode"]): void {
-  if (!owns(carId)) return;
-  profile.tuning[carId] = { ...tuningOf(carId), tireMode: mode };
-  save();
 }
 
 /** Debug helper (browser console): `profile.cheat(1000)`. */

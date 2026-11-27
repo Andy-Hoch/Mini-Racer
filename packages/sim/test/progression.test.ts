@@ -6,6 +6,7 @@ import {
   isTrackUnlocked,
   newlyUnlocked,
   nextUnlock,
+  RACE_LAPS,
   raceXp,
   timeTrialXp,
   TRACK_UNLOCK_XP,
@@ -13,7 +14,7 @@ import {
   tracksByUnlock,
 } from "../src";
 
-const xp = (place: number, field: number, laps = 3, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
+const xp = (place: number, field: number, laps = RACE_LAPS, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
 
 describe("track unlocks", () => {
   it("a fresh profile can only drive the first track", () => {
@@ -29,26 +30,37 @@ describe("track unlocks", () => {
     expect(tracksByUnlock().map((t) => t.id)).toEqual(TRACKS.map((t) => t.id));
   });
 
-  it("the last track takes about 30 average races", () => {
+  it("the last track takes about 70 to 100 average races", () => {
     const average = xp(3, 6);
     const races = Math.max(...Object.values(TRACK_UNLOCK_XP)) / average;
-    expect(races).toBeGreaterThanOrEqual(25);
-    expect(races).toBeLessThanOrEqual(35);
+    expect(races).toBeGreaterThanOrEqual(70);
+    expect(races).toBeLessThanOrEqual(100);
+  });
+
+  it("each gap between two tracks is at least 1.5 times the one before", () => {
+    const xs = tracksByUnlock().map((t) => TRACK_UNLOCK_XP[t.id]);
+    for (let i = 2; i < xs.length; i++) expect(xs[i] - xs[i - 1], `gap ${i}`).toBeGreaterThanOrEqual(1.5 * (xs[i - 1] - xs[i - 2]));
   });
 
   it("nextUnlock counts down and ends with null", () => {
-    expect(nextUnlock(0)).toMatchObject({ at: 150, missing: 150, from: 0 });
+    expect(nextUnlock(0)).toMatchObject({ at: 200, missing: 200, from: 0 });
     expect(nextUnlock(0)!.track.id).toBe("kueche");
-    expect(nextUnlock(520)).toMatchObject({ at: 700, missing: 180, from: 400 });
-    expect(nextUnlock(520)!.track.id).toBe("bad");
-    expect(nextUnlock(1500)).toBeNull();
-    expect(driverLevel(1500)).toBe(TRACKS.length);
+    expect(nextUnlock(620)).toMatchObject({ at: 1100, missing: 480, from: 500 });
+    expect(nextUnlock(620)!.track.id).toBe("bad");
+    expect(nextUnlock(4000)).toBeNull();
+    expect(driverLevel(4000)).toBe(TRACKS.length);
+  });
+
+  it("tracks a save kept from older thresholds stay open and are skipped", () => {
+    expect(isTrackUnlocked("bad", 0, ["bad"])).toBe(true);
+    expect(nextUnlock(620, ["bad"])!.track.id).toBe("weihnachten");
+    expect(newlyUnlocked(1000, 200, ["bad"])).toEqual([]);
   });
 
   it("newlyUnlocked reports only the tracks crossed by this gain", () => {
     expect(newlyUnlocked(100, 30)).toEqual([]);
-    expect(newlyUnlocked(130, 30).map((t) => t.id)).toEqual(["kueche"]);
-    expect(newlyUnlocked(0, 450).map((t) => t.id)).toEqual(["kueche", "schreibtisch"]);
+    expect(newlyUnlocked(180, 30).map((t) => t.id)).toEqual(["kueche"]);
+    expect(newlyUnlocked(0, 550).map((t) => t.id)).toEqual(["kueche", "schreibtisch"]);
   });
 });
 
@@ -57,7 +69,7 @@ describe("experience points", () => {
     expect(xp(6, 6)).toBe(20);
     expect(xp(3, 6)).toBe(50);
     expect(xp(1, 6)).toBe(70);
-    expect(xp(1, 2, 3, 0.7)).toBe(20);
+    expect(xp(1, 2, 4, 0.7)).toBe(20);
   });
 
   it("more opponents behind you never give fewer EP", () => {
@@ -68,9 +80,9 @@ describe("experience points", () => {
   });
 
   it("scales with laps and difficulty, always at least 5", () => {
-    expect(xp(1, 6, 5)).toBeGreaterThan(xp(1, 6, 3));
-    expect(xp(1, 6, 3, 1.5)).toBeGreaterThan(xp(1, 6, 3, 1));
-    expect(xp(2, 2, 2, 0.7)).toBe(10);
+    expect(xp(1, 6, 5)).toBeGreaterThan(xp(1, 6, 4));
+    expect(xp(1, 6, 4, 1.5)).toBeGreaterThan(xp(1, 6, 4, 1));
+    expect(xp(2, 2, 3, 0.7)).toBe(10);
     expect(xp(2, 2, 1, 0.7)).toBe(5);
     expect(xp(9, 2)).toBe(20);
   });
@@ -85,7 +97,7 @@ describe("experience points", () => {
     expect(DRIVER_TITLES.length).toBe(TRACKS.length);
     expect(new Set(DRIVER_TITLES).size).toBe(DRIVER_TITLES.length);
     expect(driverTitle(0)).toBe(DRIVER_TITLES[0]);
-    expect(driverTitle(150)).toBe(DRIVER_TITLES[1]);
+    expect(driverTitle(200)).toBe(DRIVER_TITLES[1]);
     expect(driverTitle(99999)).toBe(DRIVER_TITLES[DRIVER_TITLES.length - 1]);
   });
 });

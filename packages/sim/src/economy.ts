@@ -1,41 +1,66 @@
-import { NO_TUNING, type CarDef, type CarStats, type CarTuning } from "./car";
+import { NO_TUNING, type CarDef, type CarTuning } from "./car";
+import { MAX_TUNING_LEVEL, partInfo, TUNING_PARTS, type TuningPart } from "./tuning";
 
-/** Coins and upgrades (phase 3). Pure functions: the client stores the profile. */
+/**
+ * Coins and upgrades. Pure functions: the client stores the profile.
+ * Every knob sits in `economyTuning`, so `npm run balance` and the tests see
+ * the same numbers the game uses.
+ */
 
-export const START_COINS = 150;
-export const MAX_TUNING_LEVEL = 5;
+export const economyTuning = {
+  startCoins: 150,
+  /** Price of tuning level 1 before part factor and car class. */
+  levelBase: 80,
+  /** Each further level costs this many times the one before. */
+  levelGrowth: 1.9,
+  /** Car class for parts: 1 + car price / divisor (pricier cars, pricier parts). */
+  carClassDivisor: 6000,
+  /** Base coins by opponents finishing behind you (index, capped at the end). */
+  beatenCoins: [25, 25, 45, 70, 105, 150],
+  fastestLapCoins: 30,
+  recordCoins: 25,
+  timeTrialLapCoins: 8,
+  timeTrialMaxLaps: 10,
+  timeTrialRecordCoins: 40,
+};
 
-export type TuningPart = "engine" | "gearbox" | "tires" | "steering" | "armor";
+export const START_COINS = economyTuning.startCoins;
 
-export interface PartInfo {
-  id: TuningPart;
-  name: string;
-  description: string;
-  /** The car stat this part raises. */
-  stat: keyof CarStats;
-  /** Price factor relative to the other parts. */
-  factor: number;
-}
+/** Every race: 4 laps, 6 drivers (in single player: you plus 5 computer drivers). */
+export const RACE_LAPS = 4;
+export const RACE_FIELD = 6;
 
-export const TUNING_PARTS: PartInfo[] = [
-  { id: "engine", name: "Motor", description: "Höheres Spitzentempo.", stat: "speed", factor: 1.3 },
-  { id: "gearbox", name: "Getriebe", description: "Schneller auf Tempo, auch nach Remplern.", stat: "accel", factor: 1.1 },
-  { id: "tires", name: "Reifen", description: "Mehr Grip, oder im Drift-Modus längere Drifts.", stat: "grip", factor: 0.9 },
-  { id: "steering", name: "Lenkung", description: "Das Auto dreht sich schneller.", stat: "steering", factor: 0.8 },
-  { id: "armor", name: "Panzerung", description: "Schwerer: schiebt andere weg, wird selbst weniger geschubst.", stat: "weight", factor: 0.6 },
-];
+export type Difficulty = "normal" | "hard";
 
-/** Base cost to reach each level (index = target level). */
-const LEVEL_COST = [0, 60, 110, 180, 280, 420];
+/** Coin and EP multiplier per difficulty. */
+export const DIFFICULTY_MUL: Record<Difficulty, number> = { normal: 1, hard: 1.4 };
 
 const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
+
+/** Base price of a tuning level (1..MAX), before part factor and car class. */
+export function levelCost(level: number): number {
+  return economyTuning.levelBase * Math.pow(economyTuning.levelGrowth, level - 1);
+}
 
 /** Price of raising `part` on `car` to `level` (1..MAX). Pricier cars have pricier parts. */
 export function upgradeCost(car: CarDef, part: TuningPart, level: number): number {
   if (level < 1 || level > MAX_TUNING_LEVEL) return Infinity;
-  const info = TUNING_PARTS.find((p) => p.id === part)!;
-  const carClass = 1 + car.price / 3000;
-  return round5(LEVEL_COST[level] * info.factor * carClass);
+  const carClass = 1 + car.price / economyTuning.carClassDivisor;
+  return round5(levelCost(level) * partInfo(part).factor * carClass);
+}
+
+/** Price of going from tuning `from` to `to` on `car` (levels below `from` cost nothing). */
+export function upgradeCostBetween(car: CarDef, from: CarTuning, to: CarTuning): number {
+  let sum = 0;
+  for (const p of TUNING_PARTS) for (let l = from[p.id] + 1; l <= to[p.id]; l++) sum += upgradeCost(car, p.id, l);
+  return sum;
+}
+
+/** Everything a car's tuning costs from stock up to `level` on every part. */
+export function tuningCostTo(car: CarDef, level: number): number {
+  let sum = 0;
+  for (const p of TUNING_PARTS) for (let l = 1; l <= level; l++) sum += upgradeCost(car, p.id, l);
+  return sum;
 }
 
 /** Paint shop: twelve colours, one price for a new coat. */
@@ -64,10 +89,22 @@ export function randomPaint(rng: () => number = Math.random): number {
   return PAINT_COLORS[Math.min(PAINT_COLORS.length - 1, Math.floor(rng() * PAINT_COLORS.length))];
 }
 
-/** A tuning object with every part on the same level (computer drivers). */
+const clampLevel = (n: number) => Math.max(0, Math.min(MAX_TUNING_LEVEL, Math.round(n)));
+
+/**
+ * Tuning for computer drivers on a fixed level: engine, gearbox and tyres
+ * full, steering half (it costs grip), no armour.
+ */
 export function uniformTuning(level: number): CarTuning {
-  const l = Math.max(0, Math.min(MAX_TUNING_LEVEL, Math.round(level)));
-  return { ...NO_TUNING, engine: l, gearbox: l, tires: l, steering: l, armor: 0 };
+  const l = clampLevel(level);
+  return { ...NO_TUNING, engine: l, gearbox: l, tires: l, steering: clampLevel(Math.ceil(l / 2)), armor: 0 };
+}
+
+/** Tuning for computer drivers that stay `extra` levels ahead of the player on every part. */
+export function rivalTuning(player: CarTuning, extra = 1): CarTuning {
+  const t = { ...NO_TUNING };
+  for (const p of TUNING_PARTS) t[p.id] = clampLevel((player[p.id] ?? 0) + extra);
+  return t;
 }
 
 export interface RewardLine {
@@ -85,7 +122,7 @@ export interface RaceRewardInput {
   /** Number of racers including the player. */
   field: number;
   laps: number;
-  /** Multiplier for the difficulty (easy < 1 < hard). */
+  /** Multiplier for the difficulty (normal = 1, hard > 1). */
   difficultyMul: number;
   /** Player drove the fastest lap of the race. */
   fastestLap: boolean;
@@ -94,29 +131,31 @@ export interface RaceRewardInput {
 }
 
 /**
- * Base coins by the number of opponents finishing behind you (index, capped
- * at 5). Last (0 behind) pays the same as second-to-last (1 behind), and
- * 1st of 3 pays the same as 3rd of 5: what counts is how many you beat.
+ * Base coins by the number of opponents finishing behind you (see
+ * economyTuning.beatenCoins). Last (0 behind) pays the same as
+ * second-to-last (1 behind), and 1st of 3 pays the same as 3rd of 5: what
+ * counts is how many you beat.
  */
-export const BEATEN_COINS = [25, 25, 45, 70, 105, 150];
+export const BEATEN_COINS = economyTuning.beatenCoins;
 
-/** Coins for a finished race: by opponents beaten (scaled by laps and difficulty), plus bonuses. */
+/** Coins for a finished race: by opponents beaten (scaled by laps against RACE_LAPS and difficulty), plus bonuses. */
 export function raceReward(r: RaceRewardInput): Reward {
   const place = Math.max(1, Math.min(r.field, r.place));
   const behind = Math.max(0, r.field - place);
   const base = BEATEN_COINS[Math.min(BEATEN_COINS.length - 1, behind)];
   const label = `Platz ${place} von ${r.field} · ${behind} Gegner hinter dir`;
-  const lines: RewardLine[] = [{ label, coins: round5(base * (r.laps / 3) * r.difficultyMul) }];
-  if (r.fastestLap) lines.push({ label: "Schnellste Runde", coins: 30 });
-  if (r.newRecord) lines.push({ label: "Neuer Rekord", coins: 25 });
+  const lines: RewardLine[] = [{ label, coins: round5(base * (r.laps / RACE_LAPS) * r.difficultyMul) }];
+  if (r.fastestLap) lines.push({ label: "Schnellste Runde", coins: economyTuning.fastestLapCoins });
+  if (r.newRecord) lines.push({ label: "Neuer Rekord", coins: economyTuning.recordCoins });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };
 }
 
 /** Coins for a time-trial session: a few per lap (up to ten laps), more for a record. */
 export function timeTrialReward(laps: number, newRecord: boolean): Reward {
   const lines: RewardLine[] = [];
-  const counted = Math.min(10, laps);
-  if (counted > 0) lines.push({ label: `${counted} ${counted === 1 ? "Runde" : "Runden"}`, coins: counted * 8 });
-  if (newRecord) lines.push({ label: "Neuer Rekord", coins: 40 });
+  const counted = Math.min(economyTuning.timeTrialMaxLaps, laps);
+  if (counted > 0)
+    lines.push({ label: `${counted} ${counted === 1 ? "Runde" : "Runden"}`, coins: counted * economyTuning.timeTrialLapCoins });
+  if (newRecord) lines.push({ label: "Neuer Rekord", coins: economyTuning.timeTrialRecordCoins });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };
 }

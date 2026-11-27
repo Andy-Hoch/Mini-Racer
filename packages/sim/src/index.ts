@@ -1,6 +1,7 @@
 export * from "./math";
 export * from "./collision";
 export * from "./car";
+export * from "./tuning";
 export * from "./physics";
 export * from "./track";
 export * from "./props";

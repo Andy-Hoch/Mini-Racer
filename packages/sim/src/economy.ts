@@ -26,6 +26,10 @@ export const economyTuning = {
 
 export const START_COINS = economyTuning.startCoins;
 
+/** Every race: 4 laps, 6 drivers (in single player: you plus 5 computer drivers). */
+export const RACE_LAPS = 4;
+export const RACE_FIELD = 6;
+
 export type Difficulty = "normal" | "hard";
 
 /** Coin and EP multiplier per difficulty. */
@@ -134,13 +138,13 @@ export interface RaceRewardInput {
  */
 export const BEATEN_COINS = economyTuning.beatenCoins;
 
-/** Coins for a finished race: by opponents beaten (scaled by laps and difficulty), plus bonuses. */
+/** Coins for a finished race: by opponents beaten (scaled by laps against RACE_LAPS and difficulty), plus bonuses. */
 export function raceReward(r: RaceRewardInput): Reward {
   const place = Math.max(1, Math.min(r.field, r.place));
   const behind = Math.max(0, r.field - place);
   const base = BEATEN_COINS[Math.min(BEATEN_COINS.length - 1, behind)];
   const label = `Platz ${place} von ${r.field} · ${behind} Gegner hinter dir`;
-  const lines: RewardLine[] = [{ label, coins: round5(base * (r.laps / 3) * r.difficultyMul) }];
+  const lines: RewardLine[] = [{ label, coins: round5(base * (r.laps / RACE_LAPS) * r.difficultyMul) }];
   if (r.fastestLap) lines.push({ label: "Schnellste Runde", coins: economyTuning.fastestLapCoins });
   if (r.newRecord) lines.push({ label: "Neuer Rekord", coins: economyTuning.recordCoins });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };

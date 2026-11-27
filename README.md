@@ -51,7 +51,7 @@ docker compose pull && docker compose up -d
 
 ## Spielmodi und Rennfeeling
 
-- **Rennen** gegen bis zu 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
+- **Rennen:** immer 4 Runden mit 6 Fahrern, also du gegen 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
 - **Zeitfahren:** allein, beliebig viele Runden. Deine beste Runde fährt als durchsichtiger Geist mit. Beenden mit Esc.
 - **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Geister und Rekorde liegen nur im Browser (localStorage).
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
@@ -73,7 +73,7 @@ docker compose pull && docker compose up -d
 Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Neue Teile und Farben siehst du sofort als Vorschau am Auto. Bezahlt und übernommen werden sie erst mit dem großen Button in der Leiste unten („Übernehmen“), vorher fährst du weiter mit dem alten Stand. Im Rennen fährt eine vereinfachte Variante desselben Autos.
 
 
-- **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählen die Rundenzahl und die Schwierigkeit (Normal ×1, Schwer ×1,4) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
+- **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählt die Schwierigkeit (Normal ×1, Schwer ×1,4) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
 - **Autos kaufen:** Der Flitzer gehört dir von Anfang an. Die anderen Autos werden exponentiell teurer: Seifenkiste 800 · Eiswagen 1.250 · Brummi 1.950 · Muscle-Car 3.000 · Rakete 4.600 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Jede Stufe kostet etwa das 1,9-Fache der vorigen (Stufe 1 ab 80 Münzen), teure Autos haben teurere Teile.
 - **Kompromisse:** Jedes Teil hebt einen Wert um 0,6 pro Stufe und senkt einen anderen um 0,25: Motor kostet Grip, Getriebe Tempo, Reifen Beschleunigung, Lenkung Grip, Panzerung Beschleunigung. Die Werkstatt zeigt den Nachteil im Text und als `−` an den Balken. Die Regeln stehen in `packages/sim/src/tuning.ts`.
@@ -91,7 +91,7 @@ Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen
 
 Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du mit Erfahrungspunkten (EP) frei. EP werden nicht ausgegeben wie Münzen, sie sammeln sich nur an.
 
-- **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit Runden und Schwierigkeit wie bei den Münzen. Beispiele (Normal, 3 Runden): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
+- **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit der Schwierigkeit wie bei den Münzen. Beispiele (Normal): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
 - **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
 - **Freischalten:** Küchenboden 200 · Schreibtisch-Chaos 500 · Badezimmer 1.100 · Unterm Weihnachtsbaum 2.100 · Waldpark 4.000 EP, also etwa 80 durchschnittliche Rennen bis zur letzten Strecke. Strecken, die ein älterer Spielstand schon frei hatte, bleiben frei. Jede neue Strecke bringt einen neuen Fahrertitel: Bauklotz-Neuling, Krümel-Flitzer, Radiergummi-Rowdy, Quietscheenten-Kapitän, Lametta-Legende, Waldpark-Champion.
 - **Anzeige:** Die Startseite zeigt deinen Titel mit einem schmalen Balken bis zum nächsten, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.

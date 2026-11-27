@@ -37,7 +37,6 @@ export const SCHREIBTISCH: TrackDef = {
   runoff: 3,
   offroad: "wood",
   checkpointCount: 10,
-  defaultLaps: 4,
   theme: {
     grass: 0xc9965e,
     grassPatch: 0xc9965e,

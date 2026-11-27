@@ -20,10 +20,11 @@ import {
   uniformTuning,
   upgradeCost,
   upgradeCostBetween,
+  RACE_LAPS,
 } from "../src";
 
 describe("economy", () => {
-  const pay = (place: number, field: number, laps = 3, mul = 1) =>
+  const pay = (place: number, field: number, laps = RACE_LAPS, mul = 1) =>
     raceReward({ place, field, laps, difficultyMul: mul, fastestLap: false, newRecord: false }).total;
 
   it("pays by opponents beaten: 1st of 3 earns the same as 3rd of 5", () => {
@@ -45,15 +46,15 @@ describe("economy", () => {
     for (let field = 2; field <= 6; field++) {
       for (let p = 1; p < field; p++) expect(pay(p, field)).toBeGreaterThanOrEqual(pay(p + 1, field));
     }
-    expect(pay(1, 6, 5)).toBeGreaterThan(pay(1, 6, 3));
-    expect(pay(1, 6, 3, 1.5)).toBeGreaterThan(pay(1, 6, 3, 1));
-    expect(pay(1, 6, 3, 0.7)).toBeLessThan(pay(1, 6, 3, 1));
+    expect(pay(1, 6, 5)).toBeGreaterThan(pay(1, 6, 4));
+    expect(pay(1, 6, RACE_LAPS, 1.5)).toBeGreaterThan(pay(1, 6, RACE_LAPS, 1));
+    expect(pay(1, 6, RACE_LAPS, 0.7)).toBeLessThan(pay(1, 6, RACE_LAPS, 1));
     expect(pay(6, 6)).toBeGreaterThan(0);
   });
 
   it("adds bonuses for fastest lap and records", () => {
-    const plain = raceReward({ place: 2, field: 6, laps: 3, difficultyMul: 1, fastestLap: false, newRecord: false });
-    const both = raceReward({ place: 2, field: 6, laps: 3, difficultyMul: 1, fastestLap: true, newRecord: true });
+    const plain = raceReward({ place: 2, field: 6, laps: RACE_LAPS, difficultyMul: 1, fastestLap: false, newRecord: false });
+    const both = raceReward({ place: 2, field: 6, laps: RACE_LAPS, difficultyMul: 1, fastestLap: true, newRecord: true });
     expect(both.total).toBe(plain.total + 55);
     expect(both.lines.map((l) => l.label)).toEqual(["Platz 2 von 6 · 4 Gegner hinter dir", "Schnellste Runde", "Neuer Rekord"]);
   });

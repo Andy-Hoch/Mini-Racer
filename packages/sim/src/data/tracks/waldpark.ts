@@ -36,7 +36,6 @@ export const WALDPARK: TrackDef = {
   halfWidth: 8,
   runoff: 7,
   checkpointCount: 12,
-  defaultLaps: 3,
   theme: {
     grass: 0x6fb04a,
     grassPatch: 0x5e9c3e,

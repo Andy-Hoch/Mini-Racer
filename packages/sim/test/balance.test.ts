@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { carById, TRACK_UNLOCK_XP } from "../src";
 import { MODEL_PLAYERS, progressPath, progressTable, racesForCoins, racesForXp, racesTo } from "../src/balance";
 
-/** Pins the progress curve of the reference player (Normal, 6 cars, 3 laps, 3rd place). */
+/** Pins the progress curve of the reference player (Normal, full field of 6, 4 laps, 3rd place). */
 describe("balance targets", () => {
   const ref = MODEL_PLAYERS[0];
 

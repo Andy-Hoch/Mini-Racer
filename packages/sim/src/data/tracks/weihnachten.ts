@@ -45,7 +45,6 @@ export const WEIHNACHTEN: TrackDef = {
   runoff: 3,
   offroad: "carpet",
   checkpointCount: 10,
-  defaultLaps: 4,
   theme: {
     grass: 0x9e2a2b,
     grassPatch: 0x9e2a2b,

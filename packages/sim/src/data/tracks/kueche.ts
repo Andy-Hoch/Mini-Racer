@@ -39,7 +39,6 @@ export const KUECHE: TrackDef = {
   runoff: 2.5,
   offroad: "tiles",
   checkpointCount: 10,
-  defaultLaps: 4,
   theme: {
     grass: 0xf1ece1,
     grassPatch: 0xf1ece1,

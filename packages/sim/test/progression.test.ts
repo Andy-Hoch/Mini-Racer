@@ -6,6 +6,7 @@ import {
   isTrackUnlocked,
   newlyUnlocked,
   nextUnlock,
+  RACE_LAPS,
   raceXp,
   timeTrialXp,
   TRACK_UNLOCK_XP,
@@ -13,7 +14,7 @@ import {
   tracksByUnlock,
 } from "../src";
 
-const xp = (place: number, field: number, laps = 3, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
+const xp = (place: number, field: number, laps = RACE_LAPS, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
 
 describe("track unlocks", () => {
   it("a fresh profile can only drive the first track", () => {
@@ -68,7 +69,7 @@ describe("experience points", () => {
     expect(xp(6, 6)).toBe(20);
     expect(xp(3, 6)).toBe(50);
     expect(xp(1, 6)).toBe(70);
-    expect(xp(1, 2, 3, 0.7)).toBe(20);
+    expect(xp(1, 2, 4, 0.7)).toBe(20);
   });
 
   it("more opponents behind you never give fewer EP", () => {
@@ -79,9 +80,9 @@ describe("experience points", () => {
   });
 
   it("scales with laps and difficulty, always at least 5", () => {
-    expect(xp(1, 6, 5)).toBeGreaterThan(xp(1, 6, 3));
-    expect(xp(1, 6, 3, 1.5)).toBeGreaterThan(xp(1, 6, 3, 1));
-    expect(xp(2, 2, 2, 0.7)).toBe(10);
+    expect(xp(1, 6, 5)).toBeGreaterThan(xp(1, 6, 4));
+    expect(xp(1, 6, 4, 1.5)).toBeGreaterThan(xp(1, 6, 4, 1));
+    expect(xp(2, 2, 3, 0.7)).toBe(10);
     expect(xp(2, 2, 1, 0.7)).toBe(5);
     expect(xp(9, 2)).toBe(20);
   });

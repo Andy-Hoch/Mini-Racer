@@ -16,14 +16,18 @@ export function loadSettings(): RaceSettings {
     mode: "race",
     trackId: TRACKS[0].id,
     carId: CARS[0].id,
-    opponents: 5,
     difficulty: "normal",
-    laps: TRACKS[0].defaultLaps,
   };
   try {
     const raw = localStorage.getItem(STORE_KEY);
     if (!raw) return fallback;
-    const { color: _oldColor, ...stored } = JSON.parse(raw) as RaceSettings & { color?: number };
+    // Colour, opponents and laps used to be chosen here; they are gone now.
+    const {
+      color: _oldColor,
+      opponents: _oldOpponents,
+      laps: _oldLaps,
+      ...stored
+    } = JSON.parse(raw) as RaceSettings & { color?: number; opponents?: number; laps?: number };
     const s = { ...fallback, ...stored };
     if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
@@ -215,19 +219,12 @@ export function showMenu(
   const start = el("button", "btn primary big", "Rennen starten");
   start.type = "button";
   const raceOnly = [
-    segmented<number>(
-      "Gegner",
-      [1, 2, 3, 4, 5].map((n) => [n, String(n)] as [number, string]),
-      s.opponents,
-      (v) => (s.opponents = v),
-    ),
     segmented<Difficulty>(
       "Schwierigkeit",
       (Object.keys(DIFFICULTY) as Difficulty[]).map((d) => [d, DIFFICULTY[d].label] as [Difficulty, string]),
       s.difficulty,
       (v) => (s.difficulty = v),
     ),
-    segmented<number>("Runden", [[2, "2"], [3, "3"], [4, "4"], [5, "5"]], s.laps, (v) => (s.laps = v)),
   ];
   const ttHint = el(
     "div",

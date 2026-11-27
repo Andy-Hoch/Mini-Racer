@@ -1,5 +1,6 @@
 import { TRACKS } from "./data/tracks";
 import type { TrackDef } from "./track";
+import { RACE_LAPS } from "./economy";
 
 /**
  * Experience points (EP) and track unlocks. EP only ever grow: they are not
@@ -99,7 +100,7 @@ const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
 export function raceXp(r: RaceXpInput): number {
   const place = Math.max(1, Math.min(r.field, r.place));
   const behind = Math.max(0, r.field - place);
-  return round5((XP_FINISH + XP_PER_BEATEN * behind) * (r.laps / 3) * r.difficultyMul);
+  return round5((XP_FINISH + XP_PER_BEATEN * behind) * (r.laps / RACE_LAPS) * r.difficultyMul);
 }
 
 /** EP for a time-trial session: a few per lap, up to ten laps. */

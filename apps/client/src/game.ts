@@ -11,6 +11,8 @@ import {
   uniformTuning,
   rivalTuning,
   DIFFICULTY_MUL,
+  RACE_FIELD,
+  RACE_LAPS,
   NO_TUNING,
   type CarTuning,
   type Difficulty,
@@ -41,9 +43,7 @@ export interface RaceSettings {
   mode: GameMode;
   trackId: string;
   carId: string;
-  opponents: number;
   difficulty: Difficulty;
-  laps: number;
 }
 
 interface DifficultyDef {
@@ -297,11 +297,13 @@ export class Game {
     const seed = (Date.now() & 0xffff) + 1;
     const playerTuning = tuningOf(s.carId);
     const racers: RacerSetup[] = [];
+    // Always a full grid: computer drivers fill up to RACE_FIELD.
     // Player starts at the back of the grid: more overtaking, more fun.
-    for (let i = 0; i < s.opponents; i++) {
+    const opponents = RACE_FIELD - 1;
+    for (let i = 0; i < opponents; i++) {
       const rival = RIVALS[i % RIVALS.length];
       const car = CARS[(i * 7 + seed) % CARS.length];
-      const t = s.opponents > 1 ? i / (s.opponents - 1) : 0.5;
+      const t = opponents > 1 ? i / (opponents - 1) : 0.5;
       racers.push({
         name: rival.name,
         isPlayer: false,
@@ -312,7 +314,7 @@ export class Game {
       });
     }
     racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: playerTuning });
-    const world = createWorld({ track, racers, totalLaps: s.laps, seed, rubberBand: diff.rubber });
+    const world = createWorld({ track, racers, totalLaps: RACE_LAPS, seed, rubberBand: diff.rubber });
     this.mode = "race";
     this.paused = false;
     this.setWorld(world, racers.length - 1);

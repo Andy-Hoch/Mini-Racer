@@ -1,6 +1,6 @@
 import { NO_TUNING, type CarDef, type CarStats } from "./car";
 import { CARS, carById } from "./data/cars";
-import { DIFFICULTY_MUL, economyTuning, raceReward, tuningCostTo, upgradeCost, type Difficulty } from "./economy";
+import { DIFFICULTY_MUL, economyTuning, RACE_FIELD, RACE_LAPS, raceReward, tuningCostTo, upgradeCost, type Difficulty } from "./economy";
 import { raceXp, tracksByUnlock, trackUnlockXp } from "./progression";
 import { MAX_TUNING_LEVEL, TUNING_PARTS, tunedStats } from "./tuning";
 
@@ -18,11 +18,11 @@ export interface ModelPlayer {
   laps: number;
 }
 
-/** The reference player is the first one: Normal, 6 cars, 3 laps, 3rd place. */
+/** The reference player is the first one: Normal, a full field, 3rd place. */
 export const MODEL_PLAYERS: ModelPlayer[] = [
-  { label: "Normal P3", difficulty: "normal", place: 3, field: 6, laps: 3 },
-  { label: "Normal P1", difficulty: "normal", place: 1, field: 6, laps: 3 },
-  { label: "Schwer P3", difficulty: "hard", place: 3, field: 6, laps: 3 },
+  { label: "Normal P3", difficulty: "normal", place: 3, field: RACE_FIELD, laps: RACE_LAPS },
+  { label: "Normal P1", difficulty: "normal", place: 1, field: RACE_FIELD, laps: RACE_LAPS },
+  { label: "Schwer P3", difficulty: "hard", place: 3, field: RACE_FIELD, laps: RACE_LAPS },
 ];
 
 export function coinsPerRace(m: ModelPlayer): number {

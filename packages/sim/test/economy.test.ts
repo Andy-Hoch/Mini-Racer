@@ -19,6 +19,7 @@ import {
   TUNING_PARTS,
   uniformTuning,
   upgradeCost,
+  upgradeCostBetween,
 } from "../src";
 
 describe("economy", () => {
@@ -72,6 +73,15 @@ describe("economy", () => {
       expect(upgradeCost(carById("rakete"), part.id, 1)).toBeGreaterThan(upgradeCost(carById("flitzer"), part.id, 1));
       expect(upgradeCost(carById("flitzer"), part.id, MAX_TUNING_LEVEL + 1)).toBe(Infinity);
     }
+  });
+
+  it("upgradeCostBetween adds up the single levels in between", () => {
+    const car = carById("muscle");
+    const from = { ...NO_TUNING, engine: 1 };
+    const to = { ...NO_TUNING, engine: 3, tires: 1 };
+    const expected = upgradeCost(car, "engine", 2) + upgradeCost(car, "engine", 3) + upgradeCost(car, "tires", 1);
+    expect(upgradeCostBetween(car, from, to)).toBe(expected);
+    expect(upgradeCostBetween(car, to, to)).toBe(0);
   });
 
   it("each tuning level costs at least 1.5 times the one before", () => {

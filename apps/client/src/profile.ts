@@ -9,10 +9,9 @@ import {
   randomPaint,
   START_COINS,
   TUNING_PARTS,
-  upgradeCost,
+  upgradeCostBetween,
   type CarTuning,
   type TrackDef,
-  type TuningPart,
 } from "@mini-racer/sim";
 
 /** The player's progress: coins, owned cars and their tuning. Kept in localStorage. */
@@ -169,30 +168,27 @@ export function paintOf(carId: string): number {
   return profile.paint[carId] ?? carById(carId).defaultColor;
 }
 
-/** Repaints an owned car for PAINT_COST coins. Returns true on success. */
-export function repaint(carId: string, color: number): boolean {
-  if (!owns(carId) || paintOf(carId) === color || profile.coins < PAINT_COST) return false;
-  profile.coins -= PAINT_COST;
-  profile.paint[carId] = color;
-  save();
-  return true;
+/** What the workshop changes cost in total: tuning up to `target` plus an optional new paint. */
+export function workshopCost(carId: string, target: CarTuning, paint: number | null): number {
+  const tuning = upgradeCostBetween(carById(carId), tuningOf(carId), target);
+  return tuning + (paint !== null && paint !== paintOf(carId) ? PAINT_COST : 0);
 }
 
-/** Price of the next level of a part, or null if maxed out. */
-export function nextUpgradeCost(carId: string, part: TuningPart): number | null {
-  const level = tuningOf(carId)[part];
-  if (level >= MAX_TUNING_LEVEL) return null;
-  return upgradeCost(carById(carId), part, level + 1);
-}
-
-/** Raises a part by one level if the car is owned and the coins are there. */
-export function buyUpgrade(carId: string, part: TuningPart): boolean {
-  const cost = nextUpgradeCost(carId, part);
-  if (!owns(carId) || cost === null || profile.coins < cost) return false;
-  const t = tuningOf(carId);
-  t[part] += 1;
-  profile.tuning[carId] = t;
+/**
+ * Applies the workshop changes in one go: tuning up to `target` (never
+ * down) and an optional repaint. Nothing happens unless the coins cover all
+ * of it. Returns true on success.
+ */
+export function applyWorkshop(carId: string, target: CarTuning, paint: number | null): boolean {
+  if (!owns(carId)) return false;
+  const current = tuningOf(carId);
+  const next = cleanTuning(target);
+  for (const p of TUNING_PARTS) next[p.id] = Math.max(current[p.id], next[p.id]);
+  const cost = workshopCost(carId, next, paint);
+  if (cost === 0 || profile.coins < cost) return false;
   profile.coins -= cost;
+  profile.tuning[carId] = next;
+  if (paint !== null) profile.paint[carId] = paint;
   save();
   return true;
 }

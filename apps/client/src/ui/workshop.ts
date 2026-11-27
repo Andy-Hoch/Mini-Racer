@@ -3,13 +3,13 @@ import {
   carById,
   MAX_TUNING_LEVEL,
   PAINT_COLORS,
-  PAINT_COST,
   PAINT_NAMES,
   TUNING_PARTS,
+  upgradeCost,
   type CarTuning,
   type TuningPart,
 } from "@mini-racer/sim";
-import { buyCar, buyUpgrade, getProfile, nextUpgradeCost, onProfileChange, owns, paintOf, repaint, tuningOf } from "../profile";
+import { applyWorkshop, buyCar, getProfile, onProfileChange, owns, paintOf, tuningOf, workshopCost } from "../profile";
 import { WorkshopScene } from "../render/workshopScene";
 import { el, hex } from "./format";
 import { coinChip, formatCoins, statBars } from "./garage";
@@ -29,7 +29,9 @@ function tuningLevel(t: CarTuning): number {
 
 /**
  * The workshop (replaces the old garage): the car in 3D on a turntable,
- * next to it buying, tuning and paint. Calls onDone with the car to race
+ * next to it buying, tuning and paint. Tuning and paint are only previewed
+ * on the car until the big button at the bottom applies (and pays for) them;
+ * only then can you race with the car. Calls onDone with the car to race
  * with, or null to just go back.
  */
 export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (carId: string | null) => void): void {
@@ -37,6 +39,16 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   let tab: Tab = "tuning";
   /** Colour picked in the paint tab but not bought yet. */
   let preview: number | null = null;
+  /** Tuning levels planned on top of the owned ones (shown on the car, not bought yet). */
+  let planned: CarTuning | null = null;
+
+  /** The tuning the car shows: owned plus planned levels. */
+  const shownTuning = (): CarTuning => planned ?? tuningOf(selected);
+  const hasChanges = () => owns(selected) && workshopCost(selected, shownTuning(), preview) > 0;
+  const discard = () => {
+    preview = null;
+    planned = null;
+  };
 
   const screen = el("div", "screen workshop");
   const stage = el("div", "ws-stage");
@@ -47,7 +59,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   const head = el("div", "garage-head");
   const list = el("div", "ws-cars");
   const detail = el("div", "ws-detail");
-  const footer = el("div", "btn-row");
+  const footer = el("div", "ws-footer");
   side.append(head, list, detail, footer);
   screen.append(stage, side);
   root.append(screen);
@@ -64,8 +76,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
 
   const showCar = () => {
     const car = carById(selected);
-    const mine = owns(car.id);
-    scene.setCar(car.shape, preview ?? paintOf(car.id), tuningOf(car.id), mine);
+    scene.setCar(car.shape, preview ?? paintOf(car.id), shownTuning(), owns(car.id));
   };
 
   const renderHead = () => {
@@ -89,7 +100,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       card.onclick = () => {
         if (selected === c.id) return;
         selected = c.id;
-        preview = null;
+        discard();
         render();
       };
       list.append(card);
@@ -107,10 +118,6 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       b.onclick = () => {
         if (tab === id) return;
         tab = id;
-        if (preview !== null) {
-          preview = null;
-          scene.paint(paintOf(selected), false);
-        }
         renderDetail();
       };
       seg.append(b);
@@ -118,28 +125,55 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
     return seg;
   };
 
-  const renderTuning = (car: ReturnType<typeof carById>, t: CarTuning, coins: number) => {
+  /** Plans one level more (+1) or less (−1) of a part; the car shows it right away. */
+  const plan = (part: TuningPart, step: 1 | -1) => {
+    const owned = tuningOf(selected);
+    const next = { ...shownTuning() };
+    next[part] = Math.max(owned[part], Math.min(MAX_TUNING_LEVEL, next[part] + step));
+    planned = TUNING_PARTS.some((p) => next[p.id] !== owned[p.id]) ? next : null;
+    showCar();
+    renderDetail();
+    renderFooter();
+  };
+
+  const renderTuning = (car: ReturnType<typeof carById>) => {
+    const owned = tuningOf(car.id);
+    const shown = shownTuning();
     const parts = el("div", "parts");
     for (const p of TUNING_PARTS) {
-      const level = t[p.id as TuningPart];
-      const cost = nextUpgradeCost(car.id, p.id);
-      const row = el("div", "part");
-      const pips = Array.from({ length: MAX_TUNING_LEVEL }, (_, i) => `<i class="${i < level ? "on" : ""}"></i>`).join("");
+      const have = owned[p.id];
+      const level = shown[p.id];
+      const row = el("div", `part${level > have ? " planned" : ""}`);
+      const pips = Array.from(
+        { length: MAX_TUNING_LEVEL },
+        (_, i) => `<i class="${i < have ? "on" : i < level ? "plan" : ""}"></i>`,
+      ).join("");
       const look = LOOK_HINT[p.id] ? `<small class="look">${LOOK_HINT[p.id]}</small>` : "";
-      row.innerHTML = `<div class="part-info"><b>${p.name}</b><small>${p.description}</small>${look}</div><div class="pips" aria-label="Stufe ${level} von ${MAX_TUNING_LEVEL}">${pips}</div>`;
-      const btn = el("button", "btn small", cost === null ? "Max" : `+1 ${coinChip(cost, "inline")}`);
-      btn.type = "button";
-      btn.disabled = cost === null || cost > coins;
-      btn.onclick = () => {
-        buyUpgrade(car.id, p.id);
-      };
-      row.append(btn);
+      const label = level > have ? `Stufe ${have}, Vorschau ${level} von ${MAX_TUNING_LEVEL}` : `Stufe ${have} von ${MAX_TUNING_LEVEL}`;
+      row.innerHTML = `<div class="part-info"><b>${p.name}</b><small>${p.description}</small>${look}</div><div class="pips" aria-label="${label}">${pips}</div>`;
+      const btns = el("div", "part-btns");
+      if (level > have) {
+        const minus = el("button", "btn small minus", "−");
+        minus.type = "button";
+        minus.title = "Eine Stufe weniger";
+        minus.setAttribute("aria-label", `${p.name}: eine Stufe weniger`);
+        minus.onclick = () => plan(p.id, -1);
+        btns.append(minus);
+      }
+      const max = level >= MAX_TUNING_LEVEL;
+      const plus = el("button", "btn small", max ? "Max" : `+1 ${coinChip(upgradeCost(car, p.id, level + 1), "inline")}`);
+      plus.type = "button";
+      plus.disabled = max;
+      plus.setAttribute("aria-label", max ? `${p.name}: höchste Stufe` : `${p.name}: Stufe ${level + 1} ansehen`);
+      plus.onclick = () => plan(p.id, 1);
+      btns.append(plus);
+      row.append(btns);
       parts.append(row);
     }
     detail.append(parts);
   };
 
-  const renderPaint = (carId: string, coins: number) => {
+  const renderPaint = (carId: string) => {
     const current = paintOf(carId);
     const chosen = preview ?? current;
     const grid = el("div", "ws-paints");
@@ -153,6 +187,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
         preview = c === current ? null : c;
         scene.paint(c, true);
         renderDetail();
+        renderFooter();
       };
       grid.append(b);
     }
@@ -163,80 +198,102 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
         ? `Aktuell: <b>${PAINT_NAMES[current] ?? "Werkslack"}</b>. Tipp eine Farbe an, um sie am Auto zu sehen.`
         : `Vorschau: <b>${PAINT_NAMES[preview]}</b> statt ${PAINT_NAMES[current] ?? "Werkslack"}.`,
     );
-    const buy = el("button", "btn primary", `Lackieren für ${coinChip(PAINT_COST, "inline")}`);
-    buy.type = "button";
-    buy.disabled = preview === null || coins < PAINT_COST;
-    buy.onclick = () => {
-      if (preview === null) return;
-      const c = preview;
-      if (repaint(carId, c)) preview = null;
-    };
-    detail.append(el("div", "field-label spaced", "Farbe"), grid, info, buy);
-    if (preview !== null && coins < PAINT_COST)
-      detail.append(el("div", "hint", `Dir fehlen noch ${formatCoins(PAINT_COST - coins)} Münzen.`));
+    detail.append(el("div", "field-label spaced", "Farbe"), grid, info);
   };
 
   const renderDetail = () => {
     const car = carById(selected);
     const mine = owns(car.id);
-    const t = tuningOf(car.id);
-    const coins = getProfile().coins;
     detail.innerHTML = "";
     detail.append(
       el("div", "garage-title", `<span class="swatch" style="background:${hex(mine ? paintOf(car.id) : 0xa3a9b1)}"></span>${car.name}`),
       el("div", "car-desc", car.description),
-      el("div", "stats", statBars(car.id, mine ? t : null)),
+      el("div", "stats", statBars(car.id, mine ? shownTuning() : null)),
     );
     if (!mine) {
-      const box = el("div", "buy-box");
-      const missing = car.price - coins;
-      const btn = el("button", "btn primary", `Kaufen für ${coinChip(car.price, "inline")}`);
-      btn.type = "button";
-      btn.disabled = missing > 0;
-      btn.onclick = () => {
-        buyCar(car.id);
-      };
-      box.append(btn, el("div", "hint", "Neue Autos kommen grundiert und werden beim Kauf in einer zufälligen Farbe lackiert."));
-      if (missing > 0) box.append(el("div", "hint", `Dir fehlen noch ${formatCoins(missing)} Münzen. Münzen gibt es für jedes Rennen.`));
-      detail.append(box);
+      detail.append(el("div", "hint", "Neue Autos kommen grundiert und werden beim Kauf in einer zufälligen Farbe lackiert."));
       return;
     }
     detail.append(tabs());
-    if (tab === "tuning") renderTuning(car, t, coins);
-    else renderPaint(car.id, coins);
+    if (tab === "tuning") renderTuning(car);
+    else renderPaint(car.id);
   };
 
-  const back = el("button", "btn", "Zurück");
-  const race = el("button", "btn primary", "Mit diesem Auto fahren");
-  back.type = race.type = "button";
-  back.onclick = () => close(null);
-  race.onclick = () => close(selected);
-  footer.append(back, race);
+  /** What is planned, in words, for the bar at the bottom. */
+  const changesText = (): string => {
+    const owned = tuningOf(selected);
+    const shown = shownTuning();
+    const items = TUNING_PARTS.filter((p) => shown[p.id] > owned[p.id]).map((p) => `${p.name} +${shown[p.id] - owned[p.id]}`);
+    if (preview !== null) items.push(`Lack ${PAINT_NAMES[preview]}`);
+    return items.join(" · ");
+  };
+
+  // Sticky bar at the bottom: one big button that always does the next step.
+  const summary = el("div", "ws-summary");
+  const buttons = el("div", "btn-row");
+  const secondary = el("button", "btn", "Zurück");
+  const primary = el("button", "btn primary", "");
+  secondary.type = primary.type = "button";
+  buttons.append(secondary, primary);
+  footer.append(summary, buttons);
+
+  const renderFooter = () => {
+    const car = carById(selected);
+    const coins = getProfile().coins;
+    let note = "";
+    if (!owns(car.id)) {
+      const missing = car.price - coins;
+      primary.innerHTML = `Kaufen für ${coinChip(car.price, "inline")}`;
+      primary.disabled = missing > 0;
+      primary.onclick = () => buyCar(car.id);
+      secondary.textContent = "Zurück";
+      secondary.onclick = () => close(null);
+      if (missing > 0) note = `Dir fehlen noch ${formatCoins(missing)} Münzen. Münzen gibt es für jedes Rennen.`;
+    } else if (hasChanges()) {
+      const cost = workshopCost(car.id, shownTuning(), preview);
+      primary.innerHTML = `Übernehmen für ${coinChip(cost, "inline")}`;
+      primary.disabled = cost > coins;
+      primary.onclick = () => {
+        if (applyWorkshop(car.id, shownTuning(), preview)) discard();
+      };
+      secondary.textContent = "Verwerfen";
+      secondary.onclick = () => {
+        discard();
+        render();
+      };
+      note = `<b>Vorschau:</b> ${changesText()}`;
+      if (cost > coins) note += ` · Dir fehlen noch ${formatCoins(cost - coins)} Münzen.`;
+    } else {
+      primary.textContent = "Mit diesem Auto fahren";
+      primary.disabled = false;
+      primary.onclick = () => close(selected);
+      secondary.textContent = "Zurück";
+      secondary.onclick = () => close(null);
+    }
+    summary.innerHTML = note;
+    summary.hidden = note === "";
+  };
 
   const render = () => {
     renderHead();
     renderList();
     renderDetail();
+    renderFooter();
     showCar();
-    race.disabled = !owns(selected);
   };
-  // After a purchase or repaint: refresh the panel; the scene animates the change.
-  const unsubscribe = onProfileChange(() => {
-    const before = preview;
-    renderHead();
-    renderList();
-    renderDetail();
-    race.disabled = !owns(selected);
-    const car = carById(selected);
-    const mine = owns(car.id);
-    scene.setCar(car.shape, before ?? paintOf(car.id), tuningOf(car.id), mine);
-  });
+  // After a purchase: refresh the panel; the scene animates the change.
+  const unsubscribe = onProfileChange(render);
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === "Escape") close(null);
+    if (e.code !== "Escape") return;
+    // First Esc drops the preview, the next one leaves.
+    if (hasChanges()) {
+      discard();
+      render();
+    } else close(null);
   };
   window.addEventListener("keydown", onKey);
   render();
-  race.focus({ preventScroll: true });
+  primary.focus({ preventScroll: true });
   // Debug/test helper.
   (window as unknown as { workshopScene?: WorkshopScene }).workshopScene = scene;
 }

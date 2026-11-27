@@ -45,6 +45,13 @@ export function upgradeCost(car: CarDef, part: TuningPart, level: number): numbe
   return round5(levelCost(level) * partInfo(part).factor * carClass);
 }
 
+/** Price of going from tuning `from` to `to` on `car` (levels below `from` cost nothing). */
+export function upgradeCostBetween(car: CarDef, from: CarTuning, to: CarTuning): number {
+  let sum = 0;
+  for (const p of TUNING_PARTS) for (let l = from[p.id] + 1; l <= to[p.id]; l++) sum += upgradeCost(car, p.id, l);
+  return sum;
+}
+
 /** Everything a car's tuning costs from stock up to `level` on every part. */
 export function tuningCostTo(car: CarDef, level: number): number {
   let sum = 0;

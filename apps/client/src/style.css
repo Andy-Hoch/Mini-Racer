@@ -284,7 +284,7 @@ button {
 }
 
 .tt-hint {
-  grid-column: 1 / -1;
+  flex-basis: 100%;
   font-size: 13px;
   color: var(--muted);
   align-self: end;
@@ -308,10 +308,22 @@ button {
   vertical-align: 1px;
 }
 
+/* Mode and difficulty side by side; wraps only when there is no room. */
 .options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 24px;
+}
+
+/* Phones: slimmer buttons so both still fit in one row. */
+@media (max-width: 420px) {
+  .options {
+    gap: 0 12px;
+  }
+  .options .seg button {
+    padding: 7px 9px;
+  }
 }
 
 .paints {
@@ -687,9 +699,6 @@ button {
 }
 
 @media (max-width: 640px) {
-  .options {
-    grid-template-columns: 1fr;
-  }
   .hud-map {
     width: 110px;
     height: 110px;

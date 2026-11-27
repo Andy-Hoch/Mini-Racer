@@ -9,7 +9,11 @@ import {
   stepWorld,
   TRACKS,
   uniformTuning,
+  rivalTuning,
+  DIFFICULTY_MUL,
   NO_TUNING,
+  type CarTuning,
+  type Difficulty,
   type GhostLap,
   type Lighting,
   type RacerSetup,
@@ -30,7 +34,7 @@ import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
 import { paintOf, tuningOf } from "./profile";
 import { formatTime } from "./ui/format";
 
-export type Difficulty = "easy" | "normal" | "hard";
+export type { Difficulty };
 export type GameMode = "race" | "timeTrial";
 
 export interface RaceSettings {
@@ -42,12 +46,32 @@ export interface RaceSettings {
   laps: number;
 }
 
-/** Per difficulty: computer skill range, catch-up help, their tuning level and the coin multiplier. */
-const DIFFICULTY: Record<Difficulty, { skill: [number, number]; rubber: number; tuning: number; coins: number; label: string }> = {
-  easy: { skill: [0.2, 0.45], rubber: 0.5, tuning: 0, coins: 0.7, label: "Leicht" },
-  normal: { skill: [0.5, 0.75], rubber: 1, tuning: 1, coins: 1, label: "Normal" },
-  hard: { skill: [0.8, 1], rubber: 1.2, tuning: 3, coins: 1.5, label: "Schwer" },
+interface DifficultyDef {
+  /** Computer skill range (best rival first). */
+  skill: [number, number];
+  /** Catch-up help for the computer. */
+  rubber: number;
+  /** Computer tuning: at least `level` (fixed profile); with `ahead`, also that many levels above the player's car on every part. */
+  tuning: { level: number; ahead?: number };
+  /** Coin and EP multiplier (from the sim, so the balance calculator agrees). */
+  coins: number;
+  label: string;
+}
+
+/** Normal is the old "Schwer"; Schwer keeps the rivals one tuning level ahead of you. */
+const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
+  normal: { skill: [0.8, 1], rubber: 1.2, tuning: { level: 3 }, coins: DIFFICULTY_MUL.normal, label: "Normal" },
+  hard: { skill: [0.9, 1], rubber: 1.4, tuning: { level: 3, ahead: 1 }, coins: DIFFICULTY_MUL.hard, label: "Schwer" },
 };
+
+function rivalTuningFor(d: DifficultyDef, player: CarTuning): CarTuning {
+  const base = uniformTuning(d.tuning.level);
+  if (d.tuning.ahead === undefined) return base;
+  const ahead = rivalTuning(player, d.tuning.ahead);
+  const out = { ...base };
+  for (const k of Object.keys(out) as (keyof CarTuning)[]) out[k] = Math.max(base[k], ahead[k]);
+  return out;
+}
 
 const RIVALS = [
   { name: "Turbo-Tina", color: 0x2d9cdb },
@@ -271,12 +295,12 @@ export class Game {
     }
     const diff = DIFFICULTY[s.difficulty];
     const seed = (Date.now() & 0xffff) + 1;
-    const pool = CARS.filter((c) => c.id !== "rakete" || s.difficulty === "hard");
+    const playerTuning = tuningOf(s.carId);
     const racers: RacerSetup[] = [];
     // Player starts at the back of the grid: more overtaking, more fun.
     for (let i = 0; i < s.opponents; i++) {
       const rival = RIVALS[i % RIVALS.length];
-      const car = pool[(i * 7 + seed) % pool.length];
+      const car = CARS[(i * 7 + seed) % CARS.length];
       const t = s.opponents > 1 ? i / (s.opponents - 1) : 0.5;
       racers.push({
         name: rival.name,
@@ -284,10 +308,10 @@ export class Game {
         car,
         color: rival.color,
         aiSkill: diff.skill[1] - (diff.skill[1] - diff.skill[0]) * t,
-        tuning: uniformTuning(diff.tuning),
+        tuning: rivalTuningFor(diff, playerTuning),
       });
     }
-    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: tuningOf(s.carId) });
+    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: playerTuning });
     const world = createWorld({ track, racers, totalLaps: s.laps, seed, rubberBand: diff.rubber });
     this.mode = "race";
     this.paused = false;

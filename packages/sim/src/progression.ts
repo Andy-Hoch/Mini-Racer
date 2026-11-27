@@ -6,14 +6,17 @@ import type { TrackDef } from "./track";
  * spent like coins. Pure functions: the client stores the profile.
  */
 
-/** Total EP needed to unlock each track (about 30 average races for all of them). */
+/**
+ * Total EP needed to unlock each track. The gaps grow about ×2 per track:
+ * the last one takes roughly 80 average races (see `npm run balance`).
+ */
 export const TRACK_UNLOCK_XP: Record<string, number> = {
   kinderzimmer: 0,
-  kueche: 150,
-  schreibtisch: 400,
-  bad: 700,
-  weihnachten: 1050,
-  waldpark: 1500,
+  kueche: 200,
+  schreibtisch: 500,
+  bad: 1100,
+  weihnachten: 2100,
+  waldpark: 4000,
 };
 
 /** EP threshold of a track; tracks missing from the table are free. */
@@ -21,8 +24,9 @@ export function trackUnlockXp(trackId: string): number {
   return TRACK_UNLOCK_XP[trackId] ?? 0;
 }
 
-export function isTrackUnlocked(trackId: string, xp: number): boolean {
-  return xp >= trackUnlockXp(trackId);
+/** `kept`: tracks a save had already unlocked under older, cheaper thresholds. */
+export function isTrackUnlocked(trackId: string, xp: number, kept: readonly string[] = []): boolean {
+  return xp >= trackUnlockXp(trackId) || kept.includes(trackId);
 }
 
 /** Tracks in unlock order (cheapest first). */
@@ -41,17 +45,17 @@ export interface NextUnlock {
 }
 
 /** The next track to unlock, or null when every track is open. */
-export function nextUnlock(xp: number): NextUnlock | null {
+export function nextUnlock(xp: number, kept: readonly string[] = []): NextUnlock | null {
   let from = 0;
   for (const track of tracksByUnlock()) {
     const at = trackUnlockXp(track.id);
-    if (at > xp) return { track, at, missing: at - xp, from };
+    if (at > xp && !kept.includes(track.id)) return { track, at, missing: at - xp, from };
     from = at;
   }
   return null;
 }
 
-/** Driver level = number of unlocked tracks. */
+/** Driver level = number of tracks unlocked by EP. */
 export function driverLevel(xp: number): number {
   return TRACKS.filter((t) => isTrackUnlocked(t.id, xp)).length;
 }
@@ -71,9 +75,9 @@ export function driverTitle(xp: number): string {
   return DRIVER_TITLES[Math.max(0, Math.min(DRIVER_TITLES.length, driverLevel(xp)) - 1)];
 }
 
-/** Tracks that `gained` EP unlock on top of `before`. */
-export function newlyUnlocked(before: number, gained: number): TrackDef[] {
-  return tracksByUnlock().filter((t) => !isTrackUnlocked(t.id, before) && isTrackUnlocked(t.id, before + gained));
+/** Tracks that `gained` EP unlock on top of `before` (kept tracks were open already). */
+export function newlyUnlocked(before: number, gained: number, kept: readonly string[] = []): TrackDef[] {
+  return tracksByUnlock().filter((t) => !isTrackUnlocked(t.id, before, kept) && isTrackUnlocked(t.id, before + gained));
 }
 
 export interface RaceXpInput {
@@ -81,7 +85,7 @@ export interface RaceXpInput {
   /** Number of racers including the player. */
   field: number;
   laps: number;
-  /** Same multiplier as for coins (easy < 1 < hard). */
+  /** Same multiplier as for coins (normal = 1, hard > 1). */
   difficultyMul: number;
 }
 

@@ -9,7 +9,7 @@ import {
   type CarTuning,
   type TuningPart,
 } from "@mini-racer/sim";
-import { buyCar, buyUpgrade, getProfile, nextUpgradeCost, onProfileChange, owns, paintOf, repaint, setTireMode, tuningOf } from "../profile";
+import { buyCar, buyUpgrade, getProfile, nextUpgradeCost, onProfileChange, owns, paintOf, repaint, tuningOf } from "../profile";
 import { WorkshopScene } from "../render/workshopScene";
 import { el, hex } from "./format";
 import { coinChip, formatCoins, statBars } from "./garage";
@@ -136,20 +136,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       row.append(btn);
       parts.append(row);
     }
-    const tyres = el("div", "field");
-    tyres.append(el("div", "field-label", "Reifen-Modus"));
-    const seg = el("div", "seg");
-    for (const [mode, label] of [
-      ["grip", "Grip"],
-      ["drift", "Drift"],
-    ] as const) {
-      const b = el("button", t.tireMode === mode ? "active" : "", label);
-      b.type = "button";
-      b.onclick = () => setTireMode(car.id, mode);
-      seg.append(b);
-    }
-    tyres.append(seg, el("div", "hint", "Drift-Reifen tauschen Grip gegen längere, schönere Drifts. Umschalten ist kostenlos."));
-    detail.append(parts, tyres);
+    detail.append(parts);
   };
 
   const renderPaint = (carId: string, coins: number) => {

@@ -16,7 +16,7 @@ export const CARS: CarDef[] = [
     description: "Federleicht, dreht sich wie ein Kreisel, aber gemütlich.",
     shape: "soapbox",
     stats: { speed: 3, accel: 7, steering: 9, grip: 5, weight: 2 },
-    price: 400,
+    price: 800,
     defaultColor: 0xf2b134,
   },
   {
@@ -25,7 +25,7 @@ export const CARS: CarDef[] = [
     description: "Brachial schnell, Grip ist nur ein Gerücht. Drift-Monster.",
     shape: "muscle",
     stats: { speed: 8, accel: 6, steering: 4, grip: 2, weight: 6 },
-    price: 1200,
+    price: 3000,
     defaultColor: 0x2d6cdf,
   },
   {
@@ -34,7 +34,7 @@ export const CARS: CarDef[] = [
     description: "Schwer und träge. Wer im Weg steht, fliegt.",
     shape: "truck",
     stats: { speed: 4, accel: 3, steering: 3, grip: 6, weight: 10 },
-    price: 900,
+    price: 1950,
     defaultColor: 0x3f9b4b,
   },
   {
@@ -43,7 +43,7 @@ export const CARS: CarDef[] = [
     description: "Bimmelt fröhlich und fährt erstaunlich sauber.",
     shape: "icecream",
     stats: { speed: 5, accel: 4, steering: 6, grip: 6, weight: 6 },
-    price: 700,
+    price: 1250,
     defaultColor: 0xf6a6c8,
   },
   {
@@ -52,7 +52,7 @@ export const CARS: CarDef[] = [
     description: "Rasend schnell und kaum zu bändigen. Nur für Profis.",
     shape: "rocket",
     stats: { speed: 10, accel: 9, steering: 5, grip: 1, weight: 4 },
-    price: 3000,
+    price: 4600,
     defaultColor: 0x9b59d0,
   },
 ];

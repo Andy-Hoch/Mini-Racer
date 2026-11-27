@@ -28,6 +28,8 @@ export function loadSettings(): RaceSettings {
     if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
+    // "Leicht" is gone; old saves fall back to Normal.
+    if (!(s.difficulty in DIFFICULTY)) s.difficulty = "normal";
     return s;
   } catch {
     return fallback;

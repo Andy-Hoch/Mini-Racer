@@ -63,10 +63,6 @@ export const KUECHE: TrackDef = {
   props: [
     // Kitchen table over the top straight: its legs stand on the road.
     { kind: "kitchenTable", x: -32, y: 50, island: true },
-    // Chair legs make it a slalom.
-    { kind: "chairLeg", x: -22, y: 46.8, island: true },
-    { kind: "chairLeg", x: -32, y: 53.4, island: true },
-    { kind: "chairLeg", x: -42, y: 46.8, island: true },
     // The milk came from somewhere...
     { kind: "mugTipped", x: -94, y: 27, yaw: 0.35, scale: 1.1 },
     // Fridge and cupboard form the alley.

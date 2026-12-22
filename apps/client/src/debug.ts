@@ -15,7 +15,7 @@ export function setupDebug(): void {
   p.add(physicsTuning, "driftConserve", 0, 1, 0.01).name("Drift-Schwung behalten");
   p.add(physicsTuning, "handbrakeGrip", 0, 1, 0.01).name("Grip mit Handbremse");
   p.add(physicsTuning, "rolling", 0, 8, 0.1).name("Rollwiderstand");
-  p.add(physicsTuning, "standstillTurn", 0, 1, 0.01).name("Drehen im Stand");
+  p.add(physicsTuning, "fullTurnSpeed", 0.5, 15, 0.1).name("Volle Lenkung ab m/s");
   const c = gui.addFolder("Zusammenstöße");
   c.add(collisionTuning, "bounce", 0, 1.2, 0.01).name("Abprallen (Bande/Baum)");
   c.add(collisionTuning, "carBounce", 0, 1.2, 0.01).name("Abprallen (Autos)");

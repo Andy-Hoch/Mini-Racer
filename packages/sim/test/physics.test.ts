@@ -29,6 +29,55 @@ describe("driving physics", () => {
     expect(c.heading).toBeGreaterThan(0);
   });
 
+  it("a standing car does not turn, however long the steering is held", () => {
+    for (const steer of [-1, 1] as const) {
+      const c = car({ heading: 0.7 });
+      for (let i = 0; i < 60 * 10; i++) stepCar(c, { ...NO_INPUT, steer }, flitzer, ROAD, 1 / 60);
+      expect(c.heading).toBeCloseTo(0.7, 10);
+      expect(Math.hypot(c.x, c.y)).toBe(0);
+    }
+  });
+
+  it("steering sets in smoothly when pulling away", () => {
+    const c = car();
+    const rates: number[] = [];
+    let speed = 0;
+    while (speed < 8) {
+      const before = c.heading;
+      stepCar(c, { ...NO_INPUT, throttle: true, steer: 1 }, flitzer, ROAD, 1 / 60);
+      rates.push((c.heading - before) * 60);
+      speed = Math.hypot(c.vx, c.vy);
+    }
+    expect(rates[0]).toBe(0);
+    for (let i = 1; i < rates.length; i++) {
+      expect(rates[i]).toBeGreaterThanOrEqual(rates[i - 1] - 1e-9);
+      expect(rates[i] - rates[i - 1]).toBeLessThan(flitzer.turnRate * 0.12); // no jump
+    }
+    expect(rates[rates.length - 1]).toBeCloseTo(flitzer.turnRate);
+  });
+
+  it("turns at crawling speed in proportion to the speed, at race speed at the full rate", () => {
+    const rate = (vx: number) => {
+      const c = car({ vx });
+      stepCar(c, { ...NO_INPUT, steer: 1 }, flitzer, ROAD, 1 / 60);
+      return c.heading * 60;
+    };
+    expect(rate(1)).toBeGreaterThan(0);
+    expect(rate(2)).toBeCloseTo(rate(1) * 2);
+    for (const v of [5, 10, 20, 30]) expect(rate(v)).toBeCloseTo(flitzer.turnRate);
+  });
+
+  it("steers in reverse, the same way round as forwards and only once rolling", () => {
+    for (const steer of [-1, 1] as const) {
+      const c = car();
+      stepCar(c, { ...NO_INPUT, brake: true, steer }, flitzer, ROAD, 1 / 60);
+      expect(c.heading).toBeCloseTo(0);
+      for (let i = 0; i < 30; i++) stepCar(c, { ...NO_INPUT, brake: true, steer }, flitzer, ROAD, 1 / 60);
+      expect(c.vx * Math.cos(c.heading) + c.vy * Math.sin(c.heading)).toBeLessThan(-3);
+      expect(c.heading * steer).toBeGreaterThan(0.5);
+    }
+  });
+
   it("a head-on knock does not spin the car, an off-centre one spins it a little", () => {
     // Nose straight into a post: no lever, no spin.
     const c = car({ x: -2.5, vx: 20 });

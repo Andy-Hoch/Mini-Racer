@@ -62,14 +62,18 @@ export const physicsTuning = {
   reverseAccel: 9,
   reverseMax: 9,
   rolling: 2.5,
-  /** Turn rate share available when standing still (arcade: you can always rotate). */
-  standstillTurn: 0.55,
+  /**
+   * Speed (m/s) from which steering turns the car at its full rate. Below it the
+   * turn rate grows in step with the speed, so a standing car cannot rotate.
+   */
+  fullTurnSpeed: 4.5,
   /** How fast spin from a knock dies off (1/s). */
   spinDamp: 5,
 };
 
 /**
- * Advances one car by dt. The heading changes through `input.steer` and knock spin.
+ * Advances one car by dt. The heading changes through `input.steer` (only while
+ * the car moves) and knock spin.
  * Velocity is split into a forward and a sideways part; the sideways part
  * dies off slowly (low grip = long drifts), so the car always slides in the
  * direction it was already travelling while it swings towards its heading.
@@ -86,7 +90,7 @@ export function stepCar(
   const speed = Math.hypot(car.vx, car.vy);
 
   // 1. Orientation: steering, plus whatever spin a knock left behind.
-  const turnFactor = Math.min(1, T.standstillTurn + speed / 10);
+  const turnFactor = Math.min(1, speed / T.fullTurnSpeed);
   car.heading = wrapAngle(car.heading + (input.steer * p.turnRate * T.turnScale * turnFactor + car.spin) * dt);
   car.spin *= Math.exp(-T.spinDamp * dt);
   if (Math.abs(car.spin) < 1e-3) car.spin = 0;

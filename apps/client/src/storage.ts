@@ -1,4 +1,4 @@
-/** localStorage that never throws (private mode, full storage). Holds copies only: the server has the truth. */
+/** localStorage that never throws (private mode, full storage). Apart from the player's token it holds copies only: the server has the truth. */
 export function readStored<T>(key: string): T | null {
   try {
     return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;

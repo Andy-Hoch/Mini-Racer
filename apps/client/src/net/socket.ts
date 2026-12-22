@@ -1,5 +1,6 @@
-import { encodeInputs, type ClientMessage, type ServerMessage } from "@mini-racer/protocol";
+import { encodeInputs, tokenProtocol, WS_PROTOCOL, type ClientMessage, type ServerMessage } from "@mini-racer/protocol";
 import type { Command } from "@mini-racer/sim";
+import { getToken } from "./token";
 
 const PING_MS = 2000;
 /** Without a word from the server for this long the line counts as dead. */
@@ -29,7 +30,9 @@ export class Socket {
   }
 
   private open(): void {
-    const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws?v=${__VERSION__}`);
+    const token = getToken();
+    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws?v=${__VERSION__}`;
+    const ws = new WebSocket(url, token ? [WS_PROTOCOL, tokenProtocol(token)] : [WS_PROTOCOL]);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
     ws.onopen = () => {

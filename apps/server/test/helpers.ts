@@ -11,18 +11,18 @@ export async function testApp(): Promise<{ app: FastifyInstance; db: Db }> {
   return { app: await buildApp({ db, replay: async (job) => replay(job) }), db };
 }
 
-/** One browser: keeps its cookie. */
+/** One browser: keeps its token. */
 export class Player {
-  cookie = "";
+  token = "";
   constructor(private app: FastifyInstance) {}
 
   async call(method: "GET" | "POST" | "PUT", url: string, body?: object, headers: Record<string, string> = {}) {
-    const req: InjectOptions = { method, url: `/api${url}`, headers: { cookie: this.cookie, ...headers } };
+    const req: InjectOptions = { method, url: `/api${url}`, headers: { ...(this.token && { authorization: `Bearer ${this.token}` }), ...headers } };
     if (body) req.payload = body;
     const res = await this.app.inject(req);
-    const set = res.cookies.find((c) => c.name === "mini-racer");
-    if (set) this.cookie = `mini-racer=${set.value}`;
-    return { status: res.statusCode, body: res.body ? res.json() : null, headers: res.headers };
+    const answer = res.body ? res.json() : null;
+    if (answer?.token) this.token = answer.token;
+    return { status: res.statusCode, body: answer, headers: res.headers };
   }
 
   async join(name = "Tina") {

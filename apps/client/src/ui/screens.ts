@@ -2,6 +2,7 @@ import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-race
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
 import { getTrackRecord } from "../records";
+import { ACCOUNTS } from "../features";
 import { OfflineError } from "../net/api";
 import { getProfile, onProfileChange, owns, paintOf, SETTINGS_KEY, syncPreferences, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins } from "./garage";
@@ -118,7 +119,7 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   const coins = el("div");
   const account = el("button", "account-btn");
   account.type = "button";
-  account.title = "Dein Konto";
+  account.title = ACCOUNTS ? "Dein Konto" : "Name ändern";
   account.onclick = () => onAccount();
   status.append(coins, account, gear);
   top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
@@ -128,7 +129,7 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   const renderHead = () => {
     const p = getProfile();
     coins.innerHTML = coinChip(p.coins, "big");
-    account.innerHTML = `<span>${esc(p.name)}</span>${p.username ? "" : "<small>Gast</small>"}`;
+    account.innerHTML = `<span>${esc(p.name)}</span>${p.username || !ACCOUNTS ? "" : "<small>Gast</small>"}`;
     const next = xpMeter(p.xp);
     meter.replaceWith(next);
     meter = next;

@@ -73,7 +73,7 @@ export class Accounts {
     return token;
   }
 
-  /** User id behind a session cookie, or null. */
+  /** User id behind a session token, or null. */
   authenticate(token: string | undefined): number | null {
     if (!token) return null;
     const row = this.db.prepare("SELECT user_id, seen_at FROM sessions WHERE token = ?").get(sha(token)) as { user_id: number; seen_at: number } | undefined;

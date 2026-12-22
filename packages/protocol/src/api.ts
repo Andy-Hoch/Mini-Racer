@@ -19,6 +19,19 @@ export function cleanUsername(v: unknown): string | null {
   return typeof v === "string" && /^[a-z0-9_.-]{3,20}$/i.test(v.trim()) ? v.trim().toLowerCase() : null;
 }
 
+/** Browsers cannot send headers with a WebSocket, so the token travels as a second subprotocol. */
+export const WS_PROTOCOL = "mini-racer";
+const TOKEN_PREFIX = "token.";
+export const tokenProtocol = (token: string) => TOKEN_PREFIX + token;
+
+/** The token in a request's headers, if there is one. */
+export function tokenFrom(headers: { authorization?: string; "sec-websocket-protocol"?: string }): string | undefined {
+  const bearer = headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+  if (bearer) return bearer;
+  const protocols = headers["sec-websocket-protocol"]?.split(",").map((p) => p.trim());
+  return protocols?.find((p) => p.startsWith(TOKEN_PREFIX))?.slice(TOKEN_PREFIX.length);
+}
+
 export interface Preferences {
   /** Camera, see the client's prefs.ts. */
   prefs?: Record<string, string | number>;
@@ -50,6 +63,12 @@ export interface Me {
   version: string;
 }
 
+/** Answer to joining or signing in. */
+export interface SignedIn extends Me {
+  /** Proves who is asking from now on: "Authorization: Bearer …", or tokenProtocol() for the WebSocket. */
+  token: string;
+}
+
 export interface StartRunRequest {
   mode: GameMode;
   trackId: string;
@@ -73,6 +92,10 @@ export interface SecuredAccount {
   profile: Profile;
   /** Shown exactly once: the only way back in without the password. */
   recoveryCode: string;
+}
+
+export interface RecoveredAccount extends SecuredAccount {
+  token: string;
 }
 
 export interface LeaderboardEntry {

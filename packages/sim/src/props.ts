@@ -224,12 +224,13 @@ export function propScale(kind: PropKind, scale = 1): number {
 /**
  * Props with a roof you drive under. Their roof parts are never faded out,
  * so cars underneath are hidden (opacity < 1 lets them shimmer through).
+ * `under` is the opacity it fades to while a car drives beneath it.
  */
-export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number }>> = {
+export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number; under?: number }>> = {
   dollhouse: { opacity: 1 },
   kitchenTable: { opacity: 0.88 },
   tapeTunnel: { opacity: 1 },
-  bathtub: { opacity: 1 },
+  bathtub: { opacity: 1, under: 0.45 },
   pineBranches: { opacity: 0.78 },
 };
 

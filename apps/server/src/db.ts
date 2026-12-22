@@ -66,6 +66,27 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX ledger_user ON ledger(user_id);
   `,
+  `
+  CREATE TABLE races (
+    id TEXT PRIMARY KEY,
+    track TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    finished_at INTEGER NOT NULL
+  ) STRICT;
+
+  CREATE TABLE race_results (
+    race_id TEXT NOT NULL REFERENCES races(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    car TEXT NOT NULL,
+    place INTEGER NOT NULL,
+    time REAL,
+    best_lap REAL,
+    coins INTEGER NOT NULL,
+    xp INTEGER NOT NULL,
+    PRIMARY KEY (race_id, user_id)
+  ) STRICT;
+  CREATE INDEX race_results_user ON race_results(user_id);
+  `,
 ];
 
 export type Db = DatabaseSync;

@@ -1932,6 +1932,25 @@ html.touch .hud-speed {
   white-space: nowrap;
 }
 
+@media (max-width: 480px) {
+  .menu-top,
+  .menu-status {
+    gap: 8px;
+  }
+  .menu-top .logo {
+    width: min-content;
+  }
+}
+
+@media (max-width: 640px) {
+  .account-btn {
+    flex: none;
+    max-width: 92px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}
+
 .account-btn small {
   color: var(--muted);
   font-size: 11px;
@@ -2082,4 +2101,121 @@ html.touch .hud-speed {
 .board-gap {
   color: var(--muted);
   text-align: center;
+}
+
+/* ---------- Online ---------- */
+
+.menu-start {
+  display: flex;
+  gap: 10px;
+}
+
+.menu-start .btn.big {
+  flex: 1;
+}
+
+.menu-start .btn.primary {
+  flex: 3;
+}
+
+.join-form {
+  grid-template-columns: 1fr auto;
+  align-items: end;
+}
+
+.join-form .form-error {
+  grid-column: 1 / -1;
+  order: 3;
+}
+
+.code-input,
+.invite-code {
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+.public-lobbies,
+.members {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 14px;
+}
+
+.lobby-row,
+.member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+
+.lobby-row span:nth-child(2),
+.member-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.lobby-row:hover,
+.member.me {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.lobby-row:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.member-name {
+  font-weight: 700;
+}
+
+.member-name small {
+  display: block;
+  color: var(--muted);
+}
+
+.member.away {
+  opacity: 0.55;
+}
+
+.invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 10px 0;
+}
+
+.invite .field-label {
+  margin: 0;
+}
+
+.invite-code {
+  font: 700 26px ui-monospace, Menlo, monospace;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
 }

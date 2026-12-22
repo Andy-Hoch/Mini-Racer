@@ -1,4 +1,3 @@
-import type { FinishedRun } from "@mini-racer/protocol";
 import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
@@ -97,11 +96,12 @@ export interface MenuActions {
   onSettings: () => void;
   onView: (view: ViewMode) => void;
   onAccount: () => void;
+  onOnline: () => void;
   onLeaderboard: (trackId: string, carId: string) => void;
 }
 
 /** The start page. Returns a function that closes it. */
-export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onLeaderboard }: MenuActions): () => void {
+export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onOnline, onLeaderboard }: MenuActions): () => void {
   const s = loadSettings();
   const screen = el("div", "screen menu");
   const panel = el("div", "panel menu-panel");
@@ -299,7 +299,14 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   );
   // Start button, stays at the bottom while scrolling.
   const foot = el("div", "menu-start");
-  foot.append(start);
+  const online = el("button", "btn big", "Online");
+  online.type = "button";
+  online.title = "Mit Freunden fahren";
+  online.onclick = () => {
+    saveSettings(s);
+    onOnline();
+  };
+  foot.append(start, online);
   panel.append(foot);
 
   renderCars();
@@ -337,7 +344,7 @@ export interface Earned {
   reward: Reward | null;
   xp: XpGain | null;
   /** The server's answer; null: nothing was sent. */
-  sent: Promise<FinishedRun> | null;
+  sent: Promise<unknown> | null;
 }
 
 /** Tells how the server took the result. */
@@ -368,6 +375,7 @@ function rewardBlock(reward: Reward | null): HTMLElement | null {
   return box;
 }
 
+/** Returns a function that closes the page. */
 export function showResults(
   root: HTMLElement,
   world: World,
@@ -375,7 +383,8 @@ export function showResults(
   earned: Earned,
   onAgain: () => void,
   onMenu: () => void,
-): void {
+  labels = { again: "Nochmal", menu: "Menü", unfinished: "noch unterwegs" },
+): () => void {
   const screen = el("div", "screen results");
   const panel = el("div", "panel narrow");
   const me = world.racers[playerId];
@@ -402,7 +411,7 @@ export function showResults(
       ? r.finishTime === leader
         ? formatTime(r.finishTime)
         : `+${(r.finishTime - leader).toFixed(2)}s`
-      : "noch unterwegs";
+      : labels.unfinished;
     tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${esc(r.name)}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
     table.append(tr);
   }
@@ -419,8 +428,8 @@ export function showResults(
   if (xb) panel.append(xb);
 
   const row = el("div", "btn-row");
-  const again = el("button", "btn primary", "Nochmal");
-  const menu = el("button", "btn", "Menü");
+  const again = el("button", "btn primary", labels.again);
+  const menu = el("button", "btn", labels.menu);
   again.type = menu.type = "button";
   const close = () => {
     window.removeEventListener("keydown", onKey);
@@ -443,6 +452,7 @@ export function showResults(
   screen.append(panel);
   root.append(screen);
   focusButton(again);
+  return close;
 }
 
 /** End of a time-trial session: every lap, best lap, record. */

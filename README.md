@@ -1,21 +1,26 @@
 # Mini-Racer
 
-Lustiges Rennspiel für den Browser, von oben oder aus der Verfolgeransicht. Die Autos driften stark, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
+Lustiges Rennspiel für den Browser, allein oder online mit Freunden, von oben oder aus der Verfolgeransicht. Die Autos driften stark, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
 
 ## Starten
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm test         # Simulationstests (Physik, Runden, KI fährt jede Strecke)
+npm run dev      # Spiel auf http://localhost:5173, Server auf Port 3000
+npm test         # Simulation, Server und Client
 npm run build    # Typprüfung + Produktions-Build
+npm start        # gebauter Server, der das Spiel mit ausliefert
 ```
 
-## CI und Server-Paket
+Nötig ist Node 24. Beim Entwickeln liegt die Datenbank in `apps/server/data`. Ordner löschen heißt: alle Spielstände weg.
+
+## Server betreiben
 
 GitHub Actions ([ci.yml](.github/workflows/ci.yml)) prüft jeden Pull Request und jeden Merge in `main`: `npm ci`, Tests, Typprüfung und Build.
 
-Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server (`linux/arm64` und `linux/arm/v7`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image steckt ein kleiner nginx ohne Root-Rechte, der das Spiel auf Port 80 und 8080 ausliefert. Unter `/up` antwortet er immer mit `200 OK`; das ist der Healthcheck, den ONCE (und der Docker-Healthcheck) abfragt. Die fertigen Web-Dateien liegen zusätzlich 14 Tage lang als Artefakt `mini-racer-web` am CI-Lauf.
+Nach einem Merge in `main` baut die CI außerdem ein Docker-Image für ARM-Server mit 64 Bit (`linux/arm64`) und veröffentlicht es als `ghcr.io/andy-hoch/mini-racer` mit den Tags `latest` und `sha-<commit>`. Im Image läuft ein Node-Server ohne Root-Rechte, der Spiel, Schnittstelle und Online-Rennen auf Port 80 und 8080 anbietet. Unter `/up` antwortet er mit `200 OK`, das fragen ONCE und der Docker-Healthcheck ab.
+
+**Wichtig:** Alle Spielstände liegen in `/storage/mini-racer.db`. `/storage` muss ein Volume sein, sonst sind sie nach dem nächsten Update weg. [deploy/docker-compose.yml](deploy/docker-compose.yml) legt eins an.
 
 Auf dem Server (Docker mit Compose-Plugin):
 
@@ -25,17 +30,29 @@ echo <TOKEN> | docker login ghcr.io -u Andy-Hoch --password-stdin
 
 Das Repo ist privat, deshalb ist auch das Image privat. Als Token reicht ein GitHub-Token (classic) mit dem Recht `read:packages`.
 
-Danach [deploy/docker-compose.yml](deploy/docker-compose.yml) auf den Server kopieren (z. B. mit `scp`) und im selben Ordner starten:
+Danach die Compose-Datei auf den Server kopieren (z. B. mit `scp`) und im selben Ordner starten:
 
 ```bash
 docker compose up -d
 ```
 
-Das Spiel läuft dann auf `http://<server>:8080`. Nach einem neuen Merge holt dieser Befehl die neue Version:
+Nach einem neuen Merge holt dieser Befehl die neue Version:
 
 ```bash
 docker compose pull && docker compose up -d
 ```
+
+Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noch offen hat, wird zum Neuladen aufgefordert.
+
+- **HTTPS:** Öffentlich gehört das Spiel hinter einen Proxy mit HTTPS, zum Beispiel ONCE. Er muss WebSockets (`/api/ws`) durchlassen und den Host-Namen unverändert weitergeben.
+- **Sicherung:** [pre-backup](deploy/hooks/pre-backup) legt eine saubere Kopie der laufenden Datenbank an, [post-restore](deploy/hooks/post-restore) spielt sie zurück. ONCE ruft beide selbst auf.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `PORT` | `80,8080` im Image | ein oder mehrere Ports |
+| `DATA_DIR` | `/storage` im Image | Ordner der Datenbank |
+| `TRUST_PROXY` | private Netze im Image | Adressen des Proxys, mit Komma getrennt. Passt der Wert nicht, zählen die Begrenzungen gegen Missbrauch alle Spieler hinter dem Proxy zusammen. |
+| `MAX_RACES` | `6` | so viele Online-Rennen laufen höchstens gleichzeitig. Ein volles Rennen braucht auf einem Apple-Chip etwa 5 % eines Kerns, auf kleinen ARM-Servern ein Mehrfaches. Alle Rennen teilen sich einen Kern. |
 
 ## Steuerung
 
@@ -46,9 +63,9 @@ docker compose pull && docker compose up -d
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
 | C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und auf der Startseite) |
-| Esc | Pause |
+| Esc | Pause (online: Menü, das Rennen läuft weiter) |
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
-| G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren |
+| G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren (nur mit `npm run dev`) |
 
 ### Auf dem Handy
 
@@ -67,7 +84,7 @@ An Geräten mit Touchscreen und Tastatur blendet eine Berührung die Flächen ei
 
 - **Rennen:** immer 4 Runden mit 6 Fahrern, also du gegen 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
 - **Zeitfahren:** allein, beliebig viele Runden. Deine beste Runde fährt als durchsichtiger Geist mit. Beenden mit Esc.
-- **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Geister und Rekorde liegen nur im Browser (localStorage).
+- **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Über **Bestenliste** siehst du die schnellsten Fahrer je Strecke, nach Auto gefiltert, und kannst gegen ihren Geist antreten.
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
 - **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.
 - **Zusammenstöße:** Jedes Auto kollidiert als Kasten in seiner sichtbaren Größe, samt breiteren Reifen, Flügeln und Wheelie-Bar aus dem Tuning. Ein Treffer am Heck dreht ein Auto leicht mit. Mit **G** → „Hitboxen zeigen“ sieht man die Kästen.
@@ -79,10 +96,35 @@ An Geräten mit Touchscreen und Tastatur blendet eine Berührung die Flächen ei
 - **Kamera Draufsicht:** Sie schaut senkrecht von oben aus (92 + Tempo) × Zoom Metern Höhe. Standard ist Zoom 0,75; das sind im Stand etwa 45 m Strecke von oben nach unten.
 - **Ideallinie:** Reifenspuren bleiben das ganze Rennen liegen. Wo alle fahren, wird der Boden Runde für Runde dunkler. Das ist nur Optik und ändert den Grip nicht.
 
+## Online fahren
+
+- **Lobby:** Mit **Online** eine Lobby öffnen und den Link (`/l/CODE`) oder den sechsstelligen Code weitergeben. Wer dem Link folgt, gibt nur einen Namen ein und ist dabei. Auf Wunsch steht die Lobby in der öffentlichen Liste.
+- **Rennen:** 2 bis 6 Menschen, keine Computergegner, 4 Runden, jeder mit seinem eigenen Tuning. Der Host wählt aus seinen freigeschalteten Strecken und kann Spieler entfernen. Geht er, übernimmt der Nächste.
+- **Belohnung:** wie im Einzelrennen auf „Normal“, aber nur wer ankommt, bekommt etwas. Als geschlagen zählt nur, wer mindestens eine Runde gefahren ist. Das Rennen endet spätestens 60 Sekunden nach dem Sieger.
+- **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite.
+
+## Konto und Spielstand
+
+- Zum Spielen reicht ein Name. Ein Gast hängt am Browser: Sind die Browserdaten gelöscht, ist sein Spielstand weg.
+- Mit Benutzername und Passwort lässt sich das Konto sichern und auf anderen Geräten nutzen. Dabei erscheint einmal ein Wiederherstellungscode für ein vergessenes Passwort. E-Mails gibt es nicht.
+- Ohne Verbindung zum Server kann man trainieren, aber nichts verdienen. Reißt sie mitten im Rennen ab, reicht das Spiel das Ergebnis nach (höchstens 24 Stunden lang).
+
+## Schutz vor Cheats
+
+Münzen, Erfahrung, Käufe, Zeiten und Geister entscheidet allein der Server.
+
+- **Allein:** Der Server legt Gegner, Tuning und Zufall fest. Gefahren wird im Browser, der danach nur die gedrückten Tasten schickt. Der Server fährt das Rennen damit nach und rechnet Platz, Zeiten und Belohnung selbst aus. Jeder Lauf zählt einmal und darf nicht mehr Fahrzeit enthalten, als vergangen ist.
+- **Online:** Das Rennen läuft auf dem Server. Browser schicken nur Tasten und rechnen bis zur nächsten Antwort voraus, damit das Auto sofort reagiert.
+- **Grenzen:** Ein Programm, das gültige Tasten drückt, erkennt der Server nicht, und im Einzelspieler auch keine Zeitlupe, die wie eine Pause aussieht.
+
+Damit das Nachfahren aufgeht, muss die Simulation überall bis aufs letzte Bit gleich rechnen. In `packages/sim/src` sind deshalb `Math.sin`, `Math.exp`, `**` und Ähnliches verboten, Ersatz steht in `dmath.ts`. Ändert sich das Fahrverhalten mit Absicht, `npm test -w @mini-racer/sim -- -u` ausführen, das erneuert die Prüfsummen.
+
 ## Aufbau
 
-- `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft später unverändert auf dem Multiplayer-Server.
-- `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD.
+- `packages/sim` – reine Simulation ohne DOM/Three.js: Physik, Kollisionen, Strecken, Rennen, KI. Läuft unverändert im Browser und auf dem Server.
+- `packages/protocol` – was Browser und Server einander schicken, samt Prüfung.
+- `apps/server` – Fastify und SQLite: Konten, Werkstatt, Nachrechnen, Bestenlisten, Lobbys, Online-Rennen.
+- `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD, Vorhersage für Online-Rennen.
 
 ## Werkstatt, Münzen und Tuning
 
@@ -101,7 +143,6 @@ Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen
   - Die Teile stehen als Daten in `apps/client/src/render/carParts.ts`, Rennen und Werkstatt bauen daraus ihr Modell (`carModel.ts`).
 - **Lack:** Jedes Auto kommt in einer zufälligen Farbe. Umlackieren kostet 100 Münzen (12 Farben).
 - **Gegner:** Auf „Normal“ fahren die Computergegner mit Tuningstufe 3. Auf „Schwer“ sind sie bei jedem Teil eine Stufe weiter als dein Auto (mindestens wie auf Normal), fahren besser und holen stärker auf. Man sieht es an ihren Autos.
-- **Spielstand:** Liegt im Browser (localStorage). Zum Testen in der Konsole: `profile.cheat(1000)` oder `profile.resetProfile()`.
 
 ## Erfahrung und Strecken
 
@@ -109,9 +150,9 @@ Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du 
 
 - **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit der Schwierigkeit wie bei den Münzen. Beispiele (Normal): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
 - **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
-- **Freischalten:** Küchenboden 200 · Schreibtisch-Chaos 500 · Badezimmer 1.100 · Unterm Weihnachtsbaum 2.100 · Waldpark 4.000 EP, also etwa 80 durchschnittliche Rennen bis zur letzten Strecke. Strecken, die ein älterer Spielstand schon frei hatte, bleiben frei. Jede neue Strecke bringt einen neuen Fahrertitel: Bauklotz-Neuling, Krümel-Flitzer, Radiergummi-Rowdy, Quietscheenten-Kapitän, Lametta-Legende, Waldpark-Champion.
+- **Freischalten:** Küchenboden 200 · Schreibtisch-Chaos 500 · Badezimmer 1.100 · Unterm Weihnachtsbaum 2.100 · Waldpark 4.000 EP, also etwa 80 durchschnittliche Rennen bis zur letzten Strecke. Jede neue Strecke bringt einen neuen Fahrertitel: Bauklotz-Neuling, Krümel-Flitzer, Radiergummi-Rowdy, Quietscheenten-Kapitän, Lametta-Legende, Waldpark-Champion.
 - **Anzeige:** Die Startseite zeigt deinen Titel mit einem schmalen Balken bis zum nächsten, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
-- **Zum Testen** in der Konsole: `profile.cheatXp(500)`. Die Schwellen stehen in `packages/sim/src/progression.ts`.
+- Die Schwellen stehen in `packages/sim/src/progression.ts`.
 
 ## Balancing-Rechner
 
@@ -138,4 +179,4 @@ Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunk
 
 Der Boden mit den weichen Übergängen neben der Fahrbahn entsteht je Thema in `apps/client/src/render/groundShader.ts`. Was sich neben der Strecke bewegt, steht in `ambientView.ts`, stehende Szenen in `scenes.ts`. Beides ist reine Deko ohne Kollision. Wie groß Hindernisse sind, regelt `PROP_SIZE` in `packages/sim/src/props.ts`, für Aussehen und Kollision gemeinsam.
 
-Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).
+Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Dazu Online-Rennen mit Konten, Lobbys und Bestenlisten (Phase 5). Als Nächstes: Items, Sounds und Partikel (Phase 4).

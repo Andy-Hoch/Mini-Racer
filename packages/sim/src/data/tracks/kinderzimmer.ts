@@ -8,7 +8,7 @@ import type { TrackDef } from "../../track";
  */
 export const KINDERZIMMER: TrackDef = {
   id: "kinderzimmer",
-  version: 3,
+  version: 4,
   name: "Kinderzimmer",
   description: "Enge Bauklotz-Gasse, ein Turm mitten auf der Straße und eine Abkürzung quer durchs Puppenhaus.",
   points: [
@@ -95,7 +95,7 @@ export const KINDERZIMMER: TrackDef = {
   ],
   scatter: {
     seed: 7,
-    outside: 55,
+    outside: 90,
     runoffObstacles: 14,
     kinds: ["lego", "lego", "marble", "marble", "block", "toyCar"],
     decorKinds: ["block", "block", "lego", "lego", "toybox", "marble", "books", "toyCar"],

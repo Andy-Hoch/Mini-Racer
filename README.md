@@ -120,4 +120,6 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 
 Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
+Der Boden mit den weichen Übergängen neben der Fahrbahn entsteht je Thema in `apps/client/src/render/groundShader.ts`. Was sich neben der Strecke bewegt, steht in `ambientView.ts`, stehende Szenen in `scenes.ts`. Beides ist reine Deko ohne Kollision. Wie groß Hindernisse sind, regelt `PROP_SIZE` in `packages/sim/src/props.ts`, für Aussehen und Kollision gemeinsam.
+
 Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Als Nächstes: Items, Sounds und Partikel (Phase 4), Online-Multiplayer (Phase 5).

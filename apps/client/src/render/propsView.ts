@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { isScatterDecor } from "./decorLayout";
 import { inClearing } from "./themeDecor";
-import { lerp, lerpAngle, mulberry32, PROP_DYNAMICS, PROP_ROOFS, propExtent, type DynProp, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
+import { lerp, lerpAngle, mulberry32, PROP_DYNAMICS, PROP_ROOFS, PROP_SHAPES, propExtent, type DynProp, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
 
 type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus" | "ring";
 type MatKey = "matte" | "shiny" | "metal" | "glow";
@@ -109,8 +109,9 @@ function partsFor(kind: PropKind): Part[] {
     }
     case "block":
       return [
-        P("box", "accent", [0, 1.5, 0], [3, 3, 3]),
-        P("box", 0xfff4dc, [0, 3.01, 0], [2.3, 0.04, 2.3]),
+        // As wide as its round collision shape (radius 1.7), give or take the corners.
+        P("box", "accent", [0, 1.5, 0], [2.7, 3, 2.7]),
+        P("box", 0xfff4dc, [0, 3.01, 0], [2.05, 0.04, 2.05]),
         P("cyl", "accent", [0, 3.04, 0], [0.75, 0.04, 0.75]),
       ];
     case "teddy": {
@@ -329,10 +330,10 @@ function partsFor(kind: PropKind): Part[] {
       ];
     case "fridge":
       return [
-        P("box", 0xf2f4f5, [0, 15, 0], [12, 30, 12], { mat: "shiny" }),
-        P("box", 0xc8cdd2, [6.1, 20, 3.5], [0.4, 6, 0.8], { mat: "metal" }),
-        P("box", 0xc8cdd2, [6.1, 8, 3.5], [0.4, 4, 0.8], { mat: "metal" }),
-        P("box", 0xd8dde2, [6.05, 13, 0], [0.1, 0.2, 12]),
+        P("box", 0xf2f4f5, [0, 9, 0], [12, 18, 12], { mat: "shiny" }),
+        P("box", 0xc8cdd2, [6.1, 13, 3.5], [0.4, 5, 0.8], { mat: "metal" }),
+        P("box", 0xc8cdd2, [6.1, 5, 3.5], [0.4, 3.5, 0.8], { mat: "metal" }),
+        P("box", 0xd8dde2, [6.05, 8.5, 0], [0.1, 0.2, 12]),
       ];
 
     case "tapeTunnel":
@@ -420,10 +421,8 @@ function partsFor(kind: PropKind): Part[] {
       return parts;
     }
     case "stream":
-      return [
-        P("box", 0x4f9fd6, [0, 0.008, 0], [140, 0.01, 9], { mat: "shiny" }),
-        P("box", 0x9bd3f2, [0, 0.01, 2.6], [140, 0.006, 1.2], { mat: "shiny" }),
-      ];
+      // Painted by the ground shader (it winds, and it flows).
+      return [];
     case "oak":
       return [
         P("cyl", 0x6b4529, [0, 2.4, 0], [1.7, 4.8, 1.7]),
@@ -440,6 +439,8 @@ interface FadingProp {
   radius: number;
   materials: THREE.Material[];
   opacity: number;
+  /** A roof fades only while a car is under this (rotated) rectangle. */
+  roof?: { cos: number; sin: number; halfL: number; halfW: number; under: number };
 }
 
 const tmpM = new THREE.Matrix4();
@@ -517,6 +518,8 @@ export class PropsView {
       } else if (p.reachable) {
         const fadeMats: THREE.Material[] = [];
         const roofOpacity = PROP_ROOFS[p.kind]?.opacity ?? 1;
+        const under = PROP_ROOFS[p.kind]?.under;
+        const roofMats: THREE.Material[] = [];
         parts.forEach((part, idx) => {
           const mat = material(part.mat ?? "matte", colors[idx]);
           const mesh = new THREE.Mesh(GEOS[part.geo], mat);
@@ -531,10 +534,35 @@ export class PropsView {
               mat.opacity = roofOpacity;
               mat.depthWrite = false;
             }
+            if (under !== undefined) {
+              // Top parts first: each pixel shows only the uppermost layer, so no seams where parts overlap.
+              mesh.renderOrder = 4 + (20 - part.pos[1] - part.scale[1] / 2) / 100;
+              mat.depthFunc = THREE.LessDepth;
+              mat.transparent = true;
+              roofMats.push(mat);
+            }
           }
           this.group.add(mesh);
           if (part.canopy) fadeMats.push(mat);
         });
+        if (roofMats.length) {
+          const legs = PROP_SHAPES[p.kind];
+          this.fading.push({
+            x: p.x,
+            y: p.y,
+            radius: 0,
+            materials: roofMats,
+            opacity: 1,
+            // The roof reaches over its legs: 7 m at the ends, 1 m at the sides.
+            roof: {
+              cos: Math.cos(p.yaw),
+              sin: Math.sin(p.yaw),
+              halfL: (Math.max(...legs.map((l) => l[0])) + 7) * p.scale,
+              halfW: (Math.max(...legs.map((l) => l[1])) + 1) * p.scale,
+              under: under!,
+            },
+          });
+        }
         if (fadeMats.length) {
           const radius = p.kind === "tree" || p.kind === "pine" ? 3.2 * p.scale : propExtent(p.kind, p.scale) + 1;
           this.fading.push({ x: p.x, y: p.y, radius, materials: fadeMats, opacity: 1 });
@@ -663,18 +691,30 @@ export class PropsView {
       for (const c of cars) {
         const dx = c.x - f.x;
         const dy = c.y - f.y;
+        if (f.roof) {
+          // Fades a moment before the car's nose dives under it.
+          const { cos, sin, halfL, halfW } = f.roof;
+          if (Math.abs(dx * cos + dy * sin) < halfL + 5 && Math.abs(dy * cos - dx * sin) < halfW + 1) {
+            hide = true;
+            break;
+          }
+          continue;
+        }
         if (Math.abs(dx) < f.radius + 3 && Math.abs(dy) < f.radius + 3 && Math.hypot(dx, dy) < f.radius + 2.5) {
           hide = true;
           break;
         }
       }
-      const target = hide ? 0.28 : 1;
+      const target = hide ? (f.roof?.under ?? 0.28) : 1;
       if (Math.abs(f.opacity - target) < 0.005) continue;
       f.opacity += (target - f.opacity) * k;
       for (const m of f.materials) {
         m.opacity = f.opacity;
-        m.transparent = f.opacity < 0.99;
-        m.depthWrite = !m.transparent;
+        const seeThrough = !!f.roof || f.opacity < 0.99;
+        // Three.js bakes "opaque" into the shader: without this the opacity has no effect.
+        if (m.transparent !== seeThrough) m.needsUpdate = true;
+        m.transparent = seeThrough;
+        m.depthWrite = !!f.roof || !m.transparent;
       }
     }
   }

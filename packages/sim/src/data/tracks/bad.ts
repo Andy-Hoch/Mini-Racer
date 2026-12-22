@@ -8,7 +8,7 @@ import type { TrackDef } from "../../track";
  */
 export const BAD: TrackDef = {
   id: "bad",
-  version: 3,
+  version: 4,
   name: "Badezimmer",
   description: "Rutschpartie: Enten in der Seifenpfütze, unter der Badewanne durch und eine Haarnadel ums Klo.",
   points: [
@@ -69,7 +69,7 @@ export const BAD: TrackDef = {
   props: [
     { kind: "bathtub", x: 35, y: 42, island: true },
     // Duck family in the soap: mum in the middle, the little ones behind her.
-    { kind: "duck", t: 0.188, off: 0.5, scale: 2.2, island: true },
+    { kind: "duck", t: 0.188, off: 0.5, scale: 1.9, island: true },
     { kind: "duck", t: 0.176, off: 0.5, scale: 0.9, island: true },
     { kind: "duck", t: 0.169, off: 0.5, scale: 0.9, island: true },
     { kind: "toilet", x: -97, y: 10, yaw: 0 },
@@ -80,7 +80,7 @@ export const BAD: TrackDef = {
   ],
   scatter: {
     seed: 5,
-    outside: 30,
+    outside: 70,
     runoffObstacles: 6,
     kinds: ["soap", "shampoo", "duck"],
     decorKinds: ["duck", "duck", "shampoo", "soap"],

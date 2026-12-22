@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildTrack, mulberry32, TRACKS, type WallRun } from "@mini-racer/sim";
-import { BARRIER_GAPS, barrierLayout, MAX_OFFSET, type BarrierLook } from "../src/render/barrierLayout";
+import { buildTrack, corridorClearance, mulberry32, TRACKS, type WallRun } from "@mini-racer/sim";
+import { BARRIER_GAPS, barrierLayout, MAX_OFFSET, overhang, type BarrierLook } from "../src/render/barrierLayout";
 
 const straight: WallRun = {
   points: Array.from({ length: 101 }, (_, i) => ({ x: i * 2, y: 0 })),
@@ -63,6 +63,18 @@ describe("barrier pieces", () => {
       const items = barrierLayout(t.wallRuns, def.theme.barrierStyle ?? "kerb", 5, mulberry32(1));
       expect(items.length, def.id).toBeGreaterThan(50);
       expect(items.every((i) => Number.isFinite(i.x) && Number.isFinite(i.y)), def.id).toBe(true);
+    }
+  });
+
+  it("no separate piece reaches over the collision line, so cars never drive into one", () => {
+    for (const def of TRACKS) {
+      const style = def.theme.barrierStyle ?? "kerb";
+      if (!BARRIER_GAPS[style]) continue;
+      const t = buildTrack(def);
+      const clear = (x: number, y: number) => corridorClearance(t, x, y);
+      const items = barrierLayout(t.wallRuns, style, 5, mulberry32(def.id.length * 97 + 3), clear);
+      expect(items.length, def.id).toBeGreaterThan(200);
+      for (const it of items) expect(overhang(it, clear), `${def.id} ${it.x.toFixed(0)}/${it.y.toFixed(0)}`).toBeLessThan(0.05);
     }
   });
 });

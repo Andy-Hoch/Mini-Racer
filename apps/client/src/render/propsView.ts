@@ -329,10 +329,10 @@ function partsFor(kind: PropKind): Part[] {
       ];
     case "fridge":
       return [
-        P("box", 0xf2f4f5, [0, 15, 0], [12, 30, 12], { mat: "shiny" }),
-        P("box", 0xc8cdd2, [6.1, 20, 3.5], [0.4, 6, 0.8], { mat: "metal" }),
-        P("box", 0xc8cdd2, [6.1, 8, 3.5], [0.4, 4, 0.8], { mat: "metal" }),
-        P("box", 0xd8dde2, [6.05, 13, 0], [0.1, 0.2, 12]),
+        P("box", 0xf2f4f5, [0, 9, 0], [12, 18, 12], { mat: "shiny" }),
+        P("box", 0xc8cdd2, [6.1, 13, 3.5], [0.4, 5, 0.8], { mat: "metal" }),
+        P("box", 0xc8cdd2, [6.1, 5, 3.5], [0.4, 3.5, 0.8], { mat: "metal" }),
+        P("box", 0xd8dde2, [6.05, 8.5, 0], [0.1, 0.2, 12]),
       ];
 
     case "tapeTunnel":
@@ -420,10 +420,8 @@ function partsFor(kind: PropKind): Part[] {
       return parts;
     }
     case "stream":
-      return [
-        P("box", 0x4f9fd6, [0, 0.008, 0], [140, 0.01, 9], { mat: "shiny" }),
-        P("box", 0x9bd3f2, [0, 0.01, 2.6], [140, 0.006, 1.2], { mat: "shiny" }),
-      ];
+      // Painted by the ground shader (it winds, and it flows).
+      return [];
     case "oak":
       return [
         P("cyl", 0x6b4529, [0, 2.4, 0], [1.7, 4.8, 1.7]),

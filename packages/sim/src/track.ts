@@ -2,7 +2,7 @@ import { SpatialGrid, type StaticCircle, type WallSegment } from "./collision";
 import { mulberry32, type Vec2 } from "./math";
 import type { SurfaceId } from "./physics";
 import { isDynamic } from "./dynamics";
-import { PROP_SHAPES, propExtent, type PropKind } from "./props";
+import { PROP_SHAPES, propExtent, propScale, type PropKind } from "./props";
 
 /**
  * Where something sits: either absolute (x, y) or relative to the track:
@@ -761,7 +761,7 @@ function placeProps(t: Track): PlacedProp[] {
   for (const p of def.props ?? []) {
     const pos = resolvePlacement(t, p);
     const yaw = (p.yaw ?? 0) + pos.baseYaw;
-    const scale = p.scale ?? 1;
+    const scale = propScale(p.kind, p.scale);
     const reachable = corridorClearance(t, pos.x, pos.y) < propExtent(p.kind, scale) + 0.5;
     out.push(makeProp(p.kind, pos.x, pos.y, yaw, scale, reachable, p.island ?? false));
   }
@@ -781,7 +781,7 @@ function placeProps(t: Track): PlacedProp[] {
       const i = Math.floor(rnd() * t.count);
       if (i < 12 || i > t.count - 25) continue;
       const kind = kinds[Math.floor(rnd() * kinds.length)];
-      const scale = smin + rnd() * (smax - smin);
+      const scale = propScale(kind, smin + rnd() * (smax - smin));
       const ext = propExtent(kind, scale);
       const side = rnd() < 0.5 ? 1 : -1;
       const lo = t.hw[i] + 1.2 + ext;
@@ -810,7 +810,7 @@ function placeProps(t: Track): PlacedProp[] {
     const x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
     const y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
     const kind = pick(decor);
-    const scale = smin + rng() * (smax - smin) * 1.4;
+    const scale = propScale(kind, smin + rng() * (smax - smin) * 1.4);
     const ext = propExtent(kind, scale);
     if (corridorClearance(t, x, y) < sc.margin + ext) continue;
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
@@ -828,7 +828,7 @@ function placeProps(t: Track): PlacedProp[] {
       const i = Math.floor(rnd() * t.count);
       if (i < 15 || i > t.count - 25) continue;
       const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
-      const scale = smin + rnd() * (smax - smin);
+      const scale = propScale(kind, smin + rnd() * (smax - smin));
       const ext = propExtent(kind, scale);
       const side = rnd() < 0.5 ? 1 : -1;
       // Hugging one edge, so a car always fits past on the other side.

@@ -204,7 +204,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
       let ok = true;
       switch (style) {
         case "blocks": {
-          const size = 2.0 + rng() * 0.8;
+          const size = 1.7 + rng() * 0.7;
           const kind = rng();
           // Mostly cubes, sometimes a tall column or a flat plank lying along the edge.
           const [len, depth, h] = kind < 0.2 ? [size * 0.75, size * 0.75, size * 1.6] : kind < 0.35 ? [size * 1.5, size * 0.8, size * 0.45] : [size, size, size];
@@ -224,13 +224,13 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
           if (rng() < 0.3) {
             // A pile of books lying flat.
             const n = 2 + Math.floor(rng() * 3);
-            const len = 3 + rng() * 0.8;
-            ok = place(len, 3.2, (b) => {
+            const len = 2.6 + rng() * 0.6;
+            ok = place(len, 2.7, (b) => {
               const items: BarrierItem[] = [];
               let base = 0;
               for (let i = 0; i < n; i++) {
                 const h = 0.45 + rng() * 0.3;
-                items.push({ ...b, len: len - rng() * 0.5, depth: 2.6 + rng() * 0.6, h, base, color: pick(), angle: b.angle + (rng() - 0.5) * 0.35 });
+                items.push({ ...b, len: len - rng() * 0.5, depth: 2.1 + rng() * 0.6, h, base, color: pick(), angle: b.angle + (rng() - 0.5) * 0.35 });
                 base += h;
               }
               return items;
@@ -240,7 +240,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
             const n = 2 + Math.floor(rng() * 3);
             const widths = Array.from({ length: n }, () => 0.6 + rng() * 0.45);
             const total = widths.reduce((a, w) => a + w, 0);
-            ok = place(total, 3.4, (b) => {
+            ok = place(total, 2.7, (b) => {
               const items: BarrierItem[] = [];
               let off = -total / 2;
               const ca = Math.cos(b.angle);
@@ -250,7 +250,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
               widths.forEach((w, k) => {
                 const c = off + w / 2;
                 const tilt = k === widths.length - 1 ? lean : 0;
-                items.push({ ...b, x: b.x + ca * c, y: b.y + sa * c, len: w - 0.04, depth: 3 + rng() * 0.4, h: 3 + rng() * 2.6, color: pick(), tilt, at: b.at + c });
+                items.push({ ...b, x: b.x + ca * c, y: b.y + sa * c, len: w - 0.04, depth: 2.3 + rng() * 0.4, h: 2.2 + rng() * 1.7, color: pick(), tilt, at: b.at + c });
                 off += w;
               });
               return items;
@@ -259,9 +259,9 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
           break;
         }
         case "presents": {
-          const len = 2.6 + rng() * 1.4;
-          const depth = 2.6 + rng() * 1.4;
-          ok = place(len, depth, (b) => [{ ...b, h: 2 + rng() * 2.2, color: pick(), accent: Math.floor(rng() * 4), angle: b.angle + (rng() - 0.5) * 0.4 }]);
+          const len = 2.1 + rng() * 1.1;
+          const depth = 2.1 + rng() * 1.1;
+          ok = place(len, depth, (b) => [{ ...b, h: 1.5 + rng() * 1.5, color: pick(), accent: Math.floor(rng() * 4), angle: b.angle + (rng() - 0.5) * 0.4 }]);
           break;
         }
         case "stones": {

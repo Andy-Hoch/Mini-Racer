@@ -1,7 +1,11 @@
 import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { planDecor, type DecorPlan, type Spot } from "./decorLayout";
-import { shadowed, std } from "./util";
+import { buildAmbient, ambientRadii, TREE_TRAIN, type Ambient } from "./ambientView";
+import { planAmbient, type ActorSpot } from "./ambientLayout";
+import { bakeStill, Kit, pickOf, TOY, type Rng } from "./kit";
+import { MORE_SCENES } from "./scenes";
+import { waterCircles, type GroundWater } from "./water";
 
 /**
  * Theme dressing for each track, purely visual (no collisions): small flat
@@ -9,7 +13,6 @@ import { shadowed, std } from "./util";
  * infield and a few little scenes in and around it.
  */
 
-type Rng = () => number;
 const PI = Math.PI;
 const SCENE_SCALE = 1.6;
 
@@ -59,45 +62,6 @@ const GEO = {
 };
 
 // ---------- Scenes ----------
-
-const mats = new Map<string, THREE.MeshStandardMaterial>();
-function mat(color: number, opts: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
-  const key = `${color}|${JSON.stringify(opts)}`;
-  let m = mats.get(key);
-  if (!m) mats.set(key, (m = std(color, opts)));
-  return m;
-}
-
-/** Tiny builder: parts in the scene's own frame (x forward, y up, z sideways). */
-class Kit {
-  readonly g = new THREE.Group();
-  add(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, ry = 0, opts: THREE.MeshStandardMaterialParameters = {}, rx = 0, rz = 0): THREE.Mesh {
-    const m = new THREE.Mesh(geo, mat(color, opts));
-    m.position.set(x, y, z);
-    m.rotation.set(rx, ry, rz);
-    this.g.add(m);
-    return m;
-  }
-  box(w: number, h: number, d: number, color: number, x: number, z: number, y = 0, ry = 0) {
-    return this.add(new THREE.BoxGeometry(w, h, d), color, x, y + h / 2, z, ry);
-  }
-  cyl(r: number, h: number, color: number, x: number, z: number, y = 0, opts: THREE.MeshStandardMaterialParameters = {}, seg = 10) {
-    return this.add(new THREE.CylinderGeometry(r, r, h, seg), color, x, y + h / 2, z, 0, opts);
-  }
-  /** A cylinder lying on its side along `ry`. */
-  log(r: number, len: number, color: number, x: number, z: number, ry: number, seg = 8) {
-    return this.add(new THREE.CylinderGeometry(r, r, len, seg), color, x, r, z, ry, {}, 0, PI / 2);
-  }
-  ball(r: number, color: number, x: number, y: number, z: number, opts: THREE.MeshStandardMaterialParameters = {}) {
-    return this.add(new THREE.IcosahedronGeometry(r, 1), color, x, y, z, 0, opts);
-  }
-  cone(r: number, h: number, color: number, x: number, z: number, y = 0, seg = 8) {
-    return this.add(new THREE.ConeGeometry(r, h, seg), color, x, y + h / 2, z);
-  }
-}
-
-const TOY = [0xe8452c, 0xf2b134, 0x2d6cdf, 0x3f9b4b, 0xf28c28, 0x9b59d0];
-const pickOf = <T,>(rng: Rng, list: T[]) => list[Math.floor(rng() * list.length)];
 
 function blockCastle(rng: Rng): THREE.Group {
   const k = new Kit();
@@ -157,7 +121,7 @@ function cookiesAndMilk(rng: Rng): THREE.Group {
 function tippedCup(rng: Rng): THREE.Group {
   const k = new Kit();
   const c = pickOf(rng, [0xf5f3ee, 0x2d6cdf, 0xe8452c]);
-  k.add(new THREE.CircleGeometry(2.6, 12).rotateX(-PI / 2), 0x6b3f22, 2.2, 0.01, 0.4, 0, { roughness: 0.2 });
+  k.add(new THREE.CircleGeometry(2.6, 28).rotateX(-PI / 2), 0x6b3f22, 2.2, 0.01, 0.4, 0, { roughness: 0.2 });
   k.log(1.1, 2.4, c, 0, 0, 0.2);
   k.add(new THREE.TorusGeometry(0.55, 0.16, 6, 12), c, -0.2, 1.1, 1.25, 0.2, {}, PI / 2);
   return k.g;
@@ -226,7 +190,7 @@ function bubbles(rng: Rng): THREE.Group {
   const k = new Kit();
   for (let i = 0; i < 9; i++) {
     const r = 0.3 + rng() * 1.1;
-    k.ball(r, 0xeaf6ff, (rng() - 0.5) * 4, r * (0.8 + rng() * 1.4), (rng() - 0.5) * 4, { roughness: 0.05, transparent: true, opacity: 0.45, metalness: 0.3 });
+    k.ball(r, 0xeaf6ff, (rng() - 0.5) * 4, r * (0.8 + rng() * 1.4), (rng() - 0.5) * 4, { roughness: 0.05, transparent: true, opacity: 0.5 });
   }
   return k.g;
 }
@@ -426,31 +390,35 @@ const MOTIFS: Record<string, Motif> = {
       ctx.fillText("Ideallinie!", w * 0.3, h * 0.2);
     },
   },
-  // A fluffy bath mat.
+  // A striped air mattress floating in the flood.
   bad: {
-    aspect: 1.5,
+    aspect: 1.9,
     round: false,
-    paint(ctx, S, rng) {
+    paint(ctx, S) {
       const w = S;
-      const h = S / 1.5;
-      ctx.fillStyle = "#7fc4d6";
-      ctx.beginPath();
-      ctx.roundRect(S * 0.04, S * 0.04, w - S * 0.08, h - S * 0.08, S * 0.08);
-      ctx.fill();
-      for (let i = 0; i < 900; i++) {
-        ctx.fillStyle = rng() < 0.5 ? "rgba(255,255,255,0.22)" : "rgba(40,90,110,0.18)";
-        ctx.fillRect(S * 0.06 + rng() * (w - S * 0.12), S * 0.06 + rng() * (h - S * 0.12), S * 0.008, S * 0.008);
-      }
-      ctx.strokeStyle = "#f4f1ea";
-      ctx.lineWidth = S * 0.006;
-      for (let x = S * 0.06; x < w - S * 0.06; x += S * 0.018) {
-        for (const y of [S * 0.04, h - S * 0.04]) {
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x, y + (y < h / 2 ? -1 : 1) * S * 0.035);
-          ctx.stroke();
-        }
-      }
+      const h = S / 1.9;
+      const tube = (x: number, y: number, bw: number, bh: number, color: string) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.roundRect(x, y, bw, bh, bh * 0.45);
+        ctx.fill();
+        const shine = ctx.createLinearGradient(0, y, 0, y + bh);
+        shine.addColorStop(0, "rgba(255,255,255,0.5)");
+        shine.addColorStop(0.45, "rgba(255,255,255,0)");
+        shine.addColorStop(1, "rgba(60,30,40,0.28)");
+        ctx.fillStyle = shine;
+        ctx.fill();
+      };
+      const n = 7;
+      const bh = (h * 0.94) / n;
+      for (let i = 0; i < n; i++) tube(w * 0.2, h * 0.03 + i * bh, w * 0.78, bh * 1.02, i % 2 ? "#fff6e8" : "#f0705a");
+      // The pillow end.
+      ctx.save();
+      ctx.translate(w * 0.2, 0);
+      ctx.rotate(Math.PI / 2);
+      tube(h * 0.02, 0, h * 0.96, w * 0.09, "#f6c453");
+      tube(h * 0.02, w * 0.09, h * 0.96, w * 0.09, "#f6c453");
+      ctx.restore();
     },
   },
   // A red tree skirt with snowflakes, round the Christmas tree.
@@ -491,50 +459,8 @@ const MOTIFS: Record<string, Motif> = {
       ctx.globalCompositeOperation = "source-over";
     },
   },
-  // A little pond with lily pads, ringed by flowers.
-  waldpark: {
-    aspect: 1,
-    round: true,
-    paint(ctx, S, rng) {
-      const c = S / 2;
-      const blob = (r: number) => {
-        ctx.beginPath();
-        for (let i = 0; i <= 24; i++) {
-          const a = (i / 24) * PI * 2;
-          const rr = r * (0.85 + 0.12 * Math.sin(i * 1.7) + 0.05 * Math.sin(i * 3.1));
-          if (i === 0) ctx.moveTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr);
-          else ctx.lineTo(c + Math.cos(a) * rr, c + Math.sin(a) * rr);
-        }
-        ctx.closePath();
-      };
-      ctx.fillStyle = "#c9b48a";
-      blob(c * 0.98);
-      ctx.fill();
-      ctx.fillStyle = "#4f9ac9";
-      blob(c * 0.86);
-      ctx.fill();
-      ctx.fillStyle = "#2f6f9e";
-      blob(c * 0.55);
-      ctx.fill();
-      for (let i = 0; i < 9; i++) {
-        const a = rng() * PI * 2;
-        const r = c * (0.2 + rng() * 0.5);
-        const x = c + Math.cos(a) * r;
-        const y = c + Math.sin(a) * r;
-        ctx.fillStyle = "#3f9b4b";
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.arc(x, y, S * 0.04, a, a + PI * 1.8);
-        ctx.fill();
-        if (i % 3 === 0) {
-          ctx.fillStyle = "#f6a6c8";
-          ctx.beginPath();
-          ctx.arc(x, y, S * 0.014, 0, PI * 2);
-          ctx.fill();
-        }
-      }
-    },
-  },
+  // The pond is painted by the ground shader (it moves); this only marks its place.
+  waldpark: { aspect: 1, round: true, paint: () => undefined },
 };
 
 interface Recipe {
@@ -555,9 +481,9 @@ const RECIPES: Record<string, Recipe> = {
     ],
     scenes: [blockCastle, parkedCars, crayons],
     runoff: 160,
-    floor: 60,
-    scenesIn: 3,
-    scenesOut: 3,
+    floor: 140,
+    scenesIn: 6,
+    scenesOut: 12,
   },
   kueche: {
     details: [
@@ -567,9 +493,9 @@ const RECIPES: Record<string, Recipe> = {
     ],
     scenes: [cookiePlate, tippedCup, peasAndCarrot],
     runoff: 80,
-    floor: 110,
-    scenesIn: 3,
-    scenesOut: 3,
+    floor: 200,
+    scenesIn: 6,
+    scenesOut: 12,
   },
   schreibtisch: {
     details: [
@@ -579,9 +505,9 @@ const RECIPES: Record<string, Recipe> = {
     ],
     scenes: [sharpener, clipChain, stickyNotes],
     runoff: 90,
-    floor: 90,
-    scenesIn: 3,
-    scenesOut: 3,
+    floor: 170,
+    scenesIn: 6,
+    scenesOut: 12,
   },
   bad: {
     details: [
@@ -591,8 +517,8 @@ const RECIPES: Record<string, Recipe> = {
     scenes: [duckFamily, toothbrushCup, bubbles],
     runoff: 110,
     floor: 120,
-    scenesIn: 3,
-    scenesOut: 3,
+    scenesIn: 6,
+    scenesOut: 12,
   },
   weihnachten: {
     details: [
@@ -603,8 +529,8 @@ const RECIPES: Record<string, Recipe> = {
     scenes: [cookiesAndMilk, presentPile, baubles],
     runoff: 140,
     floor: 140,
-    scenesIn: 3,
-    scenesOut: 3,
+    scenesIn: 6,
+    scenesOut: 12,
   },
   waldpark: {
     details: [
@@ -615,8 +541,8 @@ const RECIPES: Record<string, Recipe> = {
     scenes: [mushrooms, logs, picnic],
     runoff: 260,
     floor: 320,
-    scenesIn: 3,
-    scenesOut: 4,
+    scenesIn: 8,
+    scenesOut: 16,
   },
 };
 
@@ -645,36 +571,64 @@ function motifMesh(m: Motif, spot: Spot, rng: Rng): THREE.Mesh {
   return mesh;
 }
 
-const plans = new WeakMap<Track, DecorPlan>();
+/** The decoration plan plus the moving actors and the water (park only). */
+export interface ThemePlan extends DecorPlan {
+  actors: ActorSpot[];
+  water: GroundWater | null;
+}
+
+const plans = new WeakMap<Track, ThemePlan>();
 
 /** The decoration plan of a track (computed once, shared with the props view). */
-export function decorPlan(t: Track): DecorPlan {
+export function decorPlan(t: Track): ThemePlan {
   let plan = plans.get(t);
   if (plan) return plan;
   const recipe = RECIPES[t.def.id];
+  const seed = t.def.id.length * 131 + 17;
   const tree = t.props.find((p) => p.kind === "xmasTree");
-  plan = recipe
-    ? planDecor(
-        t,
-        { runoff: recipe.runoff, floor: recipe.floor, scenesIn: recipe.scenesIn, scenesOut: recipe.scenesOut },
-        mulberry32(t.def.id.length * 131 + 17),
-        tree ? { x: tree.x, y: tree.y } : undefined,
-      )
-    : { runoff: [], floor: [], motif: null, scenes: [], clearings: [] };
+  const centre = tree ? { x: tree.x, y: tree.y } : undefined;
+  if (recipe) {
+    // The stream needs to know the pond first; scenes then keep out of both.
+    const water = waterFor(t, planDecor(t, { runoff: 0, floor: 0, scenesIn: 0, scenesOut: 0 }, mulberry32(seed), centre).motif);
+    const taken = water ? waterCircles(water, t.bounds.minX - 66) : [];
+    // The toy train's ring around the Christmas tree stays free, too.
+    const ringR = 21 / 0.8;
+    if (tree) taken.push({ x: tree.x, y: tree.y, r: ringR });
+    const base = planDecor(t, recipe, mulberry32(seed), centre, taken);
+    const rng = mulberry32(seed + 5);
+    const actors = planAmbient(t, ambientRadii(t.def.id), [...base.clearings, ...taken], rng);
+    // Two regulars with a fixed place: the train around the Christmas tree, ducks on the pond.
+    if (tree) actors.push({ x: tree.x, y: tree.y, r: ringR, kind: TREE_TRAIN, phase: 0, rot: 0, dir: 1 });
+    if (water) actors.push({ x: water.pond.x, y: water.pond.y, r: water.pond.r * 0.85, kind: ambientRadii(t.def.id).length, phase: 0, rot: 0, dir: -1 });
+    plan = { ...base, actors, water, clearings: [...base.clearings, ...taken, ...actors].map((c) => ({ x: c.x, y: c.y, r: c.r, rot: 0 })) };
+  } else {
+    plan = { runoff: [], floor: [], motif: null, scenes: [], clearings: [], actors: [], water: null };
+  }
   plans.set(t, plan);
   return plan;
 }
 
-/** True if a scatter prop at (x, y) would stand on a motif or scene (it is left out then). */
+/** The pond (where the motif would lie) and the bridge its stream runs under. */
+function waterFor(t: Track, motif: Spot | null): GroundWater | null {
+  const bridge = t.props.find((p) => p.kind === "bridge");
+  return bridge && motif ? { pond: { x: motif.x, y: motif.y, r: motif.r * 0.62 }, bridge: { x: bridge.x, y: bridge.y } } : null;
+}
+
+/** True if a scatter prop at (x, y) would stand on a motif, scene or actor's playground (it is left out then). */
 export function inClearing(t: Track, x: number, y: number, r: number): boolean {
   return decorPlan(t).clearings.some((c) => Math.hypot(c.x - x, c.y - y) < c.r + r);
 }
 
+export interface ThemeDecor {
+  group: THREE.Group;
+  animate(time: number): void;
+}
+
 /** All theme decoration of a track, built once when the track loads. */
-export function buildThemeDecor(t: Track): THREE.Group {
+export function buildThemeDecor(t: Track): ThemeDecor {
   const g = new THREE.Group();
   const recipe = RECIPES[t.def.id];
-  if (!recipe) return g;
+  if (!recipe) return { group: g, animate: () => undefined };
   const rng = mulberry32(t.def.id.length * 131 + 29);
   const plan = decorPlan(t);
 
@@ -706,15 +660,19 @@ export function buildThemeDecor(t: Track): THREE.Group {
   });
 
   const motif = MOTIFS[t.def.id];
-  if (motif && plan.motif) g.add(motifMesh(motif, plan.motif, rng));
+  if (motif && plan.motif && !plan.water) g.add(motifMesh(motif, plan.motif, rng));
 
-  plan.scenes.forEach((s, k) => {
-    const scene = recipe.scenes[k % recipe.scenes.length](rng);
+  // Scenes: every kind once before any repeats, all merged into a few meshes.
+  const kinds = [...recipe.scenes, ...(MORE_SCENES[t.def.id] ?? [])];
+  const still = plan.scenes.map((s, k) => {
+    const scene = kinds[(k * 2 + Math.floor((k * 2) / kinds.length) * ((kinds.length + 1) % 2)) % kinds.length](rng);
     scene.position.set(s.x, 0, -s.y);
     scene.rotation.y = s.rot;
     // Built at toy size; a bit bigger reads better from the camera height.
     scene.scale.setScalar(SCENE_SCALE);
-    g.add(shadowed(scene));
+    return scene;
   });
-  return g;
+  const ambient: Ambient = buildAmbient(t.def.id, plan.actors, rng);
+  g.add(bakeStill([...still, ...ambient.stages]), ambient.group);
+  return { group: g, animate: (time) => ambient.animate(time) };
 }

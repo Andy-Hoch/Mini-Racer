@@ -68,7 +68,7 @@ export function isScatterDecor(t: Track, index: number): boolean {
 }
 
 /** Distance to the nearest solid prop (except movable scatter decor) or puddle. */
-function thingClearance(t: Track, x: number, y: number): number {
+export function thingClearance(t: Track, x: number, y: number): number {
   let best = Infinity;
   for (let k = 0; k < t.props.length; k++) {
     const p = t.props[k];
@@ -93,7 +93,8 @@ export interface DecorCounts {
   scenesOut: number;
 }
 
-export function planDecor(t: Track, counts: DecorCounts, rng: () => number, motifAt?: Vec2): DecorPlan {
+export function planDecor(t: Track, counts: DecorCounts, rng: () => number, motifAt?: Vec2, avoid: { x: number; y: number; r: number }[] = []): DecorPlan {
+  const blocked = (x: number, y: number, r: number) => avoid.some((a) => Math.hypot(a.x - x, a.y - y) < a.r + r);
   const poly = infieldPolygon(t);
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of poly) {
@@ -117,15 +118,15 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
     runoff.push({ x, y, rot: rng() * Math.PI * 2, r: 0.6 + rng() * 0.8 });
   }
 
-  // Floor details: in the infield and in a band about 30 m around the track.
+  // Floor details: in the infield and in a band about 38 m around the track.
   const floor: Spot[] = [];
-  const pad = 30;
+  const pad = 38;
   for (let guard = 0; floor.length < counts.floor && guard < counts.floor * 30; guard++) {
     const x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
     const y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
     const c = corridorClearance(t, x, y);
     if (c < 3.5 || c > pad) continue;
-    if (thingClearance(t, x, y) < 0.5) continue;
+    if (thingClearance(t, x, y) < 0.5 || blocked(x, y, 0.5)) continue;
     floor.push({ x, y, rot: rng() * Math.PI * 2, r: 0.6 + rng() * 0.9 });
   }
 
@@ -157,7 +158,7 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
       const x = inside ? minX + rng() * (maxX - minX) : t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
       const y = inside ? minY + rng() * (maxY - minY) : t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
       if (insidePolygon(poly, x, y) !== inside) continue;
-      if (roomAt(t, x, y) < sceneR) continue;
+      if (roomAt(t, x, y) < sceneR || blocked(x, y, sceneR)) continue;
       if (!inside && corridorClearance(t, x, y) > pad) continue;
       if (scenes.some((s) => Math.hypot(s.x - x, s.y - y) < sceneR * 3)) continue;
       // Scenes may sit on the motif's rim, not on top of its middle.

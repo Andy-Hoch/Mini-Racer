@@ -8,7 +8,7 @@ import { roundCornersW, type TrackDef } from "../../track";
  */
 export const KUECHE: TrackDef = {
   id: "kueche",
-  version: 3,
+  version: 4,
   name: "Küchenboden",
   description: "Eckige Kurven, eine enge Kühlschrank-Gasse und ein Slalom im Halbdunkel unter dem Küchentisch.",
   points: roundCornersW(
@@ -66,18 +66,18 @@ export const KUECHE: TrackDef = {
     // The milk came from somewhere...
     { kind: "mugTipped", x: -94, y: 27, yaw: 0.35, scale: 1.1 },
     // Fridge and cupboard form the alley.
-    { kind: "fridge", x: 92, y: -18 },
-    { kind: "fridge", x: 92, y: 0, yaw: 0.02 },
+    { kind: "fridge", x: 90, y: -17 },
+    { kind: "fridge", x: 90, y: -5, yaw: 0.02 },
     { kind: "catBowl", x: 23, y: -3 },
     { kind: "spoon", x: -40, y: -60, yaw: 0, scale: 1.1 },
     { kind: "mug", x: 23, y: 8 },
   ],
   scatter: {
     seed: 11,
-    outside: 30,
+    outside: 80,
     runoffObstacles: 6,
     kinds: ["noodle"],
-    decorKinds: ["noodle", "noodle", "noodle", "spoon", "mug"],
+    decorKinds: ["noodle", "noodle", "noodle", "noodle", "spoon", "mug", "catBowl"],
     margin: 1.5,
     scale: [0.9, 1.1],
     loose: { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },

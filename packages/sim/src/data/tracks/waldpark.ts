@@ -7,7 +7,7 @@ import type { TrackDef } from "../../track";
  */
 export const WALDPARK: TrackDef = {
   id: "waldpark",
-  version: 3,
+  version: 4,
   name: "Waldpark",
   description: "Die große Runde: breite Kurven, eine Eiche mitten im Weg, ein Waldweg als Abkürzung und eine schmale Holzbrücke.",
   points: [

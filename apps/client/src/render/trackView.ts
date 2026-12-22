@@ -1,15 +1,12 @@
 import * as THREE from "three";
 import { barrierLayout, type BarrierItem } from "./barrierLayout";
 import { buildGridMarks } from "./gridMarks";
-import { buildThemeDecor } from "./themeDecor";
-import { mulberry32, projectOnPath, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
-import { groundTexture } from "./textures";
+import { buildGround, type Ground } from "./groundShader";
+import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
+import { mulberry32, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { std } from "./util";
 
 const H = {
-  runoff: 0.005,
-  patch: 0.01,
-  road: 0.02,
   curb: 0.025,
   line: 0.03,
   zone: 0.045,
@@ -174,18 +171,17 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
   return g;
 }
 
-/** Irregular flat blob for puddles. */
+/** Irregular flat blob for puddles, with a smooth outline. */
 function blobGeometry(seed: number): THREE.ShapeGeometry {
   const rng = mulberry32(seed);
+  const waves = [2, 3, 5, 7].map((f) => ({ f, a: (0.09 * (0.5 + rng())) / Math.sqrt(f), p: rng() * 6.28 }));
   const shape = new THREE.Shape();
-  const n = 18;
+  const n = 64;
   for (let i = 0; i <= n; i++) {
     const a = (i / n) * Math.PI * 2;
-    const r = 0.82 + rng() * 0.18 + Math.sin(a * 3 + seed) * 0.06;
-    const x = Math.cos(a) * r;
-    const y = Math.sin(a) * r;
-    if (i === 0) shape.moveTo(x, y);
-    else shape.lineTo(x, y);
+    const r = Math.min(1, 0.9 + waves.reduce((s, w) => s + Math.sin(a * w.f + w.p) * w.a, 0));
+    if (i === 0) shape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    else shape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
   }
   return new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
 }
@@ -247,8 +243,24 @@ function buildZones(t: Track): THREE.Group {
   return g;
 }
 
+/** Where the road bends enough for kerbs (with a short lead-in and run-out). */
+function kerbSamples(t: Track): boolean[] {
+  const n = t.count;
+  const turn = (i: number) => {
+    const a = (i - 4 + n) % n;
+    const b = (i + 4) % n;
+    return Math.abs(Math.atan2(t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b], t.tx[a] * t.tx[b] + t.ty[a] * t.ty[b]));
+  };
+  const bend = Array.from({ length: n }, (_, i) => turn(i) > 0.34);
+  // Not across the mouth of a side road.
+  const mouth = (i: number) => t.shortcuts.some((sc) => [sc.from, sc.to].some((k) => Math.min((i - k + n) % n, (k - i + n) % n) < 9));
+  return bend.map((_, i) => !mouth(i) && [-3, -2, -1, 0, 1, 2, 3].some((k) => bend[(i + k + n) % n]));
+}
+
 export class TrackView {
   readonly group = new THREE.Group();
+  private readonly ground: Ground;
+  private readonly decor: ThemeDecor;
   private bulbs: THREE.InstancedMesh | null = null;
   private bulbColors: THREE.Color[] = [];
   private nextTwinkle = 0;
@@ -258,79 +270,10 @@ export class TrackView {
     const group = this.group;
     const rng = mulberry32(t.def.id.length * 97 + 3);
     const vmat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
-    const groundStyle = th.groundStyle ?? "grass";
-    const groundColors = th.ground ?? [th.grass, th.grassPatch];
 
-    // Ground.
-    const b = t.bounds;
-    const w = b.maxX - b.minX + 600;
-    const h = b.maxY - b.minY + 600;
-    const tex = groundTexture(groundStyle, groundColors);
-    const groundMat = tex
-      ? new THREE.MeshStandardMaterial({ map: tex.texture, roughness: 0.9 })
-      : std(th.grass, { flatShading: false });
-    if (tex) tex.texture.repeat.set(w / tex.period, h / tex.period);
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(w, h), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set((b.minX + b.maxX) / 2, 0, -(b.minY + b.maxY) / 2);
-    ground.receiveShadow = true;
-    group.add(ground);
-
-    // Flat darker grass patches outdoors (pure decoration, lying flat = not an obstacle).
-    if (groundStyle === "grass") {
-      const patchCount = 260;
-      const patches = new THREE.InstancedMesh(
-        new THREE.CircleGeometry(1, 7).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }),
-        patchCount,
-      );
-      const base = new THREE.Color(th.grassPatch);
-      for (let i = 0; i < patchCount; i++) {
-        const s = 2 + rng() * 7;
-        tmpQ.setFromAxisAngle(UP, rng() * 6.28);
-        tmpM.compose(
-          tmpP.set(b.minX - 150 + rng() * (w - 300), H.patch, -(b.minY - 150 + rng() * (h - 300))),
-          tmpQ,
-          tmpS.set(s, 1, s * (0.5 + rng() * 0.7)),
-        );
-        patches.setMatrixAt(i, tmpM);
-        patches.setColorAt(i, base.clone().offsetHSL(0, 0, (rng() - 0.5) * 0.06));
-      }
-      patches.receiveShadow = true;
-      group.add(patches);
-    }
-
-    // Runoff strip (play-mat grass, bath mat, rug...). Outdoors: slightly lighter grass.
-    const runoffColor =
-      th.runoff !== undefined
-        ? new THREE.Color(th.runoff)
-        : groundStyle === "grass"
-          ? new THREE.Color(th.grass).offsetHSL(0, -0.05, 0.05)
-          : null;
-    // Side roads: only the parts outside the main road get their own markings.
-    const paths: { p: Path; side: boolean }[] = [{ p: t, side: false }, ...t.shortcuts.map((p) => ({ p, side: true }))];
-    const outsideMain = (p: Path, i: number) => {
-      const q = projectOnPath(t, p.xs[i], p.ys[i]);
-      return q.d > t.hw[q.i] + 0.5;
-    };
-    const visible = (p: Path, side: boolean) => {
-      if (!side) return () => true;
-      const flags = Array.from({ length: p.count }, (_, i) => outsideMain(p, i));
-      return (i: number) => flags[i];
-    };
-
-    if (runoffColor) {
-      for (const { p } of paths) {
-        for (const side of [1, -1]) {
-          const mesh = new THREE.Mesh(
-            strip(p, (i) => side * p.hw[i], (i) => side * (p.hw[i] + p.ro[i]), H.runoff, () => runoffColor),
-            vmat,
-          );
-          mesh.receiveShadow = true;
-          group.add(mesh);
-        }
-      }
-    }
+    // Floor, road surface, edge lines and all the soft borders in between.
+    this.ground = buildGround(t, decorPlan(t).water);
+    group.add(this.ground.mesh);
 
     const roadStyle = th.roadStyle ?? "asphalt";
     const add = (geo: THREE.BufferGeometry) => {
@@ -338,45 +281,20 @@ export class TrackView {
       m.receiveShadow = true;
       group.add(m);
     };
-
-    const SIDE_SURFACE: Partial<Record<string, number>> = { dirt: 0x8a6a45, carpet: th.ground?.[0] ?? th.grass };
-    for (const { p, side } of paths) {
-      const vis = visible(p, side);
-      const only = (c: THREE.Color | null) => (i: number) => (vis(i) ? c : null);
-      const surface = side ? (p as Track["shortcuts"][number]).surface : "road";
-      const special = SIDE_SURFACE[surface];
-
-      // Road surface.
-      if (roadStyle !== "tape" || special !== undefined) {
-        const roadColor = new THREE.Color(special ?? th.road);
-        add(strip(p, (i) => -p.hw[i], (i) => p.hw[i], H.road, () => roadColor));
+    if (roadStyle === "asphalt") {
+      // Red/white kerbs only where the road bends, like on a real circuit.
+      const ca = new THREE.Color(th.curbA);
+      const cb = new THREE.Color(th.curbB);
+      const bend = kerbSamples(t);
+      for (const s of [1, -1]) {
+        add(strip(t, (i) => s * (t.hw[i] - 0.15), (i) => s * (t.hw[i] + 0.8), H.curb, (i) => (bend[i] ? (Math.floor(i / 2) % 2 ? ca : cb) : null)));
       }
-      if (special !== undefined) continue;
-
-      if (roadStyle === "asphalt") {
-        // Red/white curbs and a white dashed centre line.
-        const ca = new THREE.Color(th.curbA);
-        const cb = new THREE.Color(th.curbB);
-        for (const s of [1, -1]) {
-          add(strip(p, (i) => s * (p.hw[i] - 0.2), (i) => s * (p.hw[i] + 0.9), H.curb, (i) => (vis(i) ? (Math.floor(i / 2) % 2 ? ca : cb) : null)));
-        }
-        const white = new THREE.Color(0xf2f2ee);
-        if (!side) add(strip(p, () => -0.18, () => 0.18, H.line, (i) => (Math.floor(i / 3) % 2 ? white : null)));
-      } else if (roadStyle === "painted") {
-        const edge = new THREE.Color(th.edgeColor ?? 0xf4f1ea);
-        for (const s of [1, -1]) {
-          add(strip(p, (i) => s * (p.hw[i] - 0.75), (i) => s * (p.hw[i] - 0.35), H.curb, only(edge)));
-        }
-        const line = new THREE.Color(th.lineColor ?? 0xffffff);
-        if (!side) add(strip(p, () => -0.22, () => 0.22, H.line, (i) => (Math.floor(i / 2) % 2 ? line : null)));
-      } else {
-        // Masking tape along both edges, in slightly uneven pieces.
-        const tape = new THREE.Color(th.edgeColor ?? 0xe9d9a6);
-        const tapeB = tape.clone().offsetHSL(0, 0, -0.04);
-        for (const s of [1, -1]) {
-          add(strip(p, (i) => s * (p.hw[i] - 0.4), (i) => s * (p.hw[i] + 0.9), H.curb, (i) => (vis(i) ? (Math.floor(i / 5) % 2 ? tape : tapeB) : null)));
-        }
-      }
+    }
+    if (roadStyle !== "tape") {
+      // Dashed centre line.
+      const line = new THREE.Color(roadStyle === "asphalt" ? 0xf2f2ee : (th.lineColor ?? 0xffffff));
+      const [half, every] = roadStyle === "asphalt" ? [0.18, 3] : [0.22, 2];
+      add(strip(t, () => -half, () => half, H.line, (i) => (Math.floor(i / every) % 2 ? line : null)));
     }
 
     // Start/finish line.
@@ -390,7 +308,8 @@ export class TrackView {
     start.receiveShadow = true;
     group.add(start);
     group.add(buildGridMarks(t, th));
-    group.add(buildThemeDecor(t));
+    this.decor = buildThemeDecor(t);
+    group.add(this.decor.group);
 
     group.add(buildBarriers(t, th, rng));
     group.add(buildZones(t));
@@ -420,8 +339,15 @@ export class TrackView {
     this.group.add(bulbs);
   }
 
-  /** Twinkle the fairy lights. */
+  /** Frees the per-track textures (the next track builds its own). */
+  dispose(): void {
+    this.ground.dispose();
+  }
+
+  /** Moving water, glitter, little creatures and twinkling fairy lights. */
   animate(time: number): void {
+    this.ground.animate(time);
+    this.decor.animate(time);
     if (!this.bulbs || time < this.nextTwinkle) return;
     this.nextTwinkle = time + 0.35;
     const tmp = new THREE.Color();

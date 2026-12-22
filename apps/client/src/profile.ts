@@ -83,7 +83,10 @@ function signIn(answer: SignedIn): void {
 /** Asks the server who we are. false: nobody yet, a name is needed. Throws OfflineError. */
 export async function connect(): Promise<boolean> {
   try {
-    enter(await api<Me>("GET", "/me"));
+    const answer = await api<Me | SignedIn>("GET", "/me");
+    // Known by the cookie of earlier versions: from now on by token.
+    if ("token" in answer) signIn(answer);
+    else enter(answer);
     return true;
   } catch (e) {
     if (e instanceof ServerError && e.code === "unauthorized") {

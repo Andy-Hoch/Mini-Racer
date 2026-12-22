@@ -37,6 +37,22 @@ describe("Konten", () => {
     expect((await p.call("GET", "/me")).status).toBe(401);
   });
 
+  it("übernimmt Spieler mit dem früheren Cookie", async () => {
+    const { id } = await p.join();
+    const cookie = `andere=1; mini-racer=${p.token}`;
+    const old = new Player(app);
+    // Only /me accepts the cookie.
+    expect((await old.call("POST", "/me/name", { name: "Otto" }, { cookie })).status).toBe(401);
+    const first = await old.call("GET", "/me", undefined, { cookie });
+    expect(first.body).toMatchObject({ token: p.token, profile: { id, name: "Tina" } });
+    // The cookie stays until the browser shows up with the token.
+    expect(first.headers["set-cookie"]).toBeUndefined();
+    const second = await old.call("GET", "/me", undefined, { cookie });
+    expect(second.body.token).toBeUndefined();
+    expect(second.headers["set-cookie"]).toMatch(/^mini-racer=;.*Max-Age=0/);
+    expect((await new Player(app).call("GET", "/me", undefined, { cookie: "mini-racer=falsch" })).status).toBe(401);
+  });
+
   it("lehnt Namen mit HTML und fremde Seiten ab", async () => {
     for (const name of ["<b>x</b>", "x", "a".repeat(17), 5, null]) expect((await p.call("POST", "/guest", { name })).status).toBe(400);
     expect((await p.call("POST", "/guest", { name: "Tina" }, { origin: "https://evil.example" })).status).toBe(400);

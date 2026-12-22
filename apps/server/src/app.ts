@@ -14,6 +14,10 @@ import type { Replayer } from "./replay";
 import { Runs } from "./runs";
 import { serveSocket } from "./socket";
 
+/** Players used to be recognised by this cookie. It is only read to hand them their token, see GET /me. */
+const OLD_COOKIE = "mini-racer";
+const oldCookie = (req: FastifyRequest) => req.headers.cookie?.match(new RegExp(`(?:^|;\\s*)${OLD_COOKIE}=([\\w-]+)`))?.[1];
+
 declare module "fastify" {
   interface FastifyRequest {
     userId: number;
@@ -102,6 +106,17 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
         return { profile: accounts.profile(accounts.authenticate(token)!), recoveryCode, token } satisfies RecoveredAccount;
       });
 
+      api.get("/me", async (req, reply): Promise<Me | SignedIn> => {
+        const token = tokenFrom(req.headers);
+        const old = oldCookie(req);
+        const id = accounts.authenticate(token ?? old);
+        if (id === null) throw new AppError("unauthorized", "Du bist nicht angemeldet.");
+        if (!token) return signedIn(old!);
+        // The browser has its token: only now is the cookie safe to drop.
+        if (old) reply.header("set-cookie", `${OLD_COOKIE}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax`);
+        return me(id);
+      });
+
       await api.register(async (own) => {
         own.addHook("onRequest", async (req) => {
           const id = accounts.authenticate(tokenFrom(req.headers));
@@ -109,7 +124,6 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           req.userId = id;
         });
 
-        own.get("/me", async (req) => me(req.userId));
         own.post("/logout", async (req, reply) => {
           accounts.logout(tokenFrom(req.headers));
           return reply.status(204).send();

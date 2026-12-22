@@ -23,7 +23,7 @@ function textTexture(text: string, color: string): THREE.CanvasTexture {
 
 /**
  * Formula-1 style grid markings: a box per slot (a bar in front of the car,
- * short bars down both sides) with the slot number inside, under the car.
+ * short bars down both sides) with the slot number inside, under the car's nose.
  * Colour follows the road style; taped tracks use tape.
  */
 export function buildGridMarks(t: Track, th: TrackTheme): THREE.Group {
@@ -58,13 +58,13 @@ export function buildGridMarks(t: Track, th: TrackTheme): THREE.Group {
       const cy = fy - s.ty * (sideLen / 2) + s.ny * side * s.halfLane;
       put(cx, cy, s.heading, sideLen, thick);
     }
-    // Slot number, readable in driving direction.
+    // Slot number, readable in driving direction, halfway between the car's centre and the front bar.
     const tex = textTexture(String(k + 1), css);
     const decal = new THREE.Mesh(
       new THREE.PlaneGeometry(s.halfLane * 2, s.halfLane).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     );
-    decal.position.set(s.x, Y, -s.y);
+    decal.position.set((s.x + fx) / 2, Y, -(s.y + fy) / 2);
     decal.rotation.y = s.heading - Math.PI / 2;
     decal.receiveShadow = true;
     g.add(decal);

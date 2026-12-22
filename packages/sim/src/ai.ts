@@ -15,6 +15,8 @@ export interface AiState {
   recoverSteer: -1 | 0 | 1;
   /** Has tried backing off and not got moving since. */
   backedOff: boolean;
+  /** Seconds without really moving, attempts to get free included. */
+  trappedTime: number;
   /** Current (smoothed) lateral line, metres left of the centre. */
   lane: number;
   /** +1 / -1 while passing a car on its left / right, 0 otherwise. */
@@ -59,6 +61,7 @@ export function createAiState(skill: number, rng: () => number): AiState {
     recoverTime: 0,
     recoverSteer: 0,
     backedOff: false,
+    trappedTime: 0,
     lane: 0,
     passSide: 0,
     passTime: 0,
@@ -249,8 +252,11 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   // Backing off does not count as stuck, so every attempt is followed by one forwards.
   if (world.phase === "racing" && speed < 1.5 && ai.recoverTime <= 0) ai.stuckTime += dt;
   else ai.stuckTime = Math.max(0, ai.stuckTime - dt * 2);
-  if (ai.stuckTime > 6) {
+  // Every attempt lowers stuckTime, so hopeless cases need their own clock.
+  ai.trappedTime = world.phase === "racing" && speed < 1.5 ? ai.trappedTime + dt : 0;
+  if (ai.trappedTime > 6) {
     resetRacer(world, r);
+    ai.trappedTime = 0;
     ai.stuckTime = 0;
     ai.recoverTime = 0;
     return { ...NO_INPUT };

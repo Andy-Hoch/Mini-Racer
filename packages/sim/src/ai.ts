@@ -13,6 +13,8 @@ export interface AiState {
   stuckTime: number;
   recoverTime: number;
   recoverSteer: -1 | 0 | 1;
+  /** Has tried backing off and not got moving since. */
+  backedOff: boolean;
   /** Current (smoothed) lateral line, metres left of the centre. */
   lane: number;
   /** +1 / -1 while passing a car on its left / right, 0 otherwise. */
@@ -56,6 +58,7 @@ export function createAiState(skill: number, rng: () => number): AiState {
     stuckTime: 0,
     recoverTime: 0,
     recoverSteer: 0,
+    backedOff: false,
     lane: 0,
     passSide: 0,
     passTime: 0,
@@ -243,7 +246,8 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const speed = Math.hypot(s.vx, s.vy);
 
   // Stuck handling: back off, then reset if hopeless.
-  if (world.phase === "racing" && speed < 1.5) ai.stuckTime += dt;
+  // Backing off does not count as stuck, so every attempt is followed by one forwards.
+  if (world.phase === "racing" && speed < 1.5 && ai.recoverTime <= 0) ai.stuckTime += dt;
   else ai.stuckTime = Math.max(0, ai.stuckTime - dt * 2);
   if (ai.stuckTime > 6) {
     resetRacer(world, r);
@@ -255,6 +259,8 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
     ai.recoverTime -= dt;
     return { throttle: false, brake: true, steer: ai.recoverSteer, item: false };
   }
+
+  if (speed >= 1.5) ai.backedOff = false;
 
   const lookDist = 6 + speed * (0.35 + 0.25 * ai.skill);
   const ahead = (r.nearest + Math.round(lookDist / t.spacing)) % t.count;
@@ -326,9 +332,11 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const steer: -1 | 0 | 1 = headErr > 0.06 ? 1 : headErr < -0.06 ? -1 : 0;
 
   if (ai.stuckTime > 1.2) {
+    // Back off while swinging the nose towards the target.
     ai.recoverTime = 0.9;
-    ai.recoverSteer = headErr > 0 ? -1 : 1;
+    ai.recoverSteer = headErr > 0 ? 1 : -1;
     ai.stuckTime = 0.4;
+    ai.backedOff = true;
   }
 
   const turn = routeTurn >= 0 ? routeTurn : upcomingTurn(world, r.nearest, 10 + speed * 1.3);
@@ -354,7 +362,8 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const targetSpeed = top * clamp(1.2 - turn * 0.75 * caution, 0.42, 1) * narrow;
 
   const sideways = speed > 3 ? Math.abs(angleDiff(s.heading, Math.atan2(s.vy, s.vx))) : 0;
-  const throttle = speed < targetSpeed && Math.abs(headErr) < 2.2;
+  // Facing the wrong way: no gas, unless backing off did not help (something behind).
+  const throttle = speed < targetSpeed && (Math.abs(headErr) < 2.2 || ai.backedOff);
   const brake = (speed > targetSpeed + 5 && speed > 12) || (sideways > 1.3 && speed > 20);
   return { throttle, brake, steer, item: false };
 }

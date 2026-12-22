@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { lerp, lerpAngle, NO_TUNING, slipSpeed, type CarShape, type CarTuning, type Racer } from "@mini-racer/sim";
+import { makeCutaway } from "./cutaway";
 import { buildCarModel, type CarModel } from "./carModel";
 
 /** Debug switches (lil-gui, key G). */
@@ -63,7 +64,24 @@ export class CarView {
     this.hitbox.visible = true;
   }
 
-  private ghostMats: THREE.Material[] = [];
+  /** Lets this car open up where it hides the player's car (chase view). */
+  makeCutaway(): void {
+    // Own copies: all cars share glass and rubber, and the player's car has to stay whole.
+    const copies = new Map<THREE.Material, THREE.Material>();
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const src = m.material as THREE.Material;
+      let c = copies.get(src);
+      if (!c) copies.set(src, (c = src.clone()));
+      m.material = c;
+    });
+    this.ownMats.push(...copies.values());
+    makeCutaway(this.group);
+  }
+
+  /** Materials made for this car alone, freed with it. */
+  private ownMats: THREE.Material[] = [];
 
   /** Turns this car into a see-through ghost (best-lap replay). */
   makeGhost(opacity = 0.38): void {
@@ -81,7 +99,7 @@ export class CarView {
         g.opacity = opacity;
         g.depthWrite = false;
         cache.set(src, g);
-        this.ghostMats.push(g);
+        this.ownMats.push(g);
       }
       m.material = g;
     });
@@ -99,7 +117,7 @@ export class CarView {
       this.hitbox.geometry.dispose();
       (this.hitbox.material as THREE.Material).dispose();
     }
-    for (const m of this.ghostMats) m.dispose();
+    for (const m of this.ownMats) m.dispose();
     this.model.dispose();
   }
 }

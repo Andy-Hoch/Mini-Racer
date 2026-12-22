@@ -563,6 +563,40 @@ button {
   border-radius: 14px;
 }
 
+/* Switches the camera, by touch or mouse (keyboard: C). */
+.hud-view {
+  position: absolute;
+  right: 16px;
+  top: 204px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(29, 34, 48, 0.72);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.hud-view svg {
+  width: 20px;
+  height: 20px;
+}
+
+.hud-view:active {
+  background: rgba(29, 34, 48, 0.95);
+}
+
+.hud-view:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
 .hud-speed {
   position: absolute;
   right: 20px;
@@ -702,6 +736,9 @@ button {
   .hud-map {
     width: 110px;
     height: 110px;
+  }
+  .hud-view {
+    top: 134px;
   }
   .hud-help {
     display: none;

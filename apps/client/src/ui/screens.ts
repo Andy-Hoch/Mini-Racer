@@ -1,5 +1,6 @@
 import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
+import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
 import { getTrackRecord } from "../records";
 import { getProfile, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins } from "./garage";
@@ -99,6 +100,7 @@ export function showMenu(
   onStart: (s: RaceSettings) => void,
   onGarage: (carId: string) => void,
   onSettings: () => void,
+  onView: (view: ViewMode) => void,
 ): () => void {
   const s = loadSettings();
   const profile = getProfile();
@@ -116,7 +118,7 @@ export function showMenu(
   const status = el("div", "menu-status");
   status.append(el("div", "", coinChip(profile.coins, "big")), gear);
   top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
-  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen. Die Karte bleibt fest, nur dein Auto dreht sich."), xpMeter(profile.xp));
+  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen: von oben oder direkt hinter deinem Auto."), xpMeter(profile.xp));
   panel.append(head);
 
   const openGarage = (carId: string) => {
@@ -252,6 +254,7 @@ export function showMenu(
       },
     ),
     ...raceOnly,
+    segmented<ViewMode>("Ansicht", (Object.keys(VIEW_LABELS) as ViewMode[]).map((v) => [v, VIEW_LABELS[v]] as [ViewMode, string]), getPrefs().view, onView),
     ttHint,
   );
   panel.append(opts);
@@ -266,7 +269,7 @@ export function showMenu(
     el(
       "div",
       "controls",
-      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>Esc</b> Pause · Mausrad: Zoom",
+      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause · Mausrad: Zoom",
     ),
   );
   // Start button, stays at the bottom while scrolling.

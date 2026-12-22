@@ -1,4 +1,4 @@
-import { DEFAULT_PREFS, getPrefs, ZOOM_MAX, ZOOM_MIN } from "../prefs";
+import { DEFAULT_PREFS, getPrefs, VIEW_LABELS, ZOOM_RANGE, zoomOf } from "../prefs";
 import { el } from "./format";
 
 /**
@@ -10,19 +10,25 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
   const panel = el("div", "panel narrow");
   panel.append(el("h2", "", "Einstellungen"));
 
+  // Each view has its own distance; the one you see is the one you change.
+  const { view } = getPrefs();
   const field = el("div", "field");
-  const label = el("label", "field-label", "Kamera-Abstand");
+  const label = el("label", "field-label", `Kamera-Abstand (${VIEW_LABELS[view]})`);
   label.htmlFor = "set-zoom";
   const slider = el("input", "range");
   slider.type = "range";
   slider.id = "set-zoom";
-  slider.min = String(ZOOM_MIN);
-  slider.max = String(ZOOM_MAX);
+  slider.min = String(ZOOM_RANGE[view].min);
+  slider.max = String(ZOOM_RANGE[view].max);
   slider.step = "0.01";
-  slider.value = String(getPrefs().cameraZoom);
+  slider.value = String(zoomOf(view));
   const ends = el("div", "range-ends", "<span>Nah</span><span>Weit</span>");
   const value = el("div", "hint");
   const show = () => {
+    if (view === "chase") {
+      value.textContent = "Wie weit die Kamera hinter deinem Auto fährt. Im Rennen geht das auch mit dem Mausrad.";
+      return;
+    }
     const z = Number(slider.value);
     // Visible strip from top to bottom of a landscape screen with the car standing still.
     value.textContent = `Im Stand siehst du etwa ${Math.round(92 * z * 0.65)} m der Strecke von oben nach unten. Im Rennen geht das auch mit dem Mausrad.`;
@@ -39,8 +45,9 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
   const done = el("button", "btn primary", "Fertig");
   reset.type = done.type = "button";
   reset.onclick = () => {
-    slider.value = String(DEFAULT_PREFS.cameraZoom);
-    setZoom(DEFAULT_PREFS.cameraZoom);
+    const standard = zoomOf(view, DEFAULT_PREFS);
+    slider.value = String(standard);
+    setZoom(standard);
     show();
   };
   const close = () => {

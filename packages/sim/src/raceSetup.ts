@@ -78,3 +78,16 @@ export function createRunWorld(s: RunSetup, track: Track): World {
   racers.push(player);
   return createWorld({ track, racers, totalLaps: RACE_LAPS, seed: s.seed, rubberBand: diff.rubber });
 }
+
+export interface OnlineDriver {
+  name: string;
+  carId: string;
+  color: number;
+  tuning: CarTuning;
+}
+
+/** An online race: only humans, in grid order, nobody gets catch-up help. */
+export function createOnlineWorld(track: Track, drivers: OnlineDriver[], seed: number): World {
+  const racers = drivers.map((d): RacerSetup => ({ name: d.name, isPlayer: true, car: carById(d.carId), color: d.color, tuning: d.tuning }));
+  return createWorld({ track, racers, totalLaps: RACE_LAPS, seed, rubberBand: 0 });
+}

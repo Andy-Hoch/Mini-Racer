@@ -37,6 +37,8 @@ import { getTrack } from "./tracks";
 import { Keyboard } from "./input";
 import { mergeInputs, TouchControls } from "./touch";
 import { Hud } from "./ui/hud";
+import type { OnlineRace } from "./net/onlineRace";
+import { NameTags } from "./render/nameTags";
 import type { Run } from "./runs";
 import { esc, formatTime } from "./ui/format";
 
@@ -93,6 +95,9 @@ export class Game {
   /** The single-player run being driven and what was pressed in it. */
   private run: SoloRun | null = null;
   private log = new CommandLog();
+  /** The online race being driven. */
+  private online: OnlineRace | null = null;
+  private tags = new NameTags();
   private resetRequested = false;
   /** Development: something else than the keyboard drives (tests). */
   driver: ((world: World, playerId: number) => Command) | null = null;
@@ -125,7 +130,7 @@ export class Game {
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.skid.group, this.wind.mesh, this.backdrop.mesh);
+    this.scene.add(this.skid.group, this.wind.mesh, this.backdrop.mesh, this.tags.group);
     this.scene.fog = this.backdrop.fog;
 
     this.hud = new Hud(ui, this.touch.root, {
@@ -291,6 +296,8 @@ export class Game {
     }
     this.ghost = null;
     this.run = null;
+    this.online = null;
+    this.tags.clear();
     this.log = new CommandLog();
     this.resetRequested = false;
     this.newRecord = false;
@@ -341,6 +348,29 @@ export class Game {
     this.hud.show(true);
   }
 
+  /** Starts an online race; the server decides when it is over. */
+  startOnline(race: OnlineRace, record: number | null): void {
+    const { trackId, entrants, you } = race.start;
+    this.loadTrack(trackId);
+    this.lastSettings = { mode: "race", trackId, carId: entrants[you].carId, difficulty: "normal" };
+    this.mode = "race";
+    this.paused = false;
+    this.setWorld(race.world, race.playerId);
+    this.online = race;
+    entrants.forEach((e, i) => i !== you && this.tags.add(e.name, this.views[i].group));
+    this.record = record;
+    this.hud.show(true);
+  }
+
+  get inOnlineRace(): boolean {
+    return this.online !== null;
+  }
+
+  /** The result is in: the picture stands still behind it. */
+  endOnline(): void {
+    this.ended = true;
+  }
+
   private ensureGhostView(): void {
     if (this.ghostView || !this.ghost || !this.run) return;
     const { carId, tuning } = this.rival ? { carId: this.rival.car, tuning: NO_TUNING } : this.run.setup;
@@ -363,7 +393,7 @@ export class Game {
       this.newRecord = true;
     }
     const tt = s.mode === "timeTrial";
-    const best = this.run!.ghost.best;
+    const best = this.run?.ghost.best;
     if (tt && best && !this.rival && (!this.ghost || best.lapTime < this.ghost.lapTime)) {
       this.ghost = best;
       this.ensureGhostView();
@@ -393,23 +423,28 @@ export class Game {
     this.last = performance.now();
   }
 
+  private readKeys(): Command {
+    const c = this.driver?.(this.world!, this.playerId) ?? encodeCommand(mergeInputs([this.keyboard.read(), this.touch.read()]), this.resetRequested);
+    this.resetRequested = false;
+    return c;
+  }
+
   private tick(): void {
     const w = this.world!;
+    if (this.online) {
+      if (!this.ended) this.onlineTick(this.online);
+      return;
+    }
     // After the results the cars keep rolling behind them.
     if (this.run && !this.run.ended) {
-      const c = this.driver?.(w, this.playerId) ?? encodeCommand(mergeInputs([this.keyboard.read(), this.touch.read()]), this.resetRequested);
-      this.resetRequested = false;
+      const c = this.readKeys();
       if (!this.run.player.finished) this.log.push(c);
       this.run.step(c);
     } else stepWorld(w, {}, DT);
     this.skid.update(w.racers);
 
+    this.shake(w);
     for (const e of w.events) {
-      if (e.type === "impact" && e.racer === this.focusId()) {
-        const strength = Math.min(0.9, (e.strength ?? 0) / 25);
-        this.cam.bump(strength);
-        this.chase.bump(strength);
-      }
       if (this.mode !== "race") continue;
       if (e.type === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
       if (e.racer !== this.playerId) continue;
@@ -426,6 +461,34 @@ export class Game {
     if (this.run?.ended && !this.ended) {
       this.ended = true;
       this.onRaceEnd?.();
+    }
+  }
+
+  private shake(w: World): void {
+    for (const e of w.events) {
+      if (e.type !== "impact" || e.racer !== this.focusId()) continue;
+      const strength = Math.min(0.9, (e.strength ?? 0) / 25);
+      this.cam.bump(strength);
+      this.chase.bump(strength);
+    }
+  }
+
+  private onlineTick(race: OnlineRace): void {
+    if (!race.tick(this.readKeys())) {
+      // Nothing new from the server: stand still instead of driving into the unknown.
+      for (const r of race.world.racers) Object.assign(r.prev, { x: r.state.x, y: r.state.y, heading: r.state.heading });
+      this.hud.message("<small>Warte auf den Server …</small>", 300);
+      return;
+    }
+    this.skid.update(race.world.racers);
+    this.shake(race.world);
+    for (const cue of race.cues.splice(0)) {
+      if (cue === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
+      else if (cue === "lap") this.onPlayerLap(false);
+      else {
+        this.onPlayerLap(true);
+        this.hud.message(`Ziel!<small>Platz ${race.player.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
+      }
     }
   }
 
@@ -454,7 +517,7 @@ export class Game {
     if (!w) return;
 
     if (!this.paused) {
-      this.acc += dt;
+      this.acc += dt * (this.online?.pace ?? 1);
       while (this.acc >= DT) {
         this.tick();
         this.acc -= DT;
@@ -463,6 +526,7 @@ export class Game {
     const alpha = this.paused ? 1 : this.acc / DT;
 
     w.racers.forEach((r, i) => this.views[i].update(r, alpha));
+    this.tags.update(this.view);
     if (this.ghostView && this.ghost) {
       const me = w.racers[this.playerId];
       const ticks = (w.time - me.lapStart) / DT - 1 + alpha;

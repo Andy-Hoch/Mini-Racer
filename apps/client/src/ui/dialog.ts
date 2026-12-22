@@ -96,6 +96,7 @@ let noticeTimer = 0;
 /** One line at the top of the screen that goes away by itself. */
 export function notice(root: HTMLElement, text: string, ms = 5000): void {
   root.querySelector(".notice")?.remove();
+  if (!text) return;
   const n = el("div", "notice");
   n.setAttribute("role", "status");
   n.textContent = text;

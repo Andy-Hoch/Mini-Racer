@@ -1,6 +1,7 @@
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
+import websocket from "@fastify/websocket";
 import type { ApiError, Me, SecuredAccount, StartRunRequest } from "@mini-racer/protocol";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
 import { Accounts, SESSION_DAYS } from "./accounts";
@@ -8,9 +9,11 @@ import { VERSION } from "./config";
 import type { Db } from "./db";
 import { AppError } from "./errors";
 import { Garage } from "./garage";
+import { Lobbies, type LobbiesOptions } from "./lobbies";
 import { Records } from "./records";
 import type { Replayer } from "./replay";
 import { Runs } from "./runs";
+import { serveSocket } from "./socket";
 
 const COOKIE = "mini-racer";
 
@@ -27,6 +30,9 @@ export interface AppOptions {
   /** Addresses of proxies whose X-Forwarded-* headers count. */
   proxies?: string[];
   logger?: boolean;
+  lobbies?: LobbiesOptions;
+  /** WebSocket messages per second and browser (tests run faster than real time). */
+  maxRate?: number;
 }
 
 /** Requests that change something must come from our own pages. */
@@ -47,7 +53,10 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   const records = new Records(o.db);
   const runs = new Runs(o.db, accounts, garage, records, o.replay);
 
+  const lobbies = new Lobbies(o.db, accounts, garage, records, o.lobbies);
+
   await app.register(cookie);
+  await app.register(websocket, { options: { maxPayload: 2048 } });
   await app.register(rateLimit, {
     global: false,
     errorResponseBuilder: () => new AppError("rate", "Zu viele Anfragen. Warte einen Moment."),
@@ -66,7 +75,8 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
   });
 
   app.addHook("onRequest", async (req) => {
-    if (req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) throw new AppError("invalid", "Diese Anfrage kommt von einer fremden Seite.");
+    const harmless = (req.method === "GET" || req.method === "HEAD") && !req.headers.upgrade;
+    if (!harmless && !sameOrigin(req)) throw new AppError("invalid", "Diese Anfrage kommt von einer fremden Seite.");
   });
 
   const setSession = (req: FastifyRequest, reply: FastifyReply, token: string) =>
@@ -140,6 +150,9 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           return accounts.profile(req.userId);
         });
 
+        own.get("/lobbies", async () => lobbies.publicList());
+        own.get<{ Querystring: { v?: string } }>("/ws", { websocket: true }, (ws, req) => serveSocket(ws, req.userId, req.query.v, lobbies, o.maxRate));
+
         own.post<Body>("/runs", limit(60, "1 minute"), async (req) => {
           if (req.body?.version !== VERSION) throw new AppError("version", "Es gibt eine neue Version. Lade die Seite neu.");
           return runs.start(req.userId, req.body as unknown as StartRunRequest);
@@ -174,6 +187,9 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
 
   const daily = setInterval(() => accounts.cleanUp(), 86_400_000);
   accounts.cleanUp();
-  app.addHook("onClose", async () => clearInterval(daily));
+  app.addHook("onClose", async () => {
+    clearInterval(daily);
+    lobbies.stop();
+  });
   return app;
 }

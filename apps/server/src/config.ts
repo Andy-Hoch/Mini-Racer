@@ -13,6 +13,8 @@ export interface Config {
   clientDir: string | null;
   /** Addresses of proxies whose X-Forwarded-* headers count, e.g. "loopback,uniquelocal". */
   proxies: string[];
+  /** Online races at the same time. */
+  maxRaces: number;
 }
 
 export function readConfig(env = process.env): Config {
@@ -21,5 +23,6 @@ export function readConfig(env = process.env): Config {
     dataDir: env.DATA_DIR ?? join(import.meta.dirname, "../data"),
     clientDir: env.CLIENT_DIR ?? null,
     proxies: (env.TRUST_PROXY ?? "").split(",").filter(Boolean),
+    maxRaces: Number(env.MAX_RACES ?? 6),
   };
 }

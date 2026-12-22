@@ -2,6 +2,8 @@ import "./style.css";
 import type { FinishedRun, LeaderboardEntry } from "@mini-racer/protocol";
 import { newlyUnlocked, runResult, type GhostLap } from "@mini-racer/sim";
 import { Game, type RaceSettings } from "./game";
+import { cleanCode } from "@mini-racer/protocol";
+import { Online } from "./online";
 import { isOnline, onConnection, ServerError } from "./net/api";
 import { connect, getProfile, isOutdated, isSignedIn, setProfile } from "./profile";
 import { getRecord, loadGhost } from "./records";
@@ -19,6 +21,9 @@ const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const ui = document.getElementById("ui") as HTMLElement;
 
 const game = new Game(canvas, ui);
+const online = new Online(ui, game, menu, askReload);
+/** Lobby code from an invitation link. */
+let invitation = cleanCode(location.pathname.match(/^\/l\/([^/]+)/)?.[1]);
 let paused = false;
 let closeMenu: (() => void) | null = null;
 
@@ -41,6 +46,10 @@ function showMenuOnly(): void {
     onGarage: garage,
     onSettings: () => showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
     onView: (view) => game.setView(view),
+    onOnline: () => {
+      if (!isSignedIn()) return void enter();
+      goOnline(null);
+    },
     onLeaderboard: (trackId, carId) =>
       showLeaderboard(ui, trackId, async (rival) => {
         // Against a ghost you drive the car picked in the menu.
@@ -52,6 +61,12 @@ function showMenuOnly(): void {
       }),
     onAccount: () => (isSignedIn() ? showAccount(ui, enter) : enter()),
   });
+}
+
+function goOnline(code: string | null): void {
+  closeMenu?.();
+  closeMenu = null;
+  online.open(code);
 }
 
 function garage(carId: string): void {
@@ -76,7 +91,9 @@ function askReload(): void {
 
 let starting = false;
 /** Starts a single-player run. False when the server says no. */
-async function start(s: RaceSettings, rival?: LeaderboardEntry): Promise<boolean> {
+async function start(s: RaceSettings, wanted?: LeaderboardEntry): Promise<boolean> {
+  // Your own ghost is the normal case: it changes when you beat it.
+  const rival = wanted?.userId === getProfile().id && wanted.car === s.carId ? undefined : wanted;
   if (starting) return false;
   starting = true;
   try {
@@ -126,6 +143,7 @@ function earned(): Earned {
 game.onFinish = submit;
 
 game.onPauseRequest = () => {
+  if (online.active) return online.pauseRequested();
   if (paused) return;
   paused = true;
   game.setPaused(true);
@@ -185,12 +203,15 @@ async function enter(): Promise<void> {
   if (!known) {
     closeMenu?.();
     closeMenu = null;
-    showWelcome(ui, () => void enter());
+    showWelcome(ui, () => void enter(), invitation !== null);
     return;
   }
   if (isOutdated()) askReload();
   void sendPending();
-  showMenuOnly();
+  if (invitation && isSignedIn()) {
+    goOnline(invitation);
+    invitation = null;
+  } else showMenuOnly();
 }
 
 const banner = el("div", "offline-banner hidden", "Keine Verbindung zum Server. Du kannst trainieren, aber es gibt keine Belohnung.");
@@ -198,7 +219,7 @@ document.body.append(banner);
 onConnection((on) => banner.classList.toggle("hidden", on));
 // While the server is away, keep looking for it.
 setInterval(() => {
-  if (isOnline() || starting) return;
+  if (isOnline() || starting || online.active) return;
   connect().then((known) => {
     if (known) void sendPending();
     else if (closeMenu) void enter();

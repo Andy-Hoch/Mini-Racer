@@ -1,0 +1,228 @@
+import type { AddressInfo } from "node:net";
+import { WebSocket } from "ws";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { encodeInputs, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
+import { START_COINS, TICK_RATE, type Command, type World } from "@mini-racer/sim";
+import { OnlineRace } from "../../client/src/net/onlineRace";
+import { botDriver } from "../../../packages/sim/test/bot";
+import { buildApp } from "../src/app";
+import { openDb, type Db } from "../src/db";
+import { replay } from "../src/replay";
+import { getTrack } from "../src/tracks";
+import { Player } from "./helpers";
+
+/** The server's clock runs this much faster, so a race takes seconds. */
+const SPEED = 8;
+const clock = () => performance.now() * SPEED;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let app: FastifyInstance;
+let db: Db;
+let url: string;
+const browsers: Browser[] = [];
+beforeEach(async () => {
+  db = openDb(":memory:");
+  app = await buildApp({ db, replay: async (j) => replay(j), lobbies: { now: clock }, maxRate: 5000 });
+  await app.listen({ port: 0, host: "127.0.0.1" });
+  url = `ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/api/ws?v=dev`;
+});
+afterEach(async () => {
+  for (const b of browsers.splice(0)) b.close();
+  await app.close();
+});
+
+/** A whole client without a screen: lobby messages, look-ahead, a bot at the keys. `delay`: one way, in race time. */
+class Browser {
+  player = new Player(app);
+  ws!: WebSocket;
+  seen: ServerMessage[] = [];
+  lobby: LobbyState | null = null;
+  race: OnlineRace | null = null;
+  result: RaceResultMessage | null = null;
+  drive: ((w: World, id: number) => Command) | null = botDriver(browsers.length + 1);
+  /** Distance between two shown positions of the own car beyond what it drove. */
+  jumps: number[] = [];
+  private timer?: NodeJS.Timeout;
+  private at = 0;
+
+  constructor(
+    private name: string,
+    private delay = 0,
+  ) {
+    browsers.push(this);
+  }
+
+  async open(address = url, origin?: string): Promise<this> {
+    if (!this.player.cookie) await this.player.join(this.name);
+    this.ws = new WebSocket(address, { headers: { cookie: this.player.cookie }, origin });
+    const later = (fn: () => void) => (this.delay ? setTimeout(fn, this.delay / SPEED) : fn());
+    this.ws.on("message", (d: Buffer, binary: boolean) =>
+      later(() => {
+        if (binary) this.race?.receive(new Uint8Array(d));
+        else this.take(JSON.parse(d.toString()));
+      }),
+    );
+    this.sendBytes = (b) => void later(() => this.ws.readyState === WebSocket.OPEN && this.ws.send(b));
+    await new Promise((resolve, reject) => {
+      this.ws.once("message", resolve);
+      this.ws.once("error", reject);
+    });
+    await sleep(this.delay / SPEED + 5);
+    return this;
+  }
+  private sendBytes!: (b: Uint8Array) => void;
+
+  private take(m: ServerMessage): void {
+    this.seen.push(m);
+    if (m.t === "lobby") this.lobby = m.lobby;
+    if (m.t === "out") this.lobby = null;
+    if (m.t === "result") this.result = m;
+    if (m.t === "race" && this.race?.start.id !== m.race.id) this.begin(m.race);
+  }
+
+  private begin(start: RaceStart): void {
+    this.race = new OnlineRace(start, getTrack(start.trackId), (t, c) => this.sendBytes(encodeInputs(t, c)));
+    this.race.rtt = this.delay * 2;
+    this.at = clock();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      const r = this.race!;
+      while (this.at < clock()) {
+        this.at += 1000 / TICK_RATE / r.pace;
+        if (!r.tick(this.drive?.(r.world, r.playerId) ?? 0)) continue;
+        const { state: s, prev: p } = r.player;
+        this.jumps.push(Math.hypot(s.x - p.x, s.y - p.y) - Math.hypot(s.vx, s.vy) / TICK_RATE);
+      }
+    }, 2);
+  }
+
+  say(m: object): this {
+    this.ws.send(JSON.stringify(m));
+    return this;
+  }
+
+  async until<T>(what: () => T | null | undefined | false, ms = 3000): Promise<T> {
+    for (const end = performance.now() + ms; performance.now() < end; await sleep(5)) {
+      const v = what();
+      if (v) return v;
+    }
+    throw new Error(`${this.name}: ${what} – zuletzt ${JSON.stringify(this.seen.at(-1))}`);
+  }
+
+  error = () => this.until(() => this.seen.findLast((m) => m.t === "error")?.message);
+
+  close(): void {
+    clearInterval(this.timer);
+    this.ws?.close();
+  }
+}
+
+async function lobbyOf(...guests: Browser[]): Promise<[Browser, string]> {
+  const host = await new Browser("Host").open();
+  const { code } = await host.say({ t: "create" }).until(() => host.lobby);
+  for (const g of guests) {
+    await g.open();
+    await g.say({ t: "join", code: code.toLowerCase() }).until(() => g.lobby);
+  }
+  await host.until(() => host.lobby!.members.length === guests.length + 1);
+  return [host, code];
+}
+
+async function go(host: Browser, ...guests: Browser[]): Promise<void> {
+  for (const g of guests) g.say({ t: "ready", ready: true });
+  await host.until(() => host.lobby!.members.every((m) => m.ready || m.id === host.lobby!.hostId));
+  host.say({ t: "start" });
+  for (const b of [host, ...guests]) await b.until(() => b.race);
+}
+
+it("nur Angemeldete von der eigenen Seite mit der richtigen Version kommen hinein", async () => {
+  const b = new Browser("Tina");
+  await b.player.join("Tina");
+  await expect(b.open(url, "https://evil.example")).rejects.toThrow("400");
+  b.player.cookie = "mini-racer=falsch";
+  await expect(b.open()).rejects.toThrow("401");
+  const old = await new Browser("Otto").open(url.replace("dev", "alt"));
+  expect(old.seen[0]).toMatchObject({ t: "bye", error: "version" });
+});
+
+it("Lobby: Rechte, Bereitschaft, öffentliche Liste, Rauswurf, neuer Host", async () => {
+  const [a, b] = [new Browser("Anna"), new Browser("Ben")];
+  const [host, code] = await lobbyOf(a, b);
+  expect(await a.say({ t: "start" }).error()).toContain("leitet");
+  expect(await host.say({ t: "start" }).error()).toContain("bereit");
+  a.say({ t: "car", carId: "rakete" });
+  await a.until(() => a.seen.findLast((m) => m.t === "error")?.message.includes("gehört dir nicht"));
+  host.say({ t: "track", trackId: "waldpark" });
+  await host.until(() => host.seen.findLast((m) => m.t === "error")?.message.includes("gesperrt"));
+
+  expect((await host.player.call("GET", "/lobbies")).body).toEqual([]);
+  host.say({ t: "public", on: true });
+  await host.until(() => host.lobby!.isPublic);
+  expect((await a.player.call("GET", "/lobbies")).body).toEqual([{ code, host: "Host", trackId: "kinderzimmer", players: 3, racing: false }]);
+
+  const benId = b.lobby!.members[2].id;
+  host.say({ t: "kick", id: benId });
+  await b.until(() => !b.lobby);
+  b.say({ t: "join", code });
+  expect(await b.error()).toContain("entfernt");
+
+  host.say({ t: "leave" });
+  await a.until(() => a.lobby!.members.length === 1);
+  expect(a.lobby!.hostId).toBe(a.lobby!.members[0].id);
+  a.say({ t: "start" });
+  await a.until(() => a.seen.findLast((m) => m.t === "error")?.message.includes("zwei Fahrer"));
+});
+
+it("volle und unbekannte Lobbys", async () => {
+  const [, code] = await lobbyOf(...Array.from({ length: 5 }, (_, i) => new Browser(`Gast ${i}`)));
+  const late = await new Browser("Spät").open();
+  expect(await late.say({ t: "join", code }).error()).toContain("voll");
+  const lost = await new Browser("Lost").open();
+  expect(await lost.say({ t: "join", code: "ZZZZZZ" }).error()).toContain("gibt es nicht");
+});
+
+it("ein ganzes Rennen mit Verzögerung: Vorhersage passt, Belohnung wird gebucht", async () => {
+  const a = new Browser("Anna", 60);
+  const idle = new Browser("Parker");
+  idle.drive = null;
+  const [host] = await lobbyOf(a, idle);
+  await go(host, a, idle);
+  await host.until(() => host.result, 60_000);
+  await a.until(() => a.result);
+  for (const b of [host, a]) {
+    const r = b.result!;
+    expect(r.result.finished).toBe(true);
+    // The parked car is nobody to beat.
+    expect(r.result.reward.lines[0].label).toContain("von 2");
+    expect(r.profile.coins).toBe(START_COINS + r.result.reward.total);
+    expect(r.profile.records["kinderzimmer@4:flitzer"]).toBe(r.result.bestLap);
+    expect(b.race!.player.lapTimes).toHaveLength(4);
+    // Mostly smooth: corrections of the own car stay in the centimetres.
+    const sorted = b.jumps.map(Math.abs).sort((x, y) => x - y);
+    expect(sorted[Math.floor(sorted.length * 0.95)]).toBeLessThan(0.15);
+  }
+  await idle.until(() => idle.result);
+  expect(idle.result!.result).toMatchObject({ finished: false, xp: 0 });
+  expect(db.prepare("SELECT COUNT(*) AS n FROM race_results").get()).toEqual({ n: 3 });
+  expect(host.lobby).toMatchObject({ racing: false });
+}, 70_000);
+
+it("wer die Verbindung verliert, kommt ins laufende Rennen zurück; wer wegbleibt, hält niemanden auf", async () => {
+  const a = new Browser("Anna");
+  const [host] = await lobbyOf(a);
+  await go(host, a);
+  await a.until(() => a.race!.world.time > 3);
+  a.ws.terminate();
+  await host.until(() => host.lobby!.members.some((m) => !m.connected));
+  const id = a.race!.start.id;
+  await a.open();
+  await host.until(() => host.lobby!.members.every((m) => m.connected));
+  const x = a.race!.player.state.x;
+  await a.until(() => Math.abs(a.race!.player.state.x - x) > 5);
+  expect(a.race!.start.id).toBe(id);
+  a.close();
+  await host.until(() => host.lobby!.members.length === 1, 5000);
+  await host.until(() => host.result, 40_000);
+  expect(host.result!.result.finished).toBe(true);
+}, 60_000);

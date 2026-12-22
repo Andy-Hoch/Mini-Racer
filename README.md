@@ -50,6 +50,19 @@ docker compose pull && docker compose up -d
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren |
 
+### Auf dem Handy
+
+Auf Geräten mit Touchscreen erscheinen im Rennen zwei Flächen, hochkant und quer. Der Daumen darf darauf rutschen, ohne abzuheben.
+
+| Berührung | Wirkung |
+|---|---|
+| Fläche links | links oder rechts drehen |
+| Fläche rechts | **Bremse** (Handbremse, im Stand rückwärts) oder **Gas** |
+| Daumen zwischen Bremse und Gas | beides zugleich, für lange Drifts |
+| Knöpfe oben rechts | Pause, zurück auf die Strecke, Ansicht wechseln |
+
+An Geräten mit Touchscreen und Tastatur blendet eine Berührung die Flächen ein und eine Pfeiltaste sie wieder aus. Code: `apps/client/src/touch.ts`.
+
 ## Spielmodi und Rennfeeling
 
 - **Rennen:** immer 4 Runden mit 6 Fahrern, also du gegen 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.

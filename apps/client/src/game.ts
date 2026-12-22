@@ -36,6 +36,7 @@ import { TrackView } from "./render/trackView";
 import { WindLines } from "./render/windLines";
 import { getTrack } from "./tracks";
 import { Keyboard } from "./input";
+import { mergeInputs, TouchControls } from "./touch";
 import { Hud } from "./ui/hud";
 import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
 import { paintOf, tuningOf } from "./profile";
@@ -88,6 +89,7 @@ const RIVALS = [
 
 export class Game {
   readonly keyboard = new Keyboard();
+  private touch = new TouchControls();
   onRaceEnd: ((world: World, playerId: number) => void) | null = null;
   onPauseRequest: (() => void) | null = null;
 
@@ -149,19 +151,17 @@ export class Game {
     this.scene.add(this.skid.group, this.wind.mesh, this.backdrop.mesh);
     this.scene.fog = this.backdrop.fog;
 
-    this.hud = new Hud(ui, () => this.toggleView());
+    this.hud = new Hud(ui, this.touch.root, {
+      toggleView: () => this.toggleView(),
+      reset: () => this.resetPlayer(),
+      pause: () => this.requestPause(),
+    });
 
     window.addEventListener("resize", () => this.resize());
     this.resize();
 
-    this.keyboard.on("KeyR", () => {
-      if (this.mode !== "race" || this.paused || !this.world) return;
-      const me = this.world.racers[this.playerId];
-      if (this.world.phase === "racing" && !me.finished) resetRacer(this.world, me);
-    });
-    this.keyboard.on("Escape", () => {
-      if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
-    });
+    this.keyboard.on("KeyR", () => this.resetPlayer());
+    this.keyboard.on("Escape", () => this.requestPause());
     this.keyboard.on("KeyC", () => {
       if (this.mode === "race" && !this.ended) this.toggleView();
     });
@@ -204,6 +204,17 @@ export class Game {
     sc.right = sc.top = half;
     sc.updateProjectionMatrix();
     this.hud.setView(this.view);
+  }
+
+  /** Puts the player back on the track (R or the button on touch screens). */
+  private resetPlayer(): void {
+    if (this.mode !== "race" || this.paused || !this.world) return;
+    const me = this.world.racers[this.playerId];
+    if (this.world.phase === "racing" && !me.finished) resetRacer(this.world, me);
+  }
+
+  private requestPause(): void {
+    if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
   }
 
   toggleView(): void {
@@ -303,6 +314,7 @@ export class Game {
     this.newRecord = false;
     this.world = world;
     this.playerId = playerId;
+    this.touch.release();
     this.skid.clear();
     this.acc = 0;
     this.finishTimer = -1;
@@ -435,13 +447,14 @@ export class Game {
   private suspended = false;
 
   setPaused(on: boolean): void {
+    this.touch.release();
     this.paused = on;
     this.last = performance.now();
   }
 
   private tick(): void {
     const w = this.world!;
-    const inputs = this.playerId >= 0 ? { [this.playerId]: this.keyboard.read() } : {};
+    const inputs = this.playerId >= 0 ? { [this.playerId]: mergeInputs([this.keyboard.read(), this.touch.read()]) } : {};
     stepWorld(w, inputs, DT);
     this.skid.update(w.racers);
 

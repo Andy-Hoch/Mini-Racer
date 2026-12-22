@@ -23,22 +23,24 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
   slider.step = "0.01";
   slider.value = String(zoomOf(view));
   const ends = el("div", "range-ends", "<span>Nah</span><span>Weit</span>");
-  const value = el("div", "hint");
+  const value = el("span");
+  const hint = el("div", "hint");
+  hint.append(value, el("span", "keys-only", " Im Rennen geht das auch mit dem Mausrad."));
   const show = () => {
     if (view === "chase") {
-      value.textContent = "Wie weit die Kamera hinter deinem Auto fährt. Im Rennen geht das auch mit dem Mausrad.";
+      value.textContent = "Wie weit die Kamera hinter deinem Auto fährt.";
       return;
     }
     const z = Number(slider.value);
     // Visible strip from top to bottom of a landscape screen with the car standing still.
-    value.textContent = `Im Stand siehst du etwa ${Math.round(92 * z * 0.65)} m der Strecke von oben nach unten. Im Rennen geht das auch mit dem Mausrad.`;
+    value.textContent = `Im Stand siehst du etwa ${Math.round(92 * z * 0.65)} m der Strecke von oben nach unten.`;
   };
   slider.oninput = () => {
     setZoom(Number(slider.value));
     show();
   };
   show();
-  field.append(label, slider, ends, value);
+  field.append(label, slider, ends, hint);
 
   const row = el("div", "btn-row");
   const reset = el("button", "btn", "Standard");

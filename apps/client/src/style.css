@@ -22,15 +22,22 @@ body {
   background: #6fb04a;
   font-family: var(--font);
   color: var(--ink);
+  -webkit-user-select: none;
   user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  /* No double-tap zoom, no pull-to-refresh. */
+  touch-action: manipulation;
+  overscroll-behavior: none;
 }
 
 #scene {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  /* Not 100vh: on phones that includes the strip behind the address bar. */
+  width: 100%;
+  height: 100%;
   display: block;
+  touch-action: none;
 }
 
 #ui {
@@ -39,7 +46,9 @@ body {
   pointer-events: none;
 }
 
-.hidden {
+.hidden,
+html.touch .keys-only,
+html:not(.touch) .touch-only {
   display: none !important;
 }
 
@@ -57,6 +66,8 @@ body {
 }
 
 .screen.menu {
+  /* Keeps its sticky header and start button below the settings dialog. */
+  isolation: isolate;
   justify-content: flex-start;
   background: linear-gradient(90deg, rgba(20, 26, 20, 0.45), rgba(20, 26, 20, 0) 70%);
 }
@@ -73,6 +84,7 @@ body {
   padding: 22px 24px;
   width: min(640px, 100%);
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   overflow-y: auto;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.3), 0 0 0 3px rgba(29, 34, 48, 0.85);
 }
@@ -748,6 +760,226 @@ button {
   }
 }
 
+/* ---------- Touch controls ---------- */
+
+.touch-pads,
+.hud-tool {
+  display: none;
+}
+
+html.touch .touch-pads {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  /* The pads reach the screen edge, so a thumb resting there still counts. */
+  padding: 0;
+  text-shadow: none;
+}
+
+.touch-pad {
+  display: flex;
+  gap: 8px;
+  flex: 0 1 270px;
+  padding: 20px 14px calc(18px + env(safe-area-inset-bottom));
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-key {
+  flex: 1;
+  height: clamp(84px, 26vh, 116px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 20px;
+  border: 3px solid rgba(255, 255, 255, 0.55);
+  background: rgba(29, 34, 48, 0.42);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 900;
+  pointer-events: none;
+}
+
+.touch-key svg {
+  width: 44px;
+  height: 44px;
+}
+
+.touch-key.right svg {
+  transform: scaleX(-1);
+}
+
+.touch-key.on {
+  background: rgba(29, 34, 48, 0.85);
+  border-color: #fff;
+}
+
+.touch-key.gas.on {
+  background: #2fb36b;
+}
+
+.touch-key.brake.on {
+  background: var(--accent);
+}
+
+html.touch .hud-help {
+  display: none;
+}
+
+html.touch .hud-map {
+  width: 110px;
+  height: 110px;
+}
+
+/* Pause, reset and view: below the map upright, next to it sideways. */
+html.touch .hud-tools {
+  position: absolute;
+  right: 16px;
+  top: 134px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+html.touch .hud-view {
+  position: static;
+}
+
+html.touch .hud-tool {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(29, 34, 48, 0.72);
+  color: #fff;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+html.touch .hud-tool:active {
+  background: rgba(29, 34, 48, 0.95);
+}
+
+html.touch .hud-tool:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.hud-tool svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* The pedals sit where the speed used to be. */
+html.touch .hud-speed {
+  right: auto;
+  left: 50%;
+  bottom: calc(150px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  font-size: 34px;
+}
+
+/* Upright there is no room for the name of the view: the big messages need the middle. */
+@media (orientation: portrait) {
+  html.touch .hud-view {
+    width: 48px;
+    min-height: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+  html.touch .hud-view span {
+    display: none;
+  }
+  html.touch .hud-center .count {
+    font-size: min(120px, 28vw);
+  }
+}
+
+@media (orientation: landscape) {
+  html.touch .hud-tools {
+    right: 136px;
+    top: 14px;
+    flex-direction: row;
+  }
+  html.touch .hud-tools .hud-view {
+    min-height: 48px;
+  }
+  html.touch .hud-speed {
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Phones held sideways: little height, so the box with the times gets smaller. */
+@media (orientation: landscape) and (max-height: 480px) {
+  html.touch .hud-tl {
+    padding: 6px 12px 8px;
+    min-width: 160px;
+  }
+  html.touch .hud-place {
+    font-size: 34px;
+  }
+  html.touch .hud-lap {
+    font-size: 15px;
+    margin: 0 0 2px;
+  }
+  html.touch .hud-times div {
+    font-size: 12px;
+  }
+  html.touch .hud-center {
+    font-size: 34px;
+  }
+  html.touch .hud-center .count {
+    font-size: 96px;
+  }
+}
+
+/* Small phones held upright: the times must not cover the map, tables and titles must fit. */
+@media (orientation: portrait) and (max-width: 360px) {
+  html.touch .panel.narrow {
+    padding: 18px 14px;
+  }
+  html.touch .panel.narrow h2 {
+    font-size: 29px;
+  }
+  html.touch .standings {
+    font-size: 12px;
+  }
+  html.touch .standings :is(th, td) {
+    padding-inline: 3px;
+  }
+  html.touch .hud-tl {
+    padding: 8px 10px;
+    min-width: 154px;
+  }
+  html.touch .hud-place {
+    font-size: 32px;
+  }
+  html.touch .hud-times div {
+    font-size: 12px;
+  }
+  html.touch .hud-center {
+    top: 34%;
+    font-size: 30px;
+  }
+  html.touch .hud-center small {
+    font-size: 16px;
+  }
+  html.touch .hud-warn {
+    top: 42%;
+    font-size: 16px;
+  }
+  html.touch .touch-key {
+    font-size: 14px;
+  }
+}
+
 .lil-gui.root {
   pointer-events: auto;
   z-index: 10;
@@ -1346,7 +1578,8 @@ button {
   box-shadow: inset 0 0 0 2px #c98a12;
 }
 
-@media (max-width: 760px) {
+/* Not on phones held sideways: there the car and the panel only fit side by side. */
+@media (max-width: 760px) and (not ((orientation: landscape) and (max-height: 480px))) {
   .screen.workshop {
     flex-direction: column;
     overflow-y: auto;
@@ -1651,5 +1884,29 @@ button {
   }
   .rail.tracks .track {
     width: 170px;
+  }
+}
+
+/* Phones held sideways: header scrolls along and the bars get slimmer, so the cards have room. */
+@media (orientation: landscape) and (max-height: 480px) {
+  html.touch .menu-head {
+    position: static;
+    padding-block: 12px 10px;
+  }
+  html.touch .menu-head .tagline {
+    display: none;
+  }
+  html.touch .menu-head .xp-meter {
+    margin-top: 8px;
+  }
+  html.touch .menu-start {
+    padding-block: 8px 10px;
+  }
+  html.touch .menu-start .btn.big {
+    padding: 8px;
+    font-size: 19px;
+  }
+  html.touch .ws-side {
+    flex-basis: 50%;
   }
 }

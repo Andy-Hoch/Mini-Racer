@@ -9,6 +9,12 @@ export interface HudExtra {
   record: number | null;
 }
 
+export interface HudActions {
+  toggleView: () => void;
+  reset: () => void;
+  pause: () => void;
+}
+
 export class Hud {
   readonly root = el("div", "hud hidden");
   private place = el("div", "hud-place");
@@ -41,16 +47,39 @@ export class Hud {
   private mapOffX = 0;
   private mapOffY = 0;
 
-  constructor(parent: HTMLElement, onToggleView: () => void) {
+  constructor(parent: HTMLElement, touchPads: HTMLElement, actions: HudActions) {
     const tl = el("div", "hud-tl");
     tl.append(this.place, this.lap, this.times);
-    this.viewBtn.type = "button";
-    this.viewBtn.onclick = () => {
-      onToggleView();
-      // Give the keyboard back to driving.
-      this.viewBtn.blur();
+    const button = (b: HTMLButtonElement, action: () => void) => {
+      b.type = "button";
+      b.onclick = () => {
+        action();
+        // Give the keyboard back to driving.
+        b.blur();
+      };
+      // While one thumb holds a pedal, browsers send no click for a second finger. So a touch acts at once ...
+      b.addEventListener("pointerdown", (e) => e.pointerType === "touch" && action());
+      // ... and must not click as well.
+      b.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
+      return b;
     };
-    this.root.append(tl, this.mapCanvas, this.viewBtn, this.speed, this.center, this.warn, this.help);
+    // Keyboard drivers have R and Esc for these two; the stylesheet shows them on touch screens only.
+    const touchButton = (label: string, path: string, action: () => void) => {
+      const b = button(el("button", "hud-tool", `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`), action);
+      b.setAttribute("aria-label", label);
+      return b;
+    };
+    const tools = el("div", "hud-tools");
+    tools.append(
+      touchButton("Pause", '<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor"/>', actions.pause),
+      touchButton(
+        "Zurück auf die Strecke",
+        '<path d="M6.5 8.5A7 7 0 1 1 5 13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><path d="M3.5 3.5v7h7z" fill="currentColor"/>',
+        actions.reset,
+      ),
+      button(this.viewBtn, actions.toggleView),
+    );
+    this.root.append(touchPads, tl, this.mapCanvas, tools, this.speed, this.center, this.warn, this.help);
     this.warn.setAttribute("role", "alert");
     parent.append(this.root);
     this.mapCanvas.width = 360;

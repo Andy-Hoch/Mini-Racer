@@ -231,7 +231,7 @@ export function showMenu(
   const ttHint = el(
     "div",
     "field tt-hint",
-    "Allein auf der Strecke, so viele Runden du willst. Deine beste Runde fährt als Geist mit. Beenden mit <b>Esc</b>.",
+    "Allein auf der Strecke, so viele Runden du willst. Deine beste Runde fährt als Geist mit. Beenden mit <b class='keys-only'>Esc</b><b class='touch-only'>Pause</b>.",
   );
   const applyMode = () => {
     const tt = s.mode === "timeTrial";
@@ -268,9 +268,12 @@ export function showMenu(
   panel.append(
     el(
       "div",
-      "controls",
+      "controls keys-only",
       "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause · Mausrad: Zoom",
     ),
+  );
+  panel.append(
+    el("div", "controls touch-only", "Links lenken · rechts <b>Gas</b> und <b>Bremse</b> · Daumen in die Mitte: beides zugleich, für lange Drifts"),
   );
   // Start button, stays at the bottom while scrolling.
   const foot = el("div", "menu-start");
@@ -293,6 +296,11 @@ export function showMenu(
   }
   start.focus({ preventScroll: true });
   return close;
+}
+
+/** Focus for the Enter key. On phones without scrolling down to the button: the result comes first. */
+function focusButton(b: HTMLElement): void {
+  b.focus({ preventScroll: document.documentElement.classList.contains("touch") });
 }
 
 /** Coins earned, line by line, and the new balance. */
@@ -380,7 +388,7 @@ export function showResults(
   panel.append(row);
   screen.append(panel);
   root.append(screen);
-  again.focus();
+  focusButton(again);
 }
 
 /** End of a time-trial session: every lap, best lap, record. */
@@ -452,7 +460,7 @@ export function showTimeTrialResults(
   panel.append(row);
   screen.append(panel);
   root.append(screen);
-  again.focus();
+  focusButton(again);
 }
 
 export function showPause(

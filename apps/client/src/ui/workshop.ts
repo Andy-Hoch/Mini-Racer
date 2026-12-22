@@ -53,7 +53,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   const screen = el("div", "screen workshop");
   const stage = el("div", "ws-stage");
   const canvas = el("canvas", "ws-canvas");
-  const stageHint = el("div", "ws-hint", "Ziehen zum Drehen · Mausrad zum Zoomen");
+  const stageHint = el("div", "ws-hint", "Ziehen zum Drehen<span class='keys-only'> · Mausrad zum Zoomen</span>");
   stage.append(canvas, stageHint);
   const side = el("div", "ws-side");
   const head = el("div", "garage-head");

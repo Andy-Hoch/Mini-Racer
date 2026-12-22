@@ -75,13 +75,17 @@ export const KUECHE: TrackDef = {
     { kind: "mug", x: 23, y: 8 },
   ],
   scatter: {
-    seed: 21,
+    seed: 45,
     outside: 80,
     runoffObstacles: 6,
     kinds: ["noodle"],
-    decorKinds: ["noodle", "noodle", "noodle", "noodle", "spoon", "mug", "catBowl"],
+    decorKinds: ["noodle", "noodle", "noodle", "noodle", "spoon", "mug", "catBowl", "block"],
     margin: 1.5,
     scale: [0.9, 1.1],
-    loose: { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },
+    loose: [
+      { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },
+      // A few building blocks somebody left lying about.
+      { kinds: ["block"], count: 4, onRoad: true },
+    ],
   },
 };

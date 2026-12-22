@@ -133,10 +133,17 @@ export interface TrackDef {
     scale?: [number, number];
     /**
      * Extra loose things cars can push around: in the runoff, or (`onRoad`)
-     * lying at the road edge where the runoff is too narrow.
+     * lying at the road edge where the runoff is too narrow. Several groups
+     * are placed one after the other, so adding one leaves the others in place.
      */
-    loose?: { kinds: PropKind[]; count: number; onRoad?: boolean };
+    loose?: LooseGroup | LooseGroup[];
   };
+}
+
+export interface LooseGroup {
+  kinds: PropKind[];
+  count: number;
+  onRoad?: boolean;
 }
 
 export interface Gate {
@@ -824,31 +831,32 @@ function placeProps(t: Track): PlacedProp[] {
     placed++;
   }
   // Loose things last, with their own dice, so the rest of the layout stays put.
-  const lz = sc.loose;
-  if (lz && !lz.onRoad) placeRunoff(lz.kinds, lz.count, mulberry32(sc.seed + 977));
-  if (lz?.onRoad) {
-    const rnd = mulberry32(sc.seed + 977);
-    let placed = 0;
-    let guard = 0;
-    while (placed < lz.count && guard++ < 5000) {
-      const i = Math.floor(rnd() * t.count);
-      if (i < 15 || i > t.count - 25) continue;
-      const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
-      const scale = propScale(kind, smin + rnd() * (smax - smin));
-      const ext = propExtent(kind, scale);
-      const side = rnd() < 0.5 ? 1 : -1;
-      // Hugging one edge, so a car always fits past on the other side.
-      const off = (t.hw[i] - ext - 0.2 - rnd() * 1.2) * side;
-      if (t.hw[i] + Math.abs(off) - ext < 2 * 1.9 + 2) continue;
-      const x = t.xs[i] + t.nx[i] * off;
-      const y = t.ys[i] + t.ny[i] * off;
-      if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
-      if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
-      if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
-      out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
-      placed++;
+  [sc.loose ?? []].flat().forEach((lz, g) => {
+    if (!lz.onRoad) placeRunoff(lz.kinds, lz.count, mulberry32(sc.seed + 977 + g * 131));
+    if (lz.onRoad) {
+      const rnd = mulberry32(sc.seed + 977 + g * 131);
+      let placed = 0;
+      let guard = 0;
+      while (placed < lz.count && guard++ < 5000) {
+        const i = Math.floor(rnd() * t.count);
+        if (i < 15 || i > t.count - 25) continue;
+        const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
+        const scale = propScale(kind, smin + rnd() * (smax - smin));
+        const ext = propExtent(kind, scale);
+        const side = rnd() < 0.5 ? 1 : -1;
+        // Hugging one edge, so a car always fits past on the other side.
+        const off = (t.hw[i] - ext - 0.2 - rnd() * 1.2) * side;
+        if (t.hw[i] + Math.abs(off) - ext < 2 * 1.9 + 2) continue;
+        const x = t.xs[i] + t.nx[i] * off;
+        const y = t.ys[i] + t.ny[i] * off;
+        if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
+        if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
+        if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
+        out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
+        placed++;
+      }
     }
-  }
+  });
   return out;
 }
 

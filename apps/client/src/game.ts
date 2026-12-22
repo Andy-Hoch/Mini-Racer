@@ -38,10 +38,16 @@ import { Keyboard } from "./input";
 import { mergeInputs, TouchControls } from "./touch";
 import { Hud } from "./ui/hud";
 import type { Run } from "./runs";
-import { formatTime } from "./ui/format";
+import { esc, formatTime } from "./ui/format";
 
 export { DIFFICULTY };
 export type { Difficulty, GameMode };
+
+/** Whose ghost it is, if not your own. */
+export interface GhostRival {
+  name: string;
+  car: string;
+}
 
 export interface RaceSettings {
   mode: GameMode;
@@ -94,6 +100,8 @@ export class Game {
   // Time trial: the best lap drives along.
   private ghost: GhostLap | null = null;
   private ghostView: CarView | null = null;
+  /** Somebody else's best lap drives along: it stays, however fast you are. */
+  private rival: GhostRival | null = null;
   /** Record (track + car) at the start of the session, for the HUD and deltas. */
   private record: number | null = null;
   /** True once the player set a new record in this session. */
@@ -319,7 +327,7 @@ export class Game {
   }
 
   /** Starts a single-player run. `record` and `ghost`: the best lap so far. */
-  startRun(s: RaceSettings, { setup }: Run, record: number | null, ghost: GhostLap | null): void {
+  startRun(s: RaceSettings, { setup }: Run, record: number | null, ghost: GhostLap | null, rival: GhostRival | null = null): void {
     const run = new SoloRun(setup, this.loadTrack(setup.trackId));
     this.lastSettings = s;
     this.mode = "race";
@@ -328,13 +336,14 @@ export class Game {
     this.run = run;
     this.record = record;
     this.ghost = ghost;
+    this.rival = ghost && rival;
     this.ensureGhostView();
     this.hud.show(true);
   }
 
   private ensureGhostView(): void {
     if (this.ghostView || !this.ghost || !this.run) return;
-    const { carId, tuning } = this.run.setup;
+    const { carId, tuning } = this.rival ? { carId: this.rival.car, tuning: NO_TUNING } : this.run.setup;
     this.ghostView = new CarView(carById(carId).shape, 0xffffff, tuning);
     this.ghostView.makeGhost();
     this.ghostView.group.visible = false;
@@ -355,14 +364,17 @@ export class Game {
     }
     const tt = s.mode === "timeTrial";
     const best = this.run!.ghost.best;
-    if (tt && best && (!this.ghost || best.lapTime < this.ghost.lapTime)) {
+    if (tt && best && !this.rival && (!this.ghost || best.lapTime < this.ghost.lapTime)) {
       this.ghost = best;
       this.ensureGhostView();
     }
 
     let sub = "";
     if (isRecord) sub = "<small>Neuer Rekord!</small>";
-    else if (tt && before !== null) sub = `<small>+${(last - before).toFixed(2)} s</small>`;
+    else if (tt && this.rival && this.ghost) {
+      const gap = last - this.ghost.lapTime;
+      sub = `<small>${gap < 0 ? "−" : "+"}${Math.abs(gap).toFixed(2)} s auf ${esc(this.rival.name)}</small>`;
+    } else if (tt && before !== null) sub = `<small>+${(last - before).toFixed(2)} s</small>`;
     else if (last <= me.bestLap + 1e-9 && me.lapTimes.length > 1) sub = "<small>Schnellste Runde!</small>";
     if (final) return;
     const head = tt ? formatTime(last) : me.lap === w.totalLaps ? "Letzte Runde!" : `Runde ${me.lap}`;

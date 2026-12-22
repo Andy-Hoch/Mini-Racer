@@ -155,3 +155,29 @@ describe("Rennen", () => {
     expect(done.profile.coins).toBe(START_COINS);
   });
 });
+
+describe("Bestenliste", () => {
+  it("zählt pro Fahrer die beste Runde, filtert nach Auto und zeigt die eigene Zeile", async () => {
+    const track = trackKey(TRACKS[0]);
+    const put = db.prepare("INSERT INTO records (user_id, track, car, time, ghost, at) VALUES (?, ?, ?, ?, ?, ?)");
+    const drivers: number[] = [];
+    for (let i = 0; i < 52; i++) {
+      const id = Number(db.prepare("INSERT INTO users (name, coins, created_at, seen_at) VALUES (?, 0, 0, 0)").run(`F${i}`).lastInsertRowid);
+      put.run(id, track, "flitzer", 20 + i, `{"von":${id}}`, i);
+      drivers.push(id);
+    }
+    put.run(drivers[3], track, "rakete", 10, "{}", 99);
+    const { id } = await p.join();
+    put.run(id, track, "flitzer", 500, "{}", 100);
+
+    const url = `/leaderboards/${encodeURIComponent(track)}`;
+    const all = (await p.call("GET", url)).body;
+    expect(all.entries).toHaveLength(50);
+    expect(all.entries[0]).toEqual({ rank: 1, userId: drivers[3], name: "F3", car: "rakete", time: 10 });
+    expect(all.entries.filter((e: { userId: number }) => e.userId === drivers[3])).toHaveLength(1);
+    expect(all.me).toMatchObject({ rank: 53, userId: id });
+    expect((await p.call("GET", `${url}?car=flitzer`)).body.entries[0]).toMatchObject({ name: "F0", rank: 1 });
+    expect((await p.call("GET", `${url}?car=rakete`)).body).toMatchObject({ entries: [{ name: "F3" }], me: null });
+    expect((await p.call("GET", `/ghosts/${encodeURIComponent(track)}/flitzer?user=${drivers[0]}`)).body).toEqual({ von: drivers[0] });
+  });
+});

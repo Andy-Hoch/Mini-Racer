@@ -2020,3 +2020,66 @@ html.touch .hud-speed {
   top: calc(8px + env(safe-area-inset-top));
   background: var(--accent-dark);
 }
+
+/* ---------- Leaderboard ---------- */
+
+.track-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 6px;
+}
+
+.track-head .field-label {
+  margin: 0;
+}
+
+.picks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+  text-align: left;
+}
+
+.board {
+  display: grid;
+  gap: 6px;
+  max-height: 46vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 34px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.board-row.me {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.board-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+
+.board-row small {
+  display: block;
+  color: var(--muted);
+}
+
+.board-row .time {
+  font-variant-numeric: tabular-nums;
+}
+
+.board-gap {
+  color: var(--muted);
+  text-align: center;
+}

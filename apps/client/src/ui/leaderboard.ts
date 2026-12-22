@@ -1,0 +1,75 @@
+import type { LeaderboardEntry } from "@mini-racer/protocol";
+import { CARS, carById, TRACKS } from "@mini-racer/sim";
+import { getProfile, trackUnlocked } from "../profile";
+import { loadLeaderboard } from "../records";
+import { button, dialog } from "./dialog";
+import { el, esc, formatTime } from "./format";
+
+/** Best laps of all drivers on a track. `onRace` starts a time trial against a driver's ghost; false: it did not start. */
+export function showLeaderboard(root: HTMLElement, startTrack: string, onRace: (rival: LeaderboardEntry) => Promise<boolean>): void {
+  const d = dialog(root, "Bestenliste", () => d.close());
+  let trackId = startTrack;
+  let car: string | null = null;
+
+  const pick = (label: string, options: [string, string][], value: string, onPick: (v: string) => void) => {
+    const box = el("label", "pick");
+    box.append(el("span", "field-label", label));
+    const select = el("select", "text-input");
+    for (const [v, text] of options) select.append(new Option(text, v, false, v === value));
+    select.onchange = () => {
+      onPick(select.value);
+      void load();
+    };
+    box.append(select);
+    return box;
+  };
+  const picks = el("div", "picks");
+  picks.append(
+    pick("Strecke", TRACKS.map((t) => [t.id, t.name]), trackId, (v) => (trackId = v)),
+    pick("Auto", [["", "Alle Autos"], ...CARS.map((c) => [c.id, c.name] as [string, string])], "", (v) => (car = v || null)),
+  );
+  const list = el("div", "board");
+  const hint = el("p", "hint");
+  hint.setAttribute("role", "status");
+
+  const row = (e: LeaderboardEntry) => {
+    const mine = e.userId === getProfile().id;
+    const r = el("div", `board-row${mine ? " me" : ""}`);
+    r.innerHTML = `<b>${e.rank}</b><span>${esc(e.name)}<small>${carById(e.car).name}</small></span><b class="time">${formatTime(e.time)}</b>`;
+    if (trackUnlocked(trackId)) {
+      const go = button("Geist", "small", async () => {
+        go.disabled = true;
+        if (await onRace(e)) d.close();
+        else go.disabled = false;
+      });
+      go.title = `Zeitfahren gegen den Geist von ${e.name}`;
+      go.setAttribute("aria-label", go.title);
+      r.append(go);
+    }
+    return r;
+  };
+
+  let asked = 0;
+  const load = async () => {
+    const turn = ++asked;
+    hint.textContent = "Lädt …";
+    try {
+      const { entries, me } = await loadLeaderboard(trackId, car);
+      if (turn !== asked) return;
+      list.replaceChildren(...entries.map(row));
+      if (me && !entries.some((e) => e.userId === me.userId)) list.append(el("div", "board-gap", "…"), row(me));
+      hint.textContent = !entries.length
+        ? "Hier ist noch niemand eine Runde gefahren."
+        : trackUnlocked(trackId)
+          ? "„Geist“ startet ein Zeitfahren gegen diese Runde, mit deinem gewählten Auto."
+          : "Diese Strecke ist bei dir noch gesperrt.";
+    } catch (e) {
+      if (turn !== asked) return;
+      list.replaceChildren();
+      hint.textContent = (e as Error).message;
+    }
+  };
+
+  d.panel.append(picks, list, hint, button("Fertig", "primary", () => d.close()));
+  void load();
+}

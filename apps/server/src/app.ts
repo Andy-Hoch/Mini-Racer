@@ -145,8 +145,12 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           return runs.start(req.userId, req.body as unknown as StartRunRequest);
         });
         own.post<Body & { Params: { id: string } }>("/runs/:id/finish", async (req) => runs.finish(req.userId, req.params.id, req.body?.log));
-        own.get<{ Params: { track: string; car: string } }>("/ghosts/:track/:car", async (req, reply) => {
-          const ghost = records.ghost(req.userId, req.params.track, req.params.car);
+        own.get<{ Params: { track: string }; Querystring: { car?: string } }>("/leaderboards/:track", async (req) =>
+          records.leaderboard(req.userId, req.params.track, req.query.car || null),
+        );
+        // Without a driver: your own ghost.
+        own.get<{ Params: { track: string; car: string }; Querystring: { user?: string } }>("/ghosts/:track/:car", async (req, reply) => {
+          const ghost = records.ghost(Number(req.query.user) || req.userId, req.params.track, req.params.car);
           return ghost ? reply.type("application/json").send(ghost) : reply.status(204).send();
         });
       });

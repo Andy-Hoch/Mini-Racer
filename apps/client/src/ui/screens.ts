@@ -97,10 +97,11 @@ export interface MenuActions {
   onSettings: () => void;
   onView: (view: ViewMode) => void;
   onAccount: () => void;
+  onLeaderboard: (trackId: string, carId: string) => void;
 }
 
 /** The start page. Returns a function that closes it. */
-export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount }: MenuActions): () => void {
+export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onLeaderboard }: MenuActions): () => void {
   const s = loadSettings();
   const screen = el("div", "screen menu");
   const panel = el("div", "panel menu-panel");
@@ -188,7 +189,12 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   panel.append(carRail.wrap);
 
   // Tracks: one row of little maps, each in the style of its track.
-  panel.append(el("div", "field-label spaced", "Strecke"));
+  const trackHead = el("div", "track-head", '<div class="field-label">Strecke</div>');
+  const board = el("button", "btn small", "🏆 Bestenliste");
+  board.type = "button";
+  board.onclick = () => onLeaderboard(s.trackId, s.carId);
+  trackHead.append(board);
+  panel.append(trackHead);
   const trackRail = rail("tracks");
   const renderTracks = () => {
     trackRail.row.innerHTML = "";

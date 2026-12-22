@@ -75,6 +75,21 @@ export interface SecuredAccount {
   recoveryCode: string;
 }
 
+export interface LeaderboardEntry {
+  rank: number;
+  userId: number;
+  name: string;
+  car: string;
+  time: number;
+}
+
+/** Best lap per driver on one track, fastest first. */
+export interface Leaderboard {
+  entries: LeaderboardEntry[];
+  /** The asking player's own line, also when it is further down. */
+  me: LeaderboardEntry | null;
+}
+
 /** Codes the client reacts to; everything else just shows `message`. */
 export type ApiErrorCode = "unauthorized" | "version" | "run_void" | "invalid" | "conflict" | "busy" | "rate" | "server";
 

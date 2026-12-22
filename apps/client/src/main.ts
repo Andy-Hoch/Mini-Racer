@@ -1,5 +1,5 @@
 import "./style.css";
-import type { FinishedRun } from "@mini-racer/protocol";
+import type { FinishedRun, LeaderboardEntry } from "@mini-racer/protocol";
 import { newlyUnlocked, runResult, type GhostLap } from "@mini-racer/sim";
 import { Game, type RaceSettings } from "./game";
 import { isOnline, onConnection, ServerError } from "./net/api";
@@ -9,6 +9,7 @@ import { finishRun, sendPending, startRun, type Run } from "./runs";
 import { dropOldSaves } from "./storage";
 import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
+import { showLeaderboard } from "./ui/leaderboard";
 import { el } from "./ui/format";
 import { showWorkshop } from "./ui/workshop";
 import { showSettings } from "./ui/settings";
@@ -22,7 +23,7 @@ let paused = false;
 let closeMenu: (() => void) | null = null;
 
 /** The single-player run on the track and how things stood before it. */
-let current: { run: Run; record: number | null; xp: number; sent: Promise<FinishedRun> | null } | null = null;
+let current: { run: Run; record: number | null; xp: number; sent: Promise<FinishedRun> | null; rival?: LeaderboardEntry } | null = null;
 
 function menu(): void {
   game.startAttract();
@@ -40,6 +41,15 @@ function showMenuOnly(): void {
     onGarage: garage,
     onSettings: () => showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
     onView: (view) => game.setView(view),
+    onLeaderboard: (trackId, carId) =>
+      showLeaderboard(ui, trackId, async (rival) => {
+        // Against a ghost you drive the car picked in the menu.
+        const s: RaceSettings = { ...loadSettings(), mode: "timeTrial", trackId, carId };
+        if (!(await start(s, rival))) return false;
+        closeMenu?.();
+        closeMenu = null;
+        return true;
+      }),
     onAccount: () => (isSignedIn() ? showAccount(ui, enter) : enter()),
   });
 }
@@ -66,15 +76,15 @@ function askReload(): void {
 
 let starting = false;
 /** Starts a single-player run. False when the server says no. */
-async function start(s: RaceSettings): Promise<boolean> {
+async function start(s: RaceSettings, rival?: LeaderboardEntry): Promise<boolean> {
   if (starting) return false;
   starting = true;
   try {
     const run = await startRun(s);
     const record = getRecord(s.trackId, s.carId);
-    const ghost: GhostLap | null = s.mode === "timeTrial" ? await loadGhost(s.trackId, s.carId) : null;
-    current = { run, record, xp: getProfile().xp, sent: null };
-    game.startRun(s, run, record, ghost);
+    const ghost: GhostLap | null = s.mode === "timeTrial" ? await loadGhost(s.trackId, s.carId, rival) : null;
+    current = { run, record, xp: getProfile().xp, sent: null, rival };
+    game.startRun(s, run, record, ghost, rival);
     if (!run.id) notice(ui, "Training ohne Verbindung: Münzen, EP und Rekorde zählen nicht.");
     return true;
   } catch (e) {
@@ -88,7 +98,7 @@ async function start(s: RaceSettings): Promise<boolean> {
 }
 
 async function restart(): Promise<void> {
-  if (!(await start(game.currentSettings!))) menu();
+  if (!(await start(game.currentSettings!, current?.rival))) menu();
 }
 
 /** Sends the run on the track to the server (once). */

@@ -1,4 +1,5 @@
 import { decodeGhost, trackKey, TRACKS, type GhostLap } from "@mini-racer/sim";
+import type { Leaderboard, LeaderboardEntry } from "@mini-racer/protocol";
 import { api } from "./net/api";
 import { getProfile } from "./profile";
 
@@ -21,11 +22,15 @@ export function getTrackRecord(track: string): { time: number; car: string } | n
   return best;
 }
 
-/** Your own best lap to race against, or null (also when the server cannot be reached). */
-export async function loadGhost(track: string, car: string): Promise<GhostLap | null> {
-  if (getRecord(track, car) === null) return null;
+export function loadLeaderboard(track: string, car: string | null): Promise<Leaderboard> {
+  return api("GET", `/leaderboards/${encodeURIComponent(keyOf(track))}${car ? `?car=${car}` : ""}`);
+}
+
+/** The best lap to race against (your own, or `rival`'s), or null (also when the server cannot be reached). */
+export async function loadGhost(track: string, car: string, rival?: LeaderboardEntry): Promise<GhostLap | null> {
+  if (!rival && getRecord(track, car) === null) return null;
   try {
-    const g = await api<object | null>("GET", `/ghosts/${encodeURIComponent(keyOf(track))}/${car}`);
+    const g = await api<object | null>("GET", `/ghosts/${encodeURIComponent(keyOf(track))}/${rival?.car ?? car}${rival ? `?user=${rival.userId}` : ""}`);
     return g && decodeGhost(JSON.stringify(g));
   } catch {
     return null;

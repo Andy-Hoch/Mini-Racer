@@ -187,18 +187,54 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
 };
 
 /**
+ * Trimmed sizes: some things read as too big next to the cars. The factor goes
+ * into the placed prop's scale, so the model and its collision shape always
+ * shrink together. Roofs you drive under (table, tub, doll's house, tape
+ * tunnel) keep their size: the road has to fit between their legs.
+ */
+export const PROP_SIZE: Partial<Record<PropKind, number>> = {
+  // kids' room
+  toybox: 0.75,
+  teddy: 0.88,
+  // kitchen
+  fridge: 0.8,
+  mug: 0.8,
+  mugTipped: 0.75,
+  catBowl: 0.85,
+  // desk
+  books: 0.72,
+  pencilCup: 0.85,
+  eraser: 0.85,
+  // bathroom
+  duck: 0.85,
+  shampoo: 0.8,
+  // christmas
+  present: 0.8,
+  ornament: 0.8,
+  // park
+  oak: 0.85,
+  rock: 0.85,
+};
+
+/** Final scale of a prop: its own scale times the trimmed size of its kind. */
+export function propScale(kind: PropKind, scale = 1): number {
+  return scale * (PROP_SIZE[kind] ?? 1);
+}
+
+/**
  * Props with a roof you drive under. Their roof parts are never faded out,
  * so cars underneath are hidden (opacity < 1 lets them shimmer through).
+ * `under` is the opacity it fades to while a car drives beneath it.
  */
-export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number }>> = {
+export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number; under?: number }>> = {
   dollhouse: { opacity: 1 },
   kitchenTable: { opacity: 0.88 },
   tapeTunnel: { opacity: 1 },
-  bathtub: { opacity: 1 },
+  bathtub: { opacity: 1, under: 0.45 },
   pineBranches: { opacity: 0.78 },
 };
 
-/** How far a prop reaches from its centre (for placing it away from the road). */
+/** How far a prop reaches from its centre at its final scale (for placing it away from the road). */
 export function propExtent(kind: PropKind, scale = 1): number {
   const shape = PROP_SHAPES[kind];
   if (!shape.length) return 2 * scale;

@@ -2,7 +2,7 @@ import { SpatialGrid, type StaticCircle, type WallSegment } from "./collision";
 import { mulberry32, type Vec2 } from "./math";
 import type { SurfaceId } from "./physics";
 import { isDynamic } from "./dynamics";
-import { PROP_SHAPES, propExtent, type PropKind } from "./props";
+import { PROP_SHAPES, propExtent, propScale, type PropKind } from "./props";
 
 /**
  * Where something sits: either absolute (x, y) or relative to the track:
@@ -133,10 +133,17 @@ export interface TrackDef {
     scale?: [number, number];
     /**
      * Extra loose things cars can push around: in the runoff, or (`onRoad`)
-     * lying at the road edge where the runoff is too narrow.
+     * lying at the road edge where the runoff is too narrow. Several groups
+     * are placed one after the other, so adding one leaves the others in place.
      */
-    loose?: { kinds: PropKind[]; count: number; onRoad?: boolean };
+    loose?: LooseGroup | LooseGroup[];
   };
+}
+
+export interface LooseGroup {
+  kinds: PropKind[];
+  count: number;
+  onRoad?: boolean;
 }
 
 export interface Gate {
@@ -231,9 +238,10 @@ export const SAMPLE_SPACING = 2;
 /**
  * Turns a polygon of corners into control points with round corners of
  * radius `r`: straight sides, proper arcs. Starts in the middle of the
- * first side so the start line sits on a straight.
+ * first side so the start line sits on a straight. `wide` gives single
+ * corners (by index) their own radius; those may use up the straight ahead.
  */
-export function roundCorners(corners: [number, number][], r: number): [number, number][] {
+export function roundCorners(corners: [number, number][], r: number, wide: Record<number, number> = {}): [number, number][] {
   const n = corners.length;
   const out: [number, number][] = [];
   const [ax, ay] = corners[0];
@@ -260,7 +268,9 @@ export function roundCorners(corners: [number, number][], r: number): [number, n
       out.push([P[0], P[1]]);
       continue;
     }
-    const tLen = Math.min(r * Math.tan(theta / 2), l1 * 0.48, l2 * 0.48);
+    const own = wide[k % n];
+    const share = own ? 0.9 : 0.48;
+    const tLen = Math.min((own ?? r) * Math.tan(theta / 2), l1 * share, l2 * share);
     const R = tLen / Math.tan(theta / 2);
     const sx = P[0] - d1x * tLen;
     const sy = P[1] - d1y * tLen;
@@ -281,10 +291,11 @@ export function roundCorners(corners: [number, number][], r: number): [number, n
  * Like roundCorners, but every corner can carry its own [hw, runoff] which is
  * copied onto the generated points (for square tracks with narrow sections).
  */
-export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: number): TrackPoint[] {
+export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: number, wide: Record<number, number> = {}): TrackPoint[] {
   const pts = roundCorners(
     corners.map((c) => [c[0], c[1]]),
     r,
+    wide,
   );
   const n = corners.length;
   // Width of each generated point: from the nearest corner.
@@ -298,6 +309,8 @@ export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: 
         best = k;
       }
     }
+    // A wide bend keeps its width all the way round (no kink where the road narrows).
+    for (const k in wide) if (Math.hypot(corners[k][0] - x, corners[k][1] - y) <= wide[k] * 1.01) best = Number(k);
     const c = corners[best];
     return [x, y, c[2] ?? hw, c[3] ?? ro] as TrackPoint;
   });
@@ -761,7 +774,7 @@ function placeProps(t: Track): PlacedProp[] {
   for (const p of def.props ?? []) {
     const pos = resolvePlacement(t, p);
     const yaw = (p.yaw ?? 0) + pos.baseYaw;
-    const scale = p.scale ?? 1;
+    const scale = propScale(p.kind, p.scale);
     const reachable = corridorClearance(t, pos.x, pos.y) < propExtent(p.kind, scale) + 0.5;
     out.push(makeProp(p.kind, pos.x, pos.y, yaw, scale, reachable, p.island ?? false));
   }
@@ -781,7 +794,7 @@ function placeProps(t: Track): PlacedProp[] {
       const i = Math.floor(rnd() * t.count);
       if (i < 12 || i > t.count - 25) continue;
       const kind = kinds[Math.floor(rnd() * kinds.length)];
-      const scale = smin + rnd() * (smax - smin);
+      const scale = propScale(kind, smin + rnd() * (smax - smin));
       const ext = propExtent(kind, scale);
       const side = rnd() < 0.5 ? 1 : -1;
       const lo = t.hw[i] + 1.2 + ext;
@@ -810,7 +823,7 @@ function placeProps(t: Track): PlacedProp[] {
     const x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
     const y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
     const kind = pick(decor);
-    const scale = smin + rng() * (smax - smin) * 1.4;
+    const scale = propScale(kind, smin + rng() * (smax - smin) * 1.4);
     const ext = propExtent(kind, scale);
     if (corridorClearance(t, x, y) < sc.margin + ext) continue;
     if (out.some((o) => Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
@@ -818,31 +831,32 @@ function placeProps(t: Track): PlacedProp[] {
     placed++;
   }
   // Loose things last, with their own dice, so the rest of the layout stays put.
-  const lz = sc.loose;
-  if (lz && !lz.onRoad) placeRunoff(lz.kinds, lz.count, mulberry32(sc.seed + 977));
-  if (lz?.onRoad) {
-    const rnd = mulberry32(sc.seed + 977);
-    let placed = 0;
-    let guard = 0;
-    while (placed < lz.count && guard++ < 5000) {
-      const i = Math.floor(rnd() * t.count);
-      if (i < 15 || i > t.count - 25) continue;
-      const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
-      const scale = smin + rnd() * (smax - smin);
-      const ext = propExtent(kind, scale);
-      const side = rnd() < 0.5 ? 1 : -1;
-      // Hugging one edge, so a car always fits past on the other side.
-      const off = (t.hw[i] - ext - 0.2 - rnd() * 1.2) * side;
-      if (t.hw[i] + Math.abs(off) - ext < 2 * 1.9 + 2) continue;
-      const x = t.xs[i] + t.nx[i] * off;
-      const y = t.ys[i] + t.ny[i] * off;
-      if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
-      if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
-      if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
-      out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
-      placed++;
+  [sc.loose ?? []].flat().forEach((lz, g) => {
+    if (!lz.onRoad) placeRunoff(lz.kinds, lz.count, mulberry32(sc.seed + 977 + g * 131));
+    if (lz.onRoad) {
+      const rnd = mulberry32(sc.seed + 977 + g * 131);
+      let placed = 0;
+      let guard = 0;
+      while (placed < lz.count && guard++ < 5000) {
+        const i = Math.floor(rnd() * t.count);
+        if (i < 15 || i > t.count - 25) continue;
+        const kind = lz.kinds[Math.floor(rnd() * lz.kinds.length)];
+        const scale = propScale(kind, smin + rnd() * (smax - smin));
+        const ext = propExtent(kind, scale);
+        const side = rnd() < 0.5 ? 1 : -1;
+        // Hugging one edge, so a car always fits past on the other side.
+        const off = (t.hw[i] - ext - 0.2 - rnd() * 1.2) * side;
+        if (t.hw[i] + Math.abs(off) - ext < 2 * 1.9 + 2) continue;
+        const x = t.xs[i] + t.nx[i] * off;
+        const y = t.ys[i] + t.ny[i] * off;
+        if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
+        if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
+        if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
+        out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
+        placed++;
+      }
     }
-  }
+  });
   return out;
 }
 

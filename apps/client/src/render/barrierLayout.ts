@@ -59,7 +59,7 @@ function second(style: BarrierLook, b: BarrierItem, d: number, pick: () => numbe
 
 /** Gaps between neighbouring pieces, per style (min, max in metres). */
 export const BARRIER_GAPS: Partial<Record<BarrierLook, [number, number]>> = {
-  blocks: [1, 3],
+  blocks: [0.6, 1.7],
   books: [1.5, 3],
   presents: [1.5, 3],
   stones: [0.8, 2.5],
@@ -90,6 +90,36 @@ function walker(points: Vec2[], closed: boolean): Walker {
       return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, tx: (b.x - a.x) / seg, ty: (b.y - a.y) / seg };
     },
   };
+}
+
+/** How far a piece reaches over the collision line (0 = stands behind it). */
+export function overhang(b: BarrierItem, clearance: (x: number, y: number) => number): number {
+  const c = Math.cos(b.angle);
+  const s = Math.sin(b.angle);
+  // Stones are roundish: their corners are cut off.
+  const k = b.shape === "stone" ? 0.7 : 1;
+  let m = 0;
+  for (const [u, v] of [[-k, -k], [-k, k], [k, -k], [k, k], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const lx = (u * b.len) / 2;
+    const ly = (v * b.depth) / 2;
+    m = Math.max(m, -clearance(b.x + lx * c - ly * s, b.y + lx * s + ly * c));
+  }
+  return m;
+}
+
+/** Moves a group of pieces (a stack, a row of books) away from the road until it stands behind the line. */
+function settle(items: BarrierItem[], nx: number, ny: number, clearance?: (x: number, y: number) => number): BarrierItem[] {
+  if (!clearance) return items;
+  let moved = 0;
+  for (let k = 0; k < 6; k++) {
+    const over = Math.max(0, ...items.map((b) => overhang(b, clearance)));
+    if (over < 0.05) return items;
+    moved += over;
+    // No room here (a wedge between two roads): better no piece than one in the way.
+    if (moved > 2) return [];
+    items = items.map((b) => ({ ...b, x: b.x + nx * over, y: b.y + ny * over }));
+  }
+  return [];
 }
 
 /** One piece per wall segment, end to end (kerbs, planks, tile edges). */
@@ -140,8 +170,17 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
 /**
  * All visible barrier pieces of a track. `outward(run)` is +1 when the road
  * lies to the right of the run (pieces are pushed to the left, away from it).
+ * With `clearance` (distance outside the drivable area) every separate piece is
+ * moved back until all of it stands behind the collision line, so no car can
+ * be seen driving into it. Pieces without room there are left out.
  */
-export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: number, rng: () => number): BarrierItem[] {
+export function barrierLayout(
+  runs: WallRun[],
+  style: BarrierLook,
+  palette: number,
+  rng: () => number,
+  clearance?: (x: number, y: number) => number,
+): BarrierItem[] {
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
     if (style === "kerb" || style === "planks" || style === "tileEdge") {
@@ -158,7 +197,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
     // A slow wave plus a little chance: groups stand nearer the road or further back.
     const phase = rng() * 10;
     const outward = (at: number) =>
-      Math.max(0, Math.min(MAX_OFFSET, (0.5 + 0.5 * Math.sin(at / 11 + phase)) * 0.9 + rng() * 0.5));
+      Math.max(0, Math.min(MAX_OFFSET, (0.5 + 0.5 * Math.sin(at / 11 + phase)) * 0.9 + rng() * 0.5)) * (style === "blocks" ? 0.6 : 1);
     const place = (len: number, depth: number, extra: (base: BarrierItem) => BarrierItem[]) => {
       if (s + len > end) return false;
       const mid = s + len / 2;
@@ -185,7 +224,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
         at: mid,
         run: ri,
       };
-      const items = extra(base);
+      const items = settle(extra(base), nx, ny, clearance);
       // Now and then a second piece behind it, so the edge reads as little groups.
       if (rng() < 0.27) {
         const d2 = Math.min(depth, len) * (0.5 + rng() * 0.35);
@@ -194,7 +233,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
         const ca = Math.cos(angle);
         const sa = Math.sin(angle);
         const extraItem = second(style, { ...base, x: base.x + nx * back + ca * shift, y: base.y + ny * back + sa * shift, at: base.at + shift, offset: off + back }, d2, pick, rng);
-        items.push(...extraItem);
+        items.push(...settle(extraItem, nx, ny, clearance));
       }
       out.push(...items);
       s += len + gMin + rng() * (gMax - gMin);
@@ -204,7 +243,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
       let ok = true;
       switch (style) {
         case "blocks": {
-          const size = 2.0 + rng() * 0.8;
+          const size = 1.7 + rng() * 0.7;
           const kind = rng();
           // Mostly cubes, sometimes a tall column or a flat plank lying along the edge.
           const [len, depth, h] = kind < 0.2 ? [size * 0.75, size * 0.75, size * 1.6] : kind < 0.35 ? [size * 1.5, size * 0.8, size * 0.45] : [size, size, size];
@@ -224,13 +263,13 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
           if (rng() < 0.3) {
             // A pile of books lying flat.
             const n = 2 + Math.floor(rng() * 3);
-            const len = 3 + rng() * 0.8;
-            ok = place(len, 3.2, (b) => {
+            const len = 2.6 + rng() * 0.6;
+            ok = place(len, 2.7, (b) => {
               const items: BarrierItem[] = [];
               let base = 0;
               for (let i = 0; i < n; i++) {
                 const h = 0.45 + rng() * 0.3;
-                items.push({ ...b, len: len - rng() * 0.5, depth: 2.6 + rng() * 0.6, h, base, color: pick(), angle: b.angle + (rng() - 0.5) * 0.35 });
+                items.push({ ...b, len: len - rng() * 0.5, depth: 2.1 + rng() * 0.6, h, base, color: pick(), angle: b.angle + (rng() - 0.5) * 0.35 });
                 base += h;
               }
               return items;
@@ -240,7 +279,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
             const n = 2 + Math.floor(rng() * 3);
             const widths = Array.from({ length: n }, () => 0.6 + rng() * 0.45);
             const total = widths.reduce((a, w) => a + w, 0);
-            ok = place(total, 3.4, (b) => {
+            ok = place(total, 2.7, (b) => {
               const items: BarrierItem[] = [];
               let off = -total / 2;
               const ca = Math.cos(b.angle);
@@ -250,7 +289,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
               widths.forEach((w, k) => {
                 const c = off + w / 2;
                 const tilt = k === widths.length - 1 ? lean : 0;
-                items.push({ ...b, x: b.x + ca * c, y: b.y + sa * c, len: w - 0.04, depth: 3 + rng() * 0.4, h: 3 + rng() * 2.6, color: pick(), tilt, at: b.at + c });
+                items.push({ ...b, x: b.x + ca * c, y: b.y + sa * c, len: w - 0.04, depth: 2.3 + rng() * 0.4, h: 2.2 + rng() * 1.7, color: pick(), tilt, at: b.at + c });
                 off += w;
               });
               return items;
@@ -259,9 +298,9 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
           break;
         }
         case "presents": {
-          const len = 2.6 + rng() * 1.4;
-          const depth = 2.6 + rng() * 1.4;
-          ok = place(len, depth, (b) => [{ ...b, h: 2 + rng() * 2.2, color: pick(), accent: Math.floor(rng() * 4), angle: b.angle + (rng() - 0.5) * 0.4 }]);
+          const len = 2.1 + rng() * 1.1;
+          const depth = 2.1 + rng() * 1.1;
+          ok = place(len, depth, (b) => [{ ...b, h: 1.5 + rng() * 1.5, color: pick(), accent: Math.floor(rng() * 4), angle: b.angle + (rng() - 0.5) * 0.4 }]);
           break;
         }
         case "stones": {

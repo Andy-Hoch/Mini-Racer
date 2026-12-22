@@ -210,7 +210,10 @@ export class Game {
 
   private loadTrack(trackId: string): Track {
     if (this.track?.def.id === trackId) return this.track;
-    if (this.trackView) this.scene.remove(this.trackView.group);
+    if (this.trackView) {
+      this.scene.remove(this.trackView.group);
+      this.trackView.dispose();
+    }
     if (this.props) this.scene.remove(this.props.group);
     this.track = getTrack(trackId);
     this.trackView = new TrackView(this.track);

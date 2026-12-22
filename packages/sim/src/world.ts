@@ -1,3 +1,4 @@
+import { datan2, dcos, dhypot, dsin } from "./dmath";
 import { collideBodies, collideCircle, collideSegment, type StaticCircle } from "./collision";
 import { carBody, carHitbox } from "./hitbox";
 import { collideCarProp, collideDynPair, collideCarPinned, collideDynStatic, createDynProps, dynCircles, stepDynProp, type DynProp } from "./dynamics";
@@ -115,6 +116,11 @@ export interface World {
   /** Obstacles on the road for the computer drivers: fixed islands plus wherever loose things lie now. */
   islands: StaticCircle[];
   blocked: ([number, number][] | null)[];
+  /**
+   * The online client looks ahead with this world between two server snapshots:
+   * no computer drivers, no laps, no finish. Those come from the server.
+   */
+  predicted: boolean;
 }
 
 export interface WorldOptions {
@@ -169,14 +175,14 @@ export function gridSlots(track: Track, count: number): GridSlot[] {
     const cy = lerp(track.ys);
     let tx = lerp(track.tx);
     let ty = lerp(track.ty);
-    const tl = Math.hypot(tx, ty) || 1;
+    const tl = dhypot(tx, ty) || 1;
     tx /= tl;
     ty /= tl;
     const nx = -ty;
     const ny = tx;
     const hw = lerp(track.hw);
     const side = (left ? 1 : -1) * Math.min(4, hw * 0.45);
-    out.push({ x: cx + nx * side, y: cy + ny * side, heading: Math.atan2(ty, tx), tx, ty, nx, ny, halfLane: Math.min(2.2, hw * 0.4) });
+    out.push({ x: cx + nx * side, y: cy + ny * side, heading: datan2(ty, tx), tx, ty, nx, ny, halfLane: Math.min(2.2, hw * 0.4) });
   }
   return out;
 }
@@ -239,6 +245,7 @@ export function createWorld(opts: WorldOptions): World {
     props,
     islands: opts.track.islands,
     blocked: opts.track.blocked,
+    predicted: false,
   };
   refreshObstacles(world);
   return world;
@@ -253,7 +260,7 @@ function refreshObstacles(world: World): void {
   const loose: StaticCircle[] = [];
   for (const d of world.props) {
     const i = nearestSample(t, d.x, d.y);
-    if (Math.hypot(d.x - t.xs[i], d.y - t.ys[i]) > t.hw[i] + d.radius + 1) continue;
+    if (dhypot(d.x - t.xs[i], d.y - t.ys[i]) > t.hw[i] + d.radius + 1) continue;
     loose.push(...dynCircles(d));
   }
   world.islands = loose.length ? [...t.islands, ...loose] : t.islands;
@@ -263,7 +270,7 @@ function refreshObstacles(world: World): void {
 /** Raw slipstream for `r` this tick: a car close ahead, roughly in its wake. */
 function rawDraft(world: World, r: Racer): number {
   const s = r.state;
-  const speed = Math.hypot(s.vx, s.vy);
+  const speed = dhypot(s.vx, s.vy);
   if (speed < 10) return 0;
   const dx = s.vx / speed;
   const dy = s.vy / speed;
@@ -333,8 +340,8 @@ function updateWrongWay(world: World, r: Racer, dt: number): void {
     ty = t.ty[r.nearest];
   }
   const s = r.state;
-  const facing = Math.cos(s.heading) * tx + Math.sin(s.heading) * ty;
-  const forwardSpeed = s.vx * Math.cos(s.heading) + s.vy * Math.sin(s.heading);
+  const facing = dcos(s.heading) * tx + dsin(s.heading) * ty;
+  const forwardSpeed = s.vx * dcos(s.heading) + s.vy * dsin(s.heading);
   const W = wrongWayTuning;
   const backwards = facing < W.facing && forwardSpeed > W.minSpeed;
   // Count how long the opposite of the current state has been true.
@@ -460,7 +467,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   const drafts = world.racers.map((r) => rawDraft(world, r));
 
   for (const r of world.racers) {
-    const driverless = r.ai !== null || r.autopilot;
+    const driverless = !world.predicted && (r.ai !== null || r.autopilot);
     if (driverless) {
       if (!r.ai) r.ai = createAiState(0.7, world.rng);
       r.input = computeAiInput(world, r, r.ai);
@@ -549,9 +556,9 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   for (const r of world.racers) {
     locate(world, r);
     updateWrongWay(world, r, dt);
-    if (!r.finished) checkGates(world, r, r.prev.x, r.prev.y);
+    if (!r.finished && !world.predicted) checkGates(world, r, r.prev.x, r.prev.y);
   }
 
   updateRanking(world);
-  if (world.racers.every((r) => r.finished)) world.phase = "done";
+  if (!world.predicted && world.racers.every((r) => r.finished)) world.phase = "done";
 }

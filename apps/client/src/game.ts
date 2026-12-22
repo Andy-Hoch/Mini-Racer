@@ -2,24 +2,22 @@ import * as THREE from "three";
 import {
   CARS,
   carById,
+  createRunWorld,
   createWorld,
+  DIFFICULTY,
   DT,
   resetRacer,
   ghostPose,
   lerpAngle,
   stepWorld,
   TRACKS,
-  uniformTuning,
-  rivalTuning,
-  DIFFICULTY_MUL,
-  RACE_FIELD,
-  RACE_LAPS,
   NO_TUNING,
-  type CarTuning,
   type Difficulty,
+  type GameMode,
   type GhostLap,
   type Lighting,
   type RacerSetup,
+  type RunSetup,
   type Track,
   type World,
 } from "@mini-racer/sim";
@@ -42,8 +40,8 @@ import { getRecord, loadGhost, saveGhost, submitLap } from "./records";
 import { paintOf, tuningOf } from "./profile";
 import { formatTime } from "./ui/format";
 
-export type { Difficulty };
-export type GameMode = "race" | "timeTrial";
+export { DIFFICULTY };
+export type { Difficulty, GameMode };
 
 export interface RaceSettings {
   mode: GameMode;
@@ -51,41 +49,6 @@ export interface RaceSettings {
   carId: string;
   difficulty: Difficulty;
 }
-
-interface DifficultyDef {
-  /** Computer skill range (best rival first). */
-  skill: [number, number];
-  /** Catch-up help for the computer. */
-  rubber: number;
-  /** Computer tuning: at least `level` (fixed profile); with `ahead`, also that many levels above the player's car on every part. */
-  tuning: { level: number; ahead?: number };
-  /** Coin and EP multiplier (from the sim, so the balance calculator agrees). */
-  coins: number;
-  label: string;
-}
-
-/** Normal is the old "Schwer"; Schwer keeps the rivals one tuning level ahead of you. */
-const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
-  normal: { skill: [0.8, 1], rubber: 1.2, tuning: { level: 3 }, coins: DIFFICULTY_MUL.normal, label: "Normal" },
-  hard: { skill: [0.9, 1], rubber: 1.4, tuning: { level: 3, ahead: 1 }, coins: DIFFICULTY_MUL.hard, label: "Schwer" },
-};
-
-function rivalTuningFor(d: DifficultyDef, player: CarTuning): CarTuning {
-  const base = uniformTuning(d.tuning.level);
-  if (d.tuning.ahead === undefined) return base;
-  const ahead = rivalTuning(player, d.tuning.ahead);
-  const out = { ...base };
-  for (const k of Object.keys(out) as (keyof CarTuning)[]) out[k] = Math.max(base[k], ahead[k]);
-  return out;
-}
-
-const RIVALS = [
-  { name: "Turbo-Tina", color: 0x2d9cdb },
-  { name: "Rudi Rost", color: 0xf2994a },
-  { name: "Kurven-Kalle", color: 0x27ae60 },
-  { name: "Drift-Doris", color: 0xbb6bd9 },
-  { name: "Speedy Sepp", color: 0xf2c94c },
-];
 
 export class Game {
   readonly keyboard = new Keyboard();
@@ -352,39 +315,21 @@ export class Game {
       this.startTimeTrial(s, track);
       return;
     }
-    const diff = DIFFICULTY[s.difficulty];
-    const seed = (Date.now() & 0xffff) + 1;
-    const playerTuning = tuningOf(s.carId);
-    const racers: RacerSetup[] = [];
-    // Always a full grid: computer drivers fill up to RACE_FIELD.
-    // Player starts at the back of the grid: more overtaking, more fun.
-    const opponents = RACE_FIELD - 1;
-    for (let i = 0; i < opponents; i++) {
-      const rival = RIVALS[i % RIVALS.length];
-      const car = CARS[(i * 7 + seed) % CARS.length];
-      const t = opponents > 1 ? i / (opponents - 1) : 0.5;
-      racers.push({
-        name: rival.name,
-        isPlayer: false,
-        car,
-        color: rival.color,
-        aiSkill: diff.skill[1] - (diff.skill[1] - diff.skill[0]) * t,
-        tuning: rivalTuningFor(diff, playerTuning),
-      });
-    }
-    racers.push({ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: playerTuning });
-    const world = createWorld({ track, racers, totalLaps: RACE_LAPS, seed, rubberBand: diff.rubber });
+    const world = createRunWorld(this.runSetup(s, (Date.now() & 0xffff) + 1), track);
     this.mode = "race";
     this.paused = false;
-    this.setWorld(world, racers.length - 1);
+    this.setWorld(world, world.racers.length - 1);
     this.record = getRecord(s.trackId, s.carId);
     this.hud.show(true);
   }
 
+  private runSetup(s: RaceSettings, seed: number): RunSetup {
+    return { ...s, seed, tuning: tuningOf(s.carId), color: paintOf(s.carId) };
+  }
+
   /** Alone on the track, endless laps, racing your own best-lap ghost. */
   private startTimeTrial(s: RaceSettings, track: Track): void {
-    const racers: RacerSetup[] = [{ name: "Du", isPlayer: true, car: carById(s.carId), color: paintOf(s.carId), tuning: tuningOf(s.carId) }];
-    const world = createWorld({ track, racers, totalLaps: 99, seed: 1, rubberBand: 0 });
+    const world = createRunWorld(this.runSetup(s, 1), track);
     this.mode = "race";
     this.paused = false;
     this.setWorld(world, 0);
@@ -562,4 +507,3 @@ export class Game {
   };
 }
 
-export { DIFFICULTY };

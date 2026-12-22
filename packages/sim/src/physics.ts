@@ -1,3 +1,4 @@
+import { dcos, dexp, dhypot, dsin } from "./dmath";
 import type { BoxBody } from "./collision";
 import type { CarParams } from "./car";
 import { wrapAngle } from "./math";
@@ -87,16 +88,16 @@ export function stepCar(
   speedMul = 1,
 ): void {
   const T = physicsTuning;
-  const speed = Math.hypot(car.vx, car.vy);
+  const speed = dhypot(car.vx, car.vy);
 
   // 1. Orientation: steering, plus whatever spin a knock left behind.
   const turnFactor = Math.min(1, speed / T.fullTurnSpeed);
   car.heading = wrapAngle(car.heading + (input.steer * p.turnRate * T.turnScale * turnFactor + car.spin) * dt);
-  car.spin *= Math.exp(-T.spinDamp * dt);
+  car.spin *= dexp(-T.spinDamp * dt);
   if (Math.abs(car.spin) < 1e-3) car.spin = 0;
 
-  const fx = Math.cos(car.heading);
-  const fy = Math.sin(car.heading);
+  const fx = dcos(car.heading);
+  const fy = dsin(car.heading);
   const lx = -fy;
   const ly = fx;
   let vf = car.vx * fx + car.vy * fy;
@@ -127,11 +128,11 @@ export function stepCar(
   }
 
   // 4. Soft speed cap (lets collisions and boosts overshoot briefly).
-  if (vf > maxSpeed) vf = maxSpeed + (vf - maxSpeed) * Math.exp(-3 * dt);
+  if (vf > maxSpeed) vf = maxSpeed + (vf - maxSpeed) * dexp(-3 * dt);
 
   // 5. Sideways grip: the drift.
   const g = p.grip * T.gripScale * surf.grip * (input.brake ? T.handbrakeGrip : 1);
-  const newVl = vl * Math.exp(-g * dt);
+  const newVl = vl * dexp(-g * dt);
   const lost = Math.abs(vl) - Math.abs(newVl);
   if (vf > 1) vf += lost * T.driftConserve;
 
@@ -145,5 +146,5 @@ export function stepCar(
 
 /** Sideways speed relative to the car's heading (how hard it is drifting). */
 export function slipSpeed(car: CarState): number {
-  return -car.vx * Math.sin(car.heading) + car.vy * Math.cos(car.heading);
+  return -car.vx * dsin(car.heading) + car.vy * dcos(car.heading);
 }

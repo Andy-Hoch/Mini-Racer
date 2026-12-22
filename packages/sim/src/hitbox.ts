@@ -1,3 +1,4 @@
+import { dcos, dsin } from "./dmath";
 import type { CarShape, CarTuning } from "./car";
 import { carLook, type Part } from "./carLook";
 import { boxShape, type BoxBody } from "./collision";
@@ -20,9 +21,9 @@ function partFootprint(p: Part): { minX: number; maxX: number; minZ: number; max
   const h =
     p.shape === "box" ? [sx / 2, sy / 2, sz / 2] : p.shape === "sphere" ? [sx, sy, sz] : [sx, sy / 2, sz];
   const [rx, ry, rz] = p.rot ?? [0, 0, 0];
-  const cx = Math.cos(rx), sxr = Math.sin(rx);
-  const cy = Math.cos(ry), syr = Math.sin(ry);
-  const cz = Math.cos(rz), szr = Math.sin(rz);
+  const cx = dcos(rx), sxr = dsin(rx);
+  const cy = dcos(ry), syr = dsin(ry);
+  const cz = dcos(rz), szr = dsin(rz);
   let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
   for (const ax of [-1, 1])
     for (const ay of [-1, 1])

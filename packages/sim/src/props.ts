@@ -1,3 +1,4 @@
+import { dhypot } from "./dmath";
 /** Every obstacle and decoration type the tracks can use. */
 export type PropKind =
   // outdoors
@@ -238,5 +239,5 @@ export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number; under?: num
 export function propExtent(kind: PropKind, scale = 1): number {
   const shape = PROP_SHAPES[kind];
   if (!shape.length) return 2 * scale;
-  return Math.max(...shape.map(([x, y, r]) => Math.hypot(x, y) + r)) * scale;
+  return Math.max(...shape.map(([x, y, r]) => dhypot(x, y) + r)) * scale;
 }

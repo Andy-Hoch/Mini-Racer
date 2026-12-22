@@ -1,5 +1,6 @@
+import { datan2, dcos, dhypot, dsin, dtan } from "./dmath";
 import { SpatialGrid, type StaticCircle, type WallSegment } from "./collision";
-import { mulberry32, type Vec2 } from "./math";
+import { mulberry32, sq, type Vec2 } from "./math";
 import type { SurfaceId } from "./physics";
 import { isDynamic } from "./dynamics";
 import { PROP_SHAPES, propExtent, propScale, type PropKind } from "./props";
@@ -255,33 +256,33 @@ export function roundCorners(corners: [number, number][], r: number, wide: Recor
     let d1y = P[1] - A[1];
     let d2x = B[0] - P[0];
     let d2y = B[1] - P[1];
-    const l1 = Math.hypot(d1x, d1y);
-    const l2 = Math.hypot(d2x, d2y);
+    const l1 = dhypot(d1x, d1y);
+    const l2 = dhypot(d2x, d2y);
     d1x /= l1;
     d1y /= l1;
     d2x /= l2;
     d2y /= l2;
     const cross = d1x * d2y - d1y * d2x;
     const dot = d1x * d2x + d1y * d2y;
-    const theta = Math.atan2(Math.abs(cross), dot);
+    const theta = datan2(Math.abs(cross), dot);
     if (theta < 0.01) {
       out.push([P[0], P[1]]);
       continue;
     }
     const own = wide[k % n];
     const share = own ? 0.9 : 0.48;
-    const tLen = Math.min((own ?? r) * Math.tan(theta / 2), l1 * share, l2 * share);
-    const R = tLen / Math.tan(theta / 2);
+    const tLen = Math.min((own ?? r) * dtan(theta / 2), l1 * share, l2 * share);
+    const R = tLen / dtan(theta / 2);
     const sx = P[0] - d1x * tLen;
     const sy = P[1] - d1y * tLen;
     const side = cross > 0 ? 1 : -1;
     const cx = sx - d1y * R * side;
     const cy = sy + d1x * R * side;
-    const a0 = Math.atan2(sy - cy, sx - cx);
+    const a0 = datan2(sy - cy, sx - cx);
     const steps = Math.max(2, Math.ceil(theta / (Math.PI / 10)));
     for (let i = 0; i <= steps; i++) {
       const a = a0 + side * theta * (i / steps);
-      out.push([cx + Math.cos(a) * R, cy + Math.sin(a) * R]);
+      out.push([cx + dcos(a) * R, cy + dsin(a) * R]);
     }
   }
   return out;
@@ -303,14 +304,14 @@ export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: 
     let best = 0;
     let bd = Infinity;
     for (let k = 0; k < n; k++) {
-      const d = (corners[k][0] - x) ** 2 + (corners[k][1] - y) ** 2;
+      const d = sq(corners[k][0] - x) + sq(corners[k][1] - y);
       if (d < bd) {
         bd = d;
         best = k;
       }
     }
     // A wide bend keeps its width all the way round (no kink where the road narrows).
-    for (const k in wide) if (Math.hypot(corners[k][0] - x, corners[k][1] - y) <= wide[k] * 1.01) best = Number(k);
+    for (const k in wide) if (dhypot(corners[k][0] - x, corners[k][1] - y) <= wide[k] * 1.01) best = Number(k);
     const c = corners[best];
     return [x, y, c[2] ?? hw, c[3] ?? ro] as TrackPoint;
   });
@@ -340,12 +341,12 @@ function samplePoints(points: CP[], closed: boolean): { pts: Vec2[]; hw: number[
     const p1 = at(i);
     const p2 = at(i + 1);
     const p3 = at(i + 2);
-    const segLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const segLen = dhypot(p2.x - p1.x, p2.y - p1.y);
     const STEPS = Math.max(8, Math.ceil(segLen * 2));
     const t0 = 0;
-    const t1 = t0 + (Math.sqrt(Math.hypot(p1.x - p0.x, p1.y - p0.y)) || 1e-4);
+    const t1 = t0 + (Math.sqrt(dhypot(p1.x - p0.x, p1.y - p0.y)) || 1e-4);
     const t2 = t1 + (Math.sqrt(segLen) || 1e-4);
-    const t3 = t2 + (Math.sqrt(Math.hypot(p3.x - p2.x, p3.y - p2.y)) || 1e-4);
+    const t3 = t2 + (Math.sqrt(dhypot(p3.x - p2.x, p3.y - p2.y)) || 1e-4);
     for (let k = 0; k < STEPS; k++) {
       const t = t1 + ((t2 - t1) * k) / STEPS;
       const a1x = ((t1 - t) / (t1 - t0)) * p0.x + ((t - t0) / (t1 - t0)) * p1.x;
@@ -373,7 +374,7 @@ function samplePoints(points: CP[], closed: boolean): { pts: Vec2[]; hw: number[
   for (let i = 1; i <= links; i++) {
     const a = dense[i - 1];
     const b = dense[i % m];
-    total += Math.hypot(b.x - a.x, b.y - a.y);
+    total += dhypot(b.x - a.x, b.y - a.y);
     cum.push(total);
   }
   const count = Math.max(closed ? 16 : 2, Math.round(total / SAMPLE_SPACING));
@@ -418,7 +419,7 @@ function makePath(pts: Vec2[], hwIn: number[], roIn: number[], closed: boolean):
     const next = closed ? (i + 1) % count : Math.min(count - 1, i + 1);
     const dx = xs[next] - xs[prev];
     const dy = ys[next] - ys[prev];
-    const l = Math.hypot(dx, dy) || 1;
+    const l = dhypot(dx, dy) || 1;
     tx[i] = dx / l;
     ty[i] = dy / l;
     nx[i] = -ty[i];
@@ -426,7 +427,7 @@ function makePath(pts: Vec2[], hwIn: number[], roIn: number[], closed: boolean):
     s[i] = length;
     if (closed || i < count - 1) {
       const k = (i + 1) % count;
-      length += Math.hypot(xs[k] - xs[i], ys[k] - ys[i]);
+      length += dhypot(xs[k] - xs[i], ys[k] - ys[i]);
     }
   }
   return { xs, ys, tx, ty, nx, ny, hw, ro, s, count, length, closed };
@@ -446,7 +447,7 @@ export function projectOnPath(p: Path, x: number, y: number): { i: number; d: nu
     const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
     const cx = ax + dx * u;
     const cy = ay + dy * u;
-    const d = Math.hypot(x - cx, y - cy);
+    const d = dhypot(x - cx, y - cy);
     if (d < best.d) {
       const L = Math.sqrt(L2);
       const lat = ((x - ax) * -dy + (y - ay) * dx) / L;
@@ -547,7 +548,7 @@ export function buildTrack(def: TrackDef): Track {
       let best = 0;
       let bd = Infinity;
       for (let i = 0; i < count; i++) {
-        const d = (xs[i] - v[0]) ** 2 + (ys[i] - v[1]) ** 2;
+        const d = sq(xs[i] - v[0]) + sq(ys[i] - v[1]);
         if (d < bd) {
           bd = d;
           best = i;
@@ -709,7 +710,7 @@ export function resolvePlacement(t: Track, p: Placement): { x: number; y: number
     return {
       x: t.xs[i] + t.nx[i] * off,
       y: t.ys[i] + t.ny[i] * off,
-      baseYaw: Math.atan2(t.ty[i], t.tx[i]),
+      baseYaw: datan2(t.ty[i], t.tx[i]),
     };
   }
   return { x: p.x ?? 0, y: p.y ?? 0, baseYaw: 0 };
@@ -719,7 +720,7 @@ export function resolvePlacement(t: Track, p: Placement): { x: number; y: number
 export function distanceToCentreline(t: Track, x: number, y: number): number {
   let best = Infinity;
   for (let i = 0; i < t.count; i++) {
-    const d = (t.xs[i] - x) ** 2 + (t.ys[i] - y) ** 2;
+    const d = sq(t.xs[i] - x) + sq(t.ys[i] - y);
     if (d < best) best = d;
   }
   return Math.sqrt(best);
@@ -757,8 +758,8 @@ function makeProp(
   reachable: boolean,
   island = false,
 ): PlacedProp {
-  const c = Math.cos(yaw);
-  const s = Math.sin(yaw);
+  const c = dcos(yaw);
+  const s = dsin(yaw);
   const colliders = PROP_SHAPES[kind].map(([lx, ly, r]) => ({
     x: x + (lx * c - ly * s) * scale,
     y: y + (lx * s + ly * c) * scale,
@@ -784,7 +785,7 @@ function placeProps(t: Track): PlacedProp[] {
   const [smin, smax] = sc.scale ?? [0.8, 1.3];
   const pick = (kinds: PropKind[]) => kinds[Math.floor(rng() * kinds.length)];
   const clearOf = (x: number, y: number, ext: number) =>
-    !out.some((o) => o.solid && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 1.2);
+    !out.some((o) => o.solid && dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 1.2);
 
   // Obstacles in the runoff zone, never on a road, kept away from the start grid and side roads.
   const placeRunoff = (kinds: PropKind[], count: number, rnd: () => number) => {
@@ -807,7 +808,7 @@ function placeProps(t: Track): PlacedProp[] {
       if (roadClearance(t, x, y) < 1 + ext) continue;
       if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 2)) continue;
       if (!clearOf(x, y, ext)) continue;
-      const yaw = Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 0.6;
+      const yaw = datan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 0.6;
       out.push(makeProp(kind, x, y, yaw, scale, true));
       placed++;
     }
@@ -826,7 +827,7 @@ function placeProps(t: Track): PlacedProp[] {
     const scale = propScale(kind, smin + rng() * (smax - smin) * 1.4);
     const ext = propExtent(kind, scale);
     if (corridorClearance(t, x, y) < sc.margin + ext) continue;
-    if (out.some((o) => Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
+    if (out.some((o) => dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
     out.push(makeProp(kind, x, y, rng() * Math.PI * 2, scale, false));
     placed++;
   }
@@ -850,9 +851,9 @@ function placeProps(t: Track): PlacedProp[] {
         const x = t.xs[i] + t.nx[i] * off;
         const y = t.ys[i] + t.ny[i] * off;
         if (t.shortcuts.some((s) => projectOnPath(s, x, y).d < s.hw[0] + s.ro[0] + ext + 6)) continue;
-        if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
-        if (out.some((o) => o.solid && o.reachable && Math.hypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
-        out.push(makeProp(kind, x, y, Math.atan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
+        if (t.zones.some((z) => dhypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + ext + 2)) continue;
+        if (out.some((o) => o.solid && o.reachable && dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 6)) continue;
+        out.push(makeProp(kind, x, y, datan2(t.ty[i], t.tx[i]) + (rnd() - 0.5) * 2, scale, true, true));
         placed++;
       }
     }
@@ -866,8 +867,8 @@ export function zoneAt(t: Track, x: number, y: number): Zone | null {
   for (const z of t.zones) {
     const dx = x - z.x;
     const dy = y - z.y;
-    const c = Math.cos(-z.rot);
-    const s = Math.sin(-z.rot);
+    const c = dcos(-z.rot);
+    const s = dsin(-z.rot);
     const lx = (dx * c - dy * s) / z.rx;
     const ly = (dx * s + dy * c) / z.ry;
     if (lx * lx + ly * ly <= 1) hit = z;
@@ -881,7 +882,7 @@ export function nearestSample(t: Track, x: number, y: number, hint = -1): number
     let best = 0;
     let bd = Infinity;
     for (let i = 0; i < t.count; i++) {
-      const d = (t.xs[i] - x) ** 2 + (t.ys[i] - y) ** 2;
+      const d = sq(t.xs[i] - x) + sq(t.ys[i] - y);
       if (d < bd) {
         bd = d;
         best = i;
@@ -890,11 +891,11 @@ export function nearestSample(t: Track, x: number, y: number, hint = -1): number
     return best;
   }
   let best = hint;
-  let bd = (t.xs[hint] - x) ** 2 + (t.ys[hint] - y) ** 2;
+  let bd = sq(t.xs[hint] - x) + sq(t.ys[hint] - y);
   const R = 24;
   for (let k = -R; k <= R; k++) {
     const i = (hint + k + t.count) % t.count;
-    const d = (t.xs[i] - x) ** 2 + (t.ys[i] - y) ** 2;
+    const d = sq(t.xs[i] - x) + sq(t.ys[i] - y);
     if (d < bd) {
       bd = d;
       best = i;
@@ -909,7 +910,7 @@ export function lateralOffset(t: Track, i: number, x: number, y: number): number
 }
 
 export function headingAt(t: Track, i: number): number {
-  return Math.atan2(t.ty[i], t.tx[i]);
+  return datan2(t.ty[i], t.tx[i]);
 }
 
 /**
@@ -919,7 +920,7 @@ export function headingAt(t: Track, i: number): number {
 export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { sc: Shortcut; u: number; lat: number } | null {
   if (!t.shortcuts.length) return null;
   const i = nearestSample(t, x, y, mainHint);
-  if (Math.hypot(t.xs[i] - x, t.ys[i] - y) <= t.hw[i] + t.ro[i] + 0.5) return null;
+  if (dhypot(t.xs[i] - x, t.ys[i] - y) <= t.hw[i] + t.ro[i] + 0.5) return null;
   for (const sc of t.shortcuts) {
     const q = projectOnPath(sc, x, y);
     if (q.d <= sc.hw[q.i] + sc.ro[q.i] + 0.5) return { sc, u: q.along / sc.length, lat: q.lat };

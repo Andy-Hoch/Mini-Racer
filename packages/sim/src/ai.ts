@@ -1,3 +1,4 @@
+import { datan2, dhypot, dsin } from "./dmath";
 import { angleDiff, clamp } from "./math";
 import { NO_INPUT, type Input } from "./physics";
 import { headingAt, lateralOffset, projectOnPath, type Shortcut } from "./track";
@@ -116,7 +117,7 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
   const T = aiTuning;
   const hw = t.hw[r.nearest];
   const room = Math.max(0, hw - 2.5);
-  const mySpeed = Math.hypot(r.state.vx, r.state.vy);
+  const mySpeed = dhypot(r.state.vx, r.state.vy);
   const bend = upcomingTurnSigned(world, r.nearest, 20 + mySpeed * 0.8);
   const inside = Math.abs(bend) > 0.3 ? Math.sign(bend) : 0;
   ai.passCooldown = Math.max(0, ai.passCooldown - dt);
@@ -130,7 +131,7 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
     const gap = trackGap(world, r, o);
     const lat = lateralOffset(t, o.nearest, o.state.x, o.state.y);
     if (gap > 0 && gap < T.passRange && Math.abs(lat - ai.lane) < T.passWidth + (ai.passSide ? 3 : 0)) {
-      const oSpeed = Math.hypot(o.state.vx, o.state.vy);
+      const oSpeed = dhypot(o.state.vx, o.state.vy);
       if (oSpeed < mySpeed + 1 && (!ahead || gap < ahead.gap)) ahead = { gap, lat };
     }
     if (gap < 0 && gap > -T.defendRange && Math.abs(lat - myLat) < 5) behind = true;
@@ -246,7 +247,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const t = world.track;
   const s = r.state;
   const dt = 1 / 60;
-  const speed = Math.hypot(s.vx, s.vy);
+  const speed = dhypot(s.vx, s.vy);
 
   // Stuck handling: back off, then reset if hopeless.
   // Backing off does not count as stuck, so every attempt is followed by one forwards.
@@ -270,7 +271,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
 
   const lookDist = 6 + speed * (0.35 + 0.25 * ai.skill);
   const ahead = (r.nearest + Math.round(lookDist / t.spacing)) % t.count;
-  const wobble = Math.sin(world.time * 0.7 + ai.wobblePhase) * (1 - ai.skill) * 3;
+  const wobble = dsin(world.time * 0.7 + ai.wobblePhase) * (1 - ai.skill) * 3;
   const [wanted, dodging] = avoidIslands(world, r, ai, chooseLane(world, r, ai, wobble, dt), lookDist);
   const maxStep = aiTuning.laneSpeed * (dodging ? 2.5 : 1) * dt;
   ai.lane += clamp(wanted - ai.lane, -maxStep, maxStep);
@@ -301,7 +302,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
       const i1 = Math.min(sc.count - 1, p.i + 4);
       let turn = 0;
       for (let k = i0 + 1; k <= i1; k++) {
-        turn += Math.abs(angleDiff(Math.atan2(sc.ty[k], sc.tx[k]), Math.atan2(sc.ty[k - 1], sc.tx[k - 1])));
+        turn += Math.abs(angleDiff(datan2(sc.ty[k], sc.tx[k]), datan2(sc.ty[k - 1], sc.tx[k - 1])));
       }
       routeTurn = turn;
       narrow = clamp(0.55 + sc.hw[p.i] / 8, 0.6, 1);
@@ -317,7 +318,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
       const u = clamp(((c.x - s.x) * dx + (c.y - s.y) * dy) / L2, 0, 1);
       const px = s.x + dx * u - c.x;
       const py = s.y + dy * u - c.y;
-      const d = Math.hypot(px, py);
+      const d = dhypot(px, py);
       const need = c.r + 2.6;
       if (d >= need || u <= 0 || u >= 1) continue;
       // Side: the one the chord already leans to (or the planned island side).
@@ -326,11 +327,11 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
       ty += t.ny[ahead] * n * (need - d + 0.5) * 1.5;
     }
   }
-  const toTarget = Math.atan2(ty - s.y, tx - s.x);
+  const toTarget = datan2(ty - s.y, tx - s.x);
 
   let desired = toTarget;
   if (speed > 4) {
-    const velDir = Math.atan2(s.vy, s.vx);
+    const velDir = datan2(s.vy, s.vx);
     const err = angleDiff(toTarget, velDir);
     desired = toTarget + clamp(err * 1.2, -1.1, 1.1);
   }
@@ -367,7 +368,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const top = r.params.maxSpeed * r.speedMul;
   const targetSpeed = top * clamp(1.2 - turn * 0.75 * caution, 0.42, 1) * narrow;
 
-  const sideways = speed > 3 ? Math.abs(angleDiff(s.heading, Math.atan2(s.vy, s.vx))) : 0;
+  const sideways = speed > 3 ? Math.abs(angleDiff(s.heading, datan2(s.vy, s.vx))) : 0;
   // Facing the wrong way: no gas, unless backing off did not help (something behind).
   const throttle = speed < targetSpeed && (Math.abs(headErr) < 2.2 || ai.backedOff);
   const brake = (speed > targetSpeed + 5 && speed > 12) || (sideways > 1.3 && speed > 20);

@@ -57,6 +57,10 @@ export class Hud {
         // Give the keyboard back to driving.
         b.blur();
       };
+      // While one thumb holds a pedal, browsers send no click for a second finger. So a touch acts at once ...
+      b.addEventListener("pointerdown", (e) => e.pointerType === "touch" && action());
+      // ... and must not click as well.
+      b.addEventListener("touchstart", (e) => e.preventDefault(), { passive: false });
       return b;
     };
     // Keyboard drivers have R and Esc for these two; the stylesheet shows them on touch screens only.

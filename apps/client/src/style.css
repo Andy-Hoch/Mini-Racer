@@ -66,6 +66,8 @@ html:not(.touch) .touch-only {
 }
 
 .screen.menu {
+  /* Keeps its sticky header and start button below the settings dialog. */
+  isolation: isolate;
   justify-content: flex-start;
   background: linear-gradient(90deg, rgba(20, 26, 20, 0.45), rgba(20, 26, 20, 0) 70%);
 }
@@ -884,6 +886,22 @@ html.touch .hud-speed {
   font-size: 34px;
 }
 
+/* Upright there is no room for the name of the view: the big messages need the middle. */
+@media (orientation: portrait) {
+  html.touch .hud-view {
+    width: 48px;
+    min-height: 48px;
+    padding: 0;
+    justify-content: center;
+  }
+  html.touch .hud-view span {
+    display: none;
+  }
+  html.touch .hud-center .count {
+    font-size: min(120px, 28vw);
+  }
+}
+
 @media (orientation: landscape) {
   html.touch .hud-tools {
     right: 136px;
@@ -913,6 +931,52 @@ html.touch .hud-speed {
   }
   html.touch .hud-times div {
     font-size: 12px;
+  }
+  html.touch .hud-center {
+    font-size: 34px;
+  }
+  html.touch .hud-center .count {
+    font-size: 96px;
+  }
+}
+
+/* Small phones held upright: the times must not cover the map, tables and titles must fit. */
+@media (orientation: portrait) and (max-width: 360px) {
+  html.touch .panel.narrow {
+    padding: 18px 14px;
+  }
+  html.touch .panel.narrow h2 {
+    font-size: 29px;
+  }
+  html.touch .standings {
+    font-size: 12px;
+  }
+  html.touch .standings :is(th, td) {
+    padding-inline: 3px;
+  }
+  html.touch .hud-tl {
+    padding: 8px 10px;
+    min-width: 154px;
+  }
+  html.touch .hud-place {
+    font-size: 32px;
+  }
+  html.touch .hud-times div {
+    font-size: 12px;
+  }
+  html.touch .hud-center {
+    top: 34%;
+    font-size: 30px;
+  }
+  html.touch .hud-center small {
+    font-size: 16px;
+  }
+  html.touch .hud-warn {
+    top: 42%;
+    font-size: 16px;
+  }
+  html.touch .touch-key {
+    font-size: 14px;
   }
 }
 
@@ -1514,7 +1578,8 @@ html.touch .hud-speed {
   box-shadow: inset 0 0 0 2px #c98a12;
 }
 
-@media (max-width: 760px) {
+/* Not on phones held sideways: there the car and the panel only fit side by side. */
+@media (max-width: 760px) and (not ((orientation: landscape) and (max-height: 480px))) {
   .screen.workshop {
     flex-direction: column;
     overflow-y: auto;
@@ -1819,5 +1884,29 @@ html.touch .hud-speed {
   }
   .rail.tracks .track {
     width: 170px;
+  }
+}
+
+/* Phones held sideways: header scrolls along and the bars get slimmer, so the cards have room. */
+@media (orientation: landscape) and (max-height: 480px) {
+  html.touch .menu-head {
+    position: static;
+    padding-block: 12px 10px;
+  }
+  html.touch .menu-head .tagline {
+    display: none;
+  }
+  html.touch .menu-head .xp-meter {
+    margin-top: 8px;
+  }
+  html.touch .menu-start {
+    padding-block: 8px 10px;
+  }
+  html.touch .menu-start .btn.big {
+    padding: 8px;
+    font-size: 19px;
+  }
+  html.touch .ws-side {
+    flex-basis: 50%;
   }
 }

@@ -298,6 +298,11 @@ export function showMenu(
   return close;
 }
 
+/** Focus for the Enter key. On phones without scrolling down to the button: the result comes first. */
+function focusButton(b: HTMLElement): void {
+  b.focus({ preventScroll: document.documentElement.classList.contains("touch") });
+}
+
 /** Coins earned, line by line, and the new balance. */
 function rewardBlock(reward: Reward | null): HTMLElement | null {
   if (!reward || reward.total <= 0) return null;
@@ -383,7 +388,7 @@ export function showResults(
   panel.append(row);
   screen.append(panel);
   root.append(screen);
-  again.focus();
+  focusButton(again);
 }
 
 /** End of a time-trial session: every lap, best lap, record. */
@@ -455,7 +460,7 @@ export function showTimeTrialResults(
   panel.append(row);
   screen.append(panel);
   root.append(screen);
-  again.focus();
+  focusButton(again);
 }
 
 export function showPause(

@@ -126,7 +126,7 @@ export class ChaseCamera {
     const camY = t.y - dirY * this.distance;
 
     // Duck under tables and tunnels in good time, come back up slowly.
-    const open = this.distance * lerp(0.62, 0.72, this.portrait) + this.lift * 3;
+    const open = this.distance * lerp(0.46, 0.55, this.portrait) + this.lift * 3;
     const goalHeight = Math.max(2.2, Math.min(open, ceilingAt(this.ceilings, camX, camY)));
     this.height += (goalHeight - this.height) * ease(goalHeight < this.height ? 10 : 2);
 

@@ -1,0 +1,157 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FastifyInstance } from "fastify";
+import { CommandLog, START_COINS, trackKey, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
+import type { Db } from "../src/db";
+import { driveRun, Player, testApp } from "./helpers";
+
+let app: FastifyInstance;
+let db: Db;
+let p: Player;
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  ({ app, db } = await testApp());
+  p = new Player(app);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await app.close();
+});
+
+const RACE = { mode: "race", trackId: "kinderzimmer", carId: "flitzer", difficulty: "normal", version: "dev" };
+const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
+
+describe("Konten", () => {
+  it("Gast startet mit Startgeld und dem Gratis-Auto", async () => {
+    expect((await p.call("GET", "/me")).status).toBe(401);
+    expect(await p.join("  Jörg  der 2. ")).toMatchObject({ name: "Jörg der 2.", coins: START_COINS, xp: 0, owned: ["flitzer"], username: null });
+    expect((await p.call("GET", "/me")).body.profile.name).toBe("Jörg der 2.");
+  });
+
+  it("lehnt Namen mit HTML und fremde Seiten ab", async () => {
+    for (const name of ["<b>x</b>", "x", "a".repeat(17), 5, null]) expect((await p.call("POST", "/guest", { name })).status).toBe(400);
+    expect((await p.call("POST", "/guest", { name: "Tina" }, { origin: "https://evil.example" })).status).toBe(400);
+  });
+
+  it("sichern, anmelden, Passwort zurücksetzen", async () => {
+    await p.join();
+    expect((await p.call("POST", "/me/secure", { username: "tina", password: "kurz" })).status).toBe(400);
+    const secured = await p.call("POST", "/me/secure", { username: "Tina", password: "geheimgeheim" });
+    expect(secured.body.profile.username).toBe("tina");
+    expect((await p.call("POST", "/me/secure", { username: "tina2", password: "geheimgeheim" })).status).toBe(409);
+
+    const other = new Player(app);
+    await other.join("Otto");
+    expect((await other.call("POST", "/me/secure", { username: "TINA", password: "geheimgeheim" })).status).toBe(409);
+    expect((await other.call("POST", "/login", { username: "tina", password: "falschfalsch" })).status).toBe(400);
+    expect((await other.call("POST", "/login", { username: "TINA", password: "geheimgeheim" })).body.profile.name).toBe("Tina");
+
+    const code = secured.body.recoveryCode as string;
+    expect((await other.call("POST", "/recover", { username: "tina", code: "AAAA", password: "neuesgeheimnis" })).status).toBe(400);
+    expect((await other.call("POST", "/recover", { username: "tina", code: code.toLowerCase(), password: "neuesgeheimnis" })).status).toBe(200);
+    // Old sessions and the used code are gone.
+    expect((await p.call("GET", "/me")).status).toBe(401);
+    expect((await p.call("POST", "/recover", { username: "tina", code, password: "neuesgeheimnis" })).status).toBe(400);
+    expect((await p.call("POST", "/login", { username: "tina", password: "neuesgeheimnis" })).status).toBe(200);
+    // Nothing readable in the database.
+    const row = db.prepare("SELECT password, recovery FROM users WHERE username = 'tina'").get() as Record<string, string>;
+    expect(JSON.stringify(row)).not.toContain("geheim");
+  });
+
+  it("bremst das Raten von Passwörtern", async () => {
+    await p.join();
+    await p.call("POST", "/me/secure", { username: "tina", password: "geheimgeheim" });
+    for (let i = 0; i < 10; i++) await p.call("POST", "/login", { username: "tina", password: "falschfalsch" });
+    expect((await p.call("POST", "/login", { username: "tina", password: "geheimgeheim" })).status).toBe(429);
+  });
+
+  it("merkt sich nur harmlose Einstellungen", async () => {
+    await p.join();
+    await p.call("PUT", "/me/preferences", { prefs: { view: "chase", x: { a: 1 }, long: "x".repeat(99) }, settings: { trackId: "bad" }, coins: 9 });
+    expect((await p.call("GET", "/me")).body.profile.preferences).toEqual({ prefs: { view: "chase" }, settings: { trackId: "bad" } });
+  });
+});
+
+describe("Werkstatt", () => {
+  it("rechnet Preise selbst aus und lehnt ab, was nicht geht", async () => {
+    await p.join();
+    expect((await p.call("POST", "/cars", { carId: "rakete" })).status).toBe(400);
+    expect((await p.call("POST", "/cars", { carId: "flitzer" })).status).toBe(409);
+    expect((await p.call("POST", "/cars/rakete/workshop", { tuning: { engine: 1 } })).status).toBe(400);
+    for (const tuning of [{ engine: 6 }, { engine: 1.5 }, { engine: "5" }, { engine: -1 }]) expect((await p.call("POST", "/cars/flitzer/workshop", { tuning })).status).toBe(400);
+    expect((await p.call("POST", "/cars/flitzer/workshop", { tuning: { engine: 5 } })).status).toBe(400);
+    expect((await p.call("POST", "/cars/flitzer/workshop", { paint: 0x123456 })).status).toBe(400);
+    const cost = upgradeCost(carById("flitzer"), "armor", 1);
+    const ok = await p.call("POST", "/cars/flitzer/workshop", { tuning: { armor: 1 }, paint: null });
+    expect(ok.body).toMatchObject({ coins: START_COINS - cost, tuning: { flitzer: { armor: 1 } } });
+  });
+
+  it("gleichzeitige Käufe buchen nur einmal, das Kassenbuch geht auf", async () => {
+    const { id } = await p.join();
+    db.prepare("UPDATE users SET coins = 1000 WHERE id = ?").run(id);
+    db.prepare("INSERT INTO ledger (user_id, coins, reason, at) VALUES (?, 850, 'test', 0)").run(id);
+    const all = await Promise.all(Array.from({ length: 5 }, () => p.call("POST", "/cars", { carId: "seifenkiste" })));
+    expect(all.filter((r) => r.status === 200)).toHaveLength(1);
+    const { coins } = (await p.call("GET", "/me")).body.profile;
+    expect(coins).toBe(200);
+    expect(db.prepare("SELECT SUM(coins) AS s FROM ledger WHERE user_id = ?").get(id)).toEqual({ s: coins });
+  });
+});
+
+describe("Rennen", () => {
+  it("prüft Auto, Strecke und Version vor dem Start", async () => {
+    await p.join();
+    for (const bad of [{ carId: "rakete" }, { trackId: "waldpark" }, { trackId: "mond" }, { mode: "x" }, { difficulty: "constructor" }])
+      expect((await p.call("POST", "/runs", { ...RACE, ...bad })).status, JSON.stringify(bad)).toBe(400);
+    expect((await p.call("POST", "/runs", { ...RACE, version: "alt" })).body.error).toBe("version");
+  });
+
+  it("rechnet ein Rennen nach und schreibt es genau einmal gut", async () => {
+    await p.join();
+    const { id, setup } = (await p.call("POST", "/runs", RACE)).body;
+    const { log, ticks, run } = driveRun(setup);
+    pass((ticks / 60) * 1000);
+    const done = (await p.call("POST", `/runs/${id}/finish`, { log })).body;
+    expect(done.result).toMatchObject({ finished: true, newRecord: true, lapTimes: run.player.lapTimes });
+    expect(done.profile.coins).toBe(START_COINS + done.result.reward.total);
+    expect(done.profile.xp).toBe(done.result.xp);
+    const key = trackKey(TRACKS[0]);
+    expect(done.profile.records[`${key}:flitzer`]).toBe(run.player.bestLap);
+    expect((await p.call("GET", `/ghosts/${encodeURIComponent(key)}/flitzer`)).body.lapTime).toBe(run.player.bestLap);
+
+    const again = (await p.call("POST", `/runs/${id}/finish`, { log })).body;
+    expect(again.profile.coins).toBe(done.profile.coins);
+    expect(again.result).toEqual(done.result);
+  });
+
+  it("lehnt zu schnelle, kaputte, fremde und überholte Läufe ab", async () => {
+    await p.join();
+    let { id, setup } = (await p.call("POST", "/runs", RACE)).body;
+    const { log, ticks } = driveRun(setup, 1);
+    pass((ticks / 60) * 500);
+    expect((await p.call("POST", `/runs/${id}/finish`, { log })).status).toBe(410);
+
+    ({ id } = (await p.call("POST", "/runs", RACE)).body);
+    pass(60_000);
+    const other = new Player(app);
+    await other.join("Otto");
+    expect((await other.call("POST", `/runs/${id}/finish`, { log })).status).toBe(410);
+    expect((await p.call("POST", `/runs/${id}/finish`, { log: "????" })).status).toBe(410);
+
+    ({ id } = (await p.call("POST", "/runs", RACE)).body);
+    await p.call("POST", "/runs", RACE);
+    pass(60_000);
+    expect((await p.call("POST", `/runs/${id}/finish`, { log })).status).toBe(410);
+    expect((await p.call("GET", "/me")).body.profile).toMatchObject({ coins: START_COINS, xp: 0, records: {} });
+  });
+
+  it("Herumstehen bringt nichts", async () => {
+    await p.join();
+    const { id } = (await p.call("POST", "/runs", RACE)).body;
+    const log = new CommandLog();
+    for (let i = 0; i < 3600; i++) log.push(0);
+    pass(60_000);
+    const done = (await p.call("POST", `/runs/${id}/finish`, { log: log.encode() })).body;
+    expect(done.result).toMatchObject({ finished: false, xp: 0 });
+    expect(done.profile.coins).toBe(START_COINS);
+  });
+});

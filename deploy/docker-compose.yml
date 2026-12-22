@@ -6,3 +6,9 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+    volumes:
+      # Hier liegt die Datenbank mit allen Spielständen.
+      - mini-racer-data:/storage
+
+volumes:
+  mini-racer-data:

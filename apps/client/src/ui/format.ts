@@ -19,3 +19,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (html) e.innerHTML = html;
   return e;
 }
+
+/** Text other people wrote, safe to put into HTML. */
+export function esc(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}

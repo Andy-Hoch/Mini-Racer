@@ -2,7 +2,7 @@
 export type ViewMode = "top" | "chase";
 export const VIEW_LABELS: Record<ViewMode, string> = { top: "Draufsicht", chase: "Verfolger" };
 
-/** Player preferences that are not part of a race set-up (kept in localStorage). */
+/** Player preferences that are not part of a race set-up (kept in the browser and in the account). */
 export interface Prefs {
   view: ViewMode;
   /** Top view: camera height multiplier, lower is closer to the car. */
@@ -19,6 +19,12 @@ export const ZOOM_RANGE: Record<ViewMode, { min: number; max: number }> = {
 export const DEFAULT_PREFS: Prefs = { view: "top", cameraZoom: 0.75, chaseZoom: 1 };
 
 let cache: Prefs | null = null;
+let changed: () => void = () => undefined;
+
+/** Called when the player changes a preference. */
+export function onPrefsChange(fn: () => void): void {
+  changed = fn;
+}
 
 function zoom(v: unknown, view: ViewMode, fallback: number): number {
   const { min, max } = ZOOM_RANGE[view];
@@ -44,13 +50,15 @@ export function getPrefs(): Prefs {
   return cache;
 }
 
-export function setPrefs(p: Partial<Prefs>): Prefs {
+/** `byPlayer`: false when they come from the account and need not go back there. */
+export function setPrefs(p: Partial<Record<keyof Prefs, unknown>>, byPlayer = true): Prefs {
   cache = cleanPrefs({ ...getPrefs(), ...p });
   try {
     localStorage.setItem(KEY, JSON.stringify(cache));
   } catch {
     // Private mode: keep it for this session only.
   }
+  if (byPlayer) changed();
   return cache;
 }
 

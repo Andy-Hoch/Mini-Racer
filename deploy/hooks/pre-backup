@@ -1,0 +1,3 @@
+#!/bin/sh
+# ONCE ruft das vor jedem Backup auf: legt eine saubere Kopie der Datenbank an.
+exec node /app/dist/backup.mjs

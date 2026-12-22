@@ -81,11 +81,11 @@ jobs:
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,format=short
 
-      - name: Image bauen (linux/arm64 und linux/arm/v7)
+      - name: Image bauen (linux/arm64)
         uses: docker/build-push-action@v7
         with:
           context: .
-          platforms: linux/arm64,linux/arm/v7
+          platforms: linux/arm64
           push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -932,3 +932,8 @@ export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { 
 export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
   return (sc.from + Math.round(Math.max(0, Math.min(1, u)) * sc.span)) % t.count;
 }
+
+/** Track id plus layout version: a rebuilt track starts with fresh records. */
+export function trackKey(def: Pick<TrackDef, "id" | "version">): string {
+  return def.version ? `${def.id}@${def.version}` : def.id;
+}

@@ -1,4 +1,5 @@
 import type { ApiError, ApiErrorCode } from "@mini-racer/protocol";
+import { getToken } from "./token";
 
 /** An answer of the server that says no. `message` can be shown as it is. */
 export class ServerError extends Error {
@@ -36,10 +37,14 @@ function setOnline(v: boolean): void {
 export async function api<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   let res: Response;
   let text: string;
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const token = getToken();
+  if (token) headers.authorization = `Bearer ${token}`;
   try {
     res = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(20_000),
     });

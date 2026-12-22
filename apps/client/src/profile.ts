@@ -1,4 +1,4 @@
-import type { Me, Preferences, Profile, SecuredAccount } from "@mini-racer/protocol";
+import type { Me, Preferences, Profile, RecoveredAccount, SecuredAccount, SignedIn } from "@mini-racer/protocol";
 import {
   CARS,
   carById,
@@ -10,6 +10,7 @@ import {
   type CarTuning,
 } from "@mini-racer/sim";
 import { api, OfflineError, ServerError } from "./net/api";
+import { setToken } from "./net/token";
 import { getPrefs, onPrefsChange, setPrefs } from "./prefs";
 import { readStored, writeStored } from "./storage";
 
@@ -74,6 +75,11 @@ function enter(me: Me): void {
   setProfile(me.profile);
 }
 
+function signIn(answer: SignedIn): void {
+  setToken(answer.token);
+  enter(answer);
+}
+
 /** Asks the server who we are. false: nobody yet, a name is needed. Throws OfflineError. */
 export async function connect(): Promise<boolean> {
   try {
@@ -88,8 +94,8 @@ export async function connect(): Promise<boolean> {
   }
 }
 
-export const joinAsGuest = async (name: string) => enter(await api<Me>("POST", "/guest", { name }));
-export const login = async (username: string, password: string) => enter(await api<Me>("POST", "/login", { username, password }));
+export const joinAsGuest = async (name: string) => signIn(await api<SignedIn>("POST", "/guest", { name }));
+export const login = async (username: string, password: string) => signIn(await api<SignedIn>("POST", "/login", { username, password }));
 
 export async function secureAccount(username: string, password: string): Promise<string> {
   const r = await api<SecuredAccount>("POST", "/me/secure", { username, password });
@@ -99,7 +105,8 @@ export async function secureAccount(username: string, password: string): Promise
 
 /** Sets a new password. Returns the next recovery code. */
 export async function recoverAccount(username: string, code: string, password: string): Promise<string> {
-  const r = await api<SecuredAccount>("POST", "/recover", { username, code, password });
+  const r = await api<RecoveredAccount>("POST", "/recover", { username, code, password });
+  setToken(r.token);
   await connect();
   return r.recoveryCode;
 }
@@ -110,6 +117,7 @@ export async function rename(name: string): Promise<void> {
 
 export async function logout(): Promise<void> {
   await api("POST", "/logout", {});
+  setToken(null);
   signedIn = false;
   profile = stranger();
   writeStored(CACHE, null);

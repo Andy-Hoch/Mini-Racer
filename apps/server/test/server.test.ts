@@ -27,6 +27,16 @@ describe("Konten", () => {
     expect((await p.call("GET", "/me")).body.profile.name).toBe("Jörg der 2.");
   });
 
+  it("erkennt den Spieler am Token, nach dem Abmelden nicht mehr", async () => {
+    await p.join();
+    const res = await app.inject({ method: "GET", url: "/api/me", headers: { authorization: `Bearer ${p.token}` } });
+    expect(res.json().profile.name).toBe("Tina");
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect((await p.call("POST", "/me/name", { name: "Tina 2" })).body.name).toBe("Tina 2");
+    expect((await p.call("POST", "/logout", {})).status).toBe(204);
+    expect((await p.call("GET", "/me")).status).toBe(401);
+  });
+
   it("lehnt Namen mit HTML und fremde Seiten ab", async () => {
     for (const name of ["<b>x</b>", "x", "a".repeat(17), 5, null]) expect((await p.call("POST", "/guest", { name })).status).toBe(400);
     expect((await p.call("POST", "/guest", { name: "Tina" }, { origin: "https://evil.example" })).status).toBe(400);

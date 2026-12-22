@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { encodeInputs, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
+import { encodeInputs, tokenProtocol, WS_PROTOCOL, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
 import { START_COINS, TICK_RATE, type Command, type World } from "@mini-racer/sim";
 import { OnlineRace } from "../../client/src/net/onlineRace";
 import { botDriver } from "../../../packages/sim/test/bot";
@@ -54,8 +54,8 @@ class Browser {
   }
 
   async open(address = url, origin?: string): Promise<this> {
-    if (!this.player.cookie) await this.player.join(this.name);
-    this.ws = new WebSocket(address, { headers: { cookie: this.player.cookie }, origin });
+    if (!this.player.token) await this.player.join(this.name);
+    this.ws = new WebSocket(address, [WS_PROTOCOL, tokenProtocol(this.player.token)], { origin });
     const later = (fn: () => void) => (this.delay ? setTimeout(fn, this.delay / SPEED) : fn());
     this.ws.on("message", (d: Buffer, binary: boolean) =>
       later(() => {
@@ -140,7 +140,7 @@ it("nur Angemeldete von der eigenen Seite mit der richtigen Version kommen hinei
   const b = new Browser("Tina");
   await b.player.join("Tina");
   await expect(b.open(url, "https://evil.example")).rejects.toThrow("400");
-  b.player.cookie = "mini-racer=falsch";
+  b.player.token = "falsch";
   await expect(b.open()).rejects.toThrow("401");
   const old = await new Browser("Otto").open(url.replace("dev", "alt"));
   expect(old.seen[0]).toMatchObject({ t: "bye", error: "version" });

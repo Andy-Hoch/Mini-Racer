@@ -1,10 +1,9 @@
-import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import websocket from "@fastify/websocket";
-import type { ApiError, Me, SecuredAccount, StartRunRequest } from "@mini-racer/protocol";
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
-import { Accounts, SESSION_DAYS } from "./accounts";
+import { tokenFrom, type ApiError, type Me, type RecoveredAccount, type SecuredAccount, type SignedIn, type StartRunRequest } from "@mini-racer/protocol";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
+import { Accounts } from "./accounts";
 import { VERSION } from "./config";
 import type { Db } from "./db";
 import { AppError } from "./errors";
@@ -14,8 +13,6 @@ import { Records } from "./records";
 import type { Replayer } from "./replay";
 import { Runs } from "./runs";
 import { serveSocket } from "./socket";
-
-const COOKIE = "mini-racer";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -55,7 +52,6 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
 
   const lobbies = new Lobbies(o.db, accounts, garage, records, o.lobbies);
 
-  await app.register(cookie);
   await app.register(websocket, { options: { maxPayload: 2048 } });
   await app.register(rateLimit, {
     global: false,
@@ -79,9 +75,8 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     if (!harmless && !sameOrigin(req)) throw new AppError("invalid", "Diese Anfrage kommt von einer fremden Seite.");
   });
 
-  const setSession = (req: FastifyRequest, reply: FastifyReply, token: string) =>
-    reply.setCookie(COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure: req.protocol === "https", maxAge: SESSION_DAYS * 86400 });
   const me = (userId: number): Me => ({ profile: accounts.profile(userId), version: VERSION });
+  const signedIn = (token: string): SignedIn => ({ ...me(accounts.authenticate(token)!), token });
   const limit = (max: number, timeWindow: string) => ({ config: { rateLimit: { max, timeWindow } } });
 
   // ONCE and Docker ask here whether the server is alive.
@@ -96,37 +91,28 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
       api.addHook("onSend", async (_req, reply) => void reply.header("cache-control", "no-store"));
 
       type Body = { Body: Record<string, unknown> | null };
-      api.post<Body>("/guest", limit(20, "1 hour"), async (req, reply) => {
-        const token = accounts.createGuest(req.body?.name);
-        setSession(req, reply, token);
-        return me(accounts.authenticate(token)!);
-      });
-      api.post<Body>("/login", limit(20, "5 minutes"), async (req, reply) => {
+      api.post<Body>("/guest", limit(20, "1 hour"), async (req) => signedIn(accounts.createGuest(req.body?.name)));
+      api.post<Body>("/login", limit(20, "5 minutes"), async (req) => {
         const token = await accounts.login(req.body?.username, req.body?.password);
-        accounts.logout(req.cookies[COOKIE]);
-        setSession(req, reply, token);
-        return me(accounts.authenticate(token)!);
+        accounts.logout(tokenFrom(req.headers));
+        return signedIn(token);
       });
-      api.post<Body>("/recover", limit(10, "5 minutes"), async (req, reply) => {
+      api.post<Body>("/recover", limit(10, "5 minutes"), async (req) => {
         const { token, recoveryCode } = await accounts.recover(req.body?.username, req.body?.code, req.body?.password);
-        setSession(req, reply, token);
-        return { profile: accounts.profile(accounts.authenticate(token)!), recoveryCode } satisfies SecuredAccount;
+        return { profile: accounts.profile(accounts.authenticate(token)!), recoveryCode, token } satisfies RecoveredAccount;
       });
 
       await api.register(async (own) => {
         own.addHook("onRequest", async (req) => {
-          const id = accounts.authenticate(req.cookies[COOKIE]);
+          const id = accounts.authenticate(tokenFrom(req.headers));
           if (id === null) throw new AppError("unauthorized", "Du bist nicht angemeldet.");
           req.userId = id;
         });
 
-        own.get("/me", async (req, reply) => {
-          setSession(req, reply, req.cookies[COOKIE]!);
-          return me(req.userId);
-        });
+        own.get("/me", async (req) => me(req.userId));
         own.post("/logout", async (req, reply) => {
-          accounts.logout(req.cookies[COOKIE]);
-          return reply.clearCookie(COOKIE, { path: "/" }).status(204).send();
+          accounts.logout(tokenFrom(req.headers));
+          return reply.status(204).send();
         });
         own.post<Body>("/me/name", limit(20, "1 hour"), async (req) => {
           accounts.rename(req.userId, req.body?.name);

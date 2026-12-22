@@ -1,4 +1,5 @@
 import { NAME_MAX, PASSWORD_MIN } from "@mini-racer/protocol";
+import { ACCOUNTS } from "../features";
 import { getProfile, joinAsGuest, login, logout, recoverAccount, rename, secureAccount } from "../profile";
 import { button, dialog, form } from "./dialog";
 import { el } from "./format";
@@ -14,13 +15,15 @@ export function showWelcome(root: HTMLElement, onDone: () => void, invited = fal
     d.close();
     onDone();
   });
-  const have = button("Ich habe schon ein Konto", "", () =>
-    showLogin(root, () => {
-      d.close();
-      onDone();
-    }),
-  );
-  f.append(have);
+  if (ACCOUNTS)
+    f.append(
+      button("Ich habe schon ein Konto", "", () =>
+        showLogin(root, () => {
+          d.close();
+          onDone();
+        }),
+      ),
+    );
   d.panel.append(f);
   f.querySelector("input")!.focus();
 }
@@ -99,16 +102,19 @@ function showCode(root: HTMLElement, code: string, onDone: () => void): void {
   );
 }
 
-/** Name, securing the account, signing in and out. `onSwitch`: somebody else plays now. */
+/** Name and, with ACCOUNTS, securing the account, signing in and out. `onSwitch`: somebody else plays now. */
 export function showAccount(root: HTMLElement, onSwitch: () => void): void {
   const profile = getProfile();
-  const d = dialog(root, "Dein Konto", () => d.close());
-  d.panel.append(
-    form([nameField(profile.name)], "Name ändern", async (v) => {
-      await rename(v.name);
-      d.close();
-    }),
-  );
+  const d = dialog(root, ACCOUNTS ? "Dein Konto" : "Dein Name", () => d.close());
+  const nameForm = form([nameField(profile.name)], "Name ändern", async (v) => {
+    await rename(v.name);
+    d.close();
+  });
+  d.panel.append(nameForm);
+  if (!ACCOUNTS) {
+    nameForm.append(button("Zurück", "", () => d.close()));
+    return;
+  }
 
   const row = el("div", "btn-row");
   if (profile.username) {

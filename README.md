@@ -1,6 +1,6 @@
 # Mini-Racer
 
-Lustiges Top-Down-Rennspiel für den Browser. Die Autos driften stark, die Karte dreht sich nie, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
+Lustiges Rennspiel für den Browser, von oben oder aus der Verfolgeransicht. Die Autos driften stark, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
 
 ## Starten
 
@@ -45,6 +45,7 @@ docker compose pull && docker compose up -d
 | ← → | Auto drehen (Zusammenstöße drehen nur leicht mit) |
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
+| C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und auf der Startseite) |
 | Esc | Pause |
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren |
@@ -60,7 +61,9 @@ docker compose pull && docker compose up -d
 - **Lose Gegenstände:** Murmeln und Christbaumkugeln rollen weg, Bauklötze lassen sich schieben und fallen bei harten Treffern um, Becher, Shampoo und Nussknacker kippen, Seife rutscht fast ohne Reibung. Jedes Rennen beginnt mit allem an seinem Platz. Die Werte stehen in `packages/sim/src/dynamics.ts`.
 - **Ränder:** Bauklötze, Bücherstapel, Geschenke und Steine stehen mit Lücken. Dahinter liegt eine unsichtbare Bande, durch eine Lücke kommt man nicht.
 - **Falsche Richtung:** Fährst du eine knappe Sekunde gegen die Rennrichtung, erscheint eine Warnung.
-- **Kamera:** Sie schaut senkrecht von oben aus (92 + Tempo) × Zoom Metern Höhe. Standard ist Zoom 0,75; das sind im Stand etwa 45 m Strecke von oben nach unten.
+- **Ansichten:** „Draufsicht“ (Standard) und „Verfolger“ zeigen dasselbe Rennen, Physik, Gegner und Zeiten sind gleich. Die Wahl und der Kamera-Abstand jeder Ansicht werden gespeichert.
+- **Kamera Verfolger:** Sie folgt schräg von hinten, taucht unter Tischen und Tunneln ab und schneidet ein gerastertes Loch in alles, was dein Auto verdeckt. Dunst und ein gemalter Hintergrund verbergen den Rand der Welt. Code: `chaseCamera.ts`, `ceilings.ts`, `cutaway.ts` und `backdrop.ts` in `apps/client/src/render`.
+- **Kamera Draufsicht:** Sie schaut senkrecht von oben aus (92 + Tempo) × Zoom Metern Höhe. Standard ist Zoom 0,75; das sind im Stand etwa 45 m Strecke von oben nach unten.
 - **Ideallinie:** Reifenspuren bleiben das ganze Rennen liegen. Wo alle fahren, wird der Boden Runde für Runde dunkler. Das ist nur Optik und ändert den Grip nicht.
 
 ## Aufbau

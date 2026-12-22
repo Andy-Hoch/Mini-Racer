@@ -1,36 +1,60 @@
+/** "top": straight from above, the map never turns. "chase": behind the car, the world moves. */
+export type ViewMode = "top" | "chase";
+export const VIEW_LABELS: Record<ViewMode, string> = { top: "Draufsicht", chase: "Verfolger" };
+
 /** Player preferences that are not part of a race set-up (kept in localStorage). */
 export interface Prefs {
-  /** Camera height multiplier: lower is closer to the car. */
+  view: ViewMode;
+  /** Top view: camera height multiplier, lower is closer to the car. */
   cameraZoom: number;
+  /** Chase view: camera distance multiplier. */
+  chaseZoom: number;
 }
 
 const KEY = "mini-racer.prefs";
-export const ZOOM_MIN = 0.55;
-export const ZOOM_MAX = 1.4;
-export const DEFAULT_PREFS: Prefs = { cameraZoom: 0.75 };
+export const ZOOM_RANGE: Record<ViewMode, { min: number; max: number }> = {
+  top: { min: 0.55, max: 1.4 },
+  chase: { min: 0.7, max: 1.6 },
+};
+export const DEFAULT_PREFS: Prefs = { view: "top", cameraZoom: 0.75, chaseZoom: 1 };
 
 let cache: Prefs | null = null;
 
+function zoom(v: unknown, view: ViewMode, fallback: number): number {
+  const { min, max } = ZOOM_RANGE[view];
+  return typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+}
+
+/** Turns whatever was stored into valid preferences. */
+export function cleanPrefs(stored: Partial<Record<keyof Prefs, unknown>> | null): Prefs {
+  return {
+    view: stored?.view === "chase" ? "chase" : "top",
+    cameraZoom: zoom(stored?.cameraZoom, "top", DEFAULT_PREFS.cameraZoom),
+    chaseZoom: zoom(stored?.chaseZoom, "chase", DEFAULT_PREFS.chaseZoom),
+  };
+}
+
 export function getPrefs(): Prefs {
   if (cache) return cache;
-  let stored: Partial<Prefs> = {};
   try {
-    stored = JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<Prefs>;
+    cache = cleanPrefs(JSON.parse(localStorage.getItem(KEY) ?? "{}"));
   } catch {
-    stored = {};
+    cache = { ...DEFAULT_PREFS };
   }
-  const zoom = typeof stored.cameraZoom === "number" ? stored.cameraZoom : DEFAULT_PREFS.cameraZoom;
-  cache = { cameraZoom: Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom)) };
   return cache;
 }
 
 export function setPrefs(p: Partial<Prefs>): Prefs {
-  cache = { ...getPrefs(), ...p };
-  cache.cameraZoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, cache.cameraZoom));
+  cache = cleanPrefs({ ...getPrefs(), ...p });
   try {
     localStorage.setItem(KEY, JSON.stringify(cache));
   } catch {
     // Private mode: keep it for this session only.
   }
   return cache;
+}
+
+/** The zoom setting that belongs to a view. */
+export function zoomOf(view: ViewMode, p: Prefs = getPrefs()): number {
+  return view === "chase" ? p.chaseZoom : p.cameraZoom;
 }

@@ -6,6 +6,7 @@ import {
   DT,
   resetRacer,
   ghostPose,
+  lerpAngle,
   stepWorld,
   TRACKS,
   uniformTuning,
@@ -23,9 +24,13 @@ import {
   type World,
 } from "@mini-racer/sim";
 import { CarView } from "./render/carView";
+import { Backdrop } from "./render/backdrop";
+import { findCeilings } from "./render/ceilings";
+import { ChaseCamera } from "./render/chaseCamera";
+import { cutaway, makeCutaway } from "./render/cutaway";
 import { FollowCamera } from "./render/followCamera";
 import { PropsView } from "./render/propsView";
-import { getPrefs, setPrefs } from "./prefs";
+import { getPrefs, setPrefs, zoomOf, type ViewMode } from "./prefs";
 import { Skidmarks } from "./render/skidmarks";
 import { TrackView } from "./render/trackView";
 import { WindLines } from "./render/windLines";
@@ -88,7 +93,11 @@ export class Game {
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
+  /** Both cameras follow all the time, so switching the view is instant. */
   private cam = new FollowCamera();
+  private chase = new ChaseCamera();
+  private backdrop = new Backdrop();
+  private view: ViewMode = "top";
   private sun: THREE.DirectionalLight;
   private hemi = new THREE.HemisphereLight(0xeaf6ff, 0x4a6b33, 1.6);
   private hud: Hud;
@@ -132,19 +141,15 @@ export class Game {
     this.sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
-    const sc = this.sun.shadow.camera;
-    sc.left = -110;
-    sc.right = 110;
-    sc.top = 110;
-    sc.bottom = -110;
-    sc.near = 1;
-    sc.far = 400;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 400;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
-    this.scene.add(this.skid.group, this.wind.mesh);
+    this.scene.add(this.skid.group, this.wind.mesh, this.backdrop.mesh);
+    this.scene.fog = this.backdrop.fog;
 
-    this.hud = new Hud(ui);
+    this.hud = new Hud(ui, () => this.toggleView());
 
     window.addEventListener("resize", () => this.resize());
     this.resize();
@@ -157,13 +162,21 @@ export class Game {
     this.keyboard.on("Escape", () => {
       if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
     });
-    this.cam.zoom = getPrefs().cameraZoom;
+    this.keyboard.on("KeyC", () => {
+      if (this.mode === "race" && !this.ended) this.toggleView();
+    });
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    this.chase.calm = calm.matches;
+    calm.addEventListener("change", () => (this.chase.calm = calm.matches));
+    this.cam.zoom = zoomOf("top");
+    this.chase.zoom = zoomOf("chase");
+    this.setView(getPrefs().view);
     window.addEventListener(
       "wheel",
       (e) => {
         // Only in a race: in the menus the wheel scrolls.
         if (this.mode !== "race" || this.paused) return;
-        this.setCameraZoom(this.cam.zoom * (e.deltaY > 0 ? 1.08 : 0.92));
+        this.setCameraZoom(zoomOf(this.view) * (e.deltaY > 0 ? 1.08 : 0.92));
       },
       { passive: true },
     );
@@ -171,9 +184,30 @@ export class Game {
     requestAnimationFrame(this.frame);
   }
 
-  /** Camera distance (see FollowCamera.zoom); remembered for next time. */
+  /** Camera distance of the current view; remembered for next time. */
   setCameraZoom(zoom: number): void {
-    this.cam.zoom = setPrefs({ cameraZoom: zoom }).cameraZoom;
+    const p = setPrefs(this.view === "chase" ? { chaseZoom: zoom } : { cameraZoom: zoom });
+    this.cam.zoom = zoomOf("top", p);
+    this.chase.zoom = zoomOf("chase", p);
+  }
+
+  /** Switches the camera. Purely visual: the simulation never knows about it. */
+  setView(view: ViewMode): void {
+    this.view = setPrefs({ view }).view;
+    const chase = this.view === "chase";
+    this.backdrop.show(chase);
+    cutaway.on.value = chase ? 1 : 0;
+    // Close to the ground the shadows need to be finer, but not reach as far.
+    const half = chase ? 80 : 110;
+    const sc = this.sun.shadow.camera;
+    sc.left = sc.bottom = -half;
+    sc.right = sc.top = half;
+    sc.updateProjectionMatrix();
+    this.hud.setView(this.view);
+  }
+
+  toggleView(): void {
+    this.setView(this.view === "chase" ? "top" : "chase");
   }
 
   get debugWorld(): World | null {
@@ -199,6 +233,7 @@ export class Game {
     this.acc = 0;
     const f = this.world!.racers[this.focusId()];
     this.cam.snap(f.state.x + f.state.vx * 0.5, f.state.y + f.state.vy * 0.5);
+    this.chase.cut();
   }
 
   private resize(): void {
@@ -206,6 +241,7 @@ export class Game {
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.cam.resize(w, h);
+    this.chase.resize(w, h);
   }
 
   private loadTrack(trackId: string): Track {
@@ -216,6 +252,10 @@ export class Game {
     this.trackView = new TrackView(this.track);
     this.props = new PropsView(this.track);
     this.scene.add(this.trackView.group, this.props.group);
+    makeCutaway(this.trackView.group);
+    makeCutaway(this.props.group);
+    this.chase.ceilings = findCeilings(this.track, this.props.group);
+    this.backdrop.setTheme(this.track.def.theme);
     this.skid.setTrack(this.track);
     const th = this.track.def.theme;
     this.scene.background = new THREE.Color(th.ground?.[0] ?? th.grass);
@@ -248,6 +288,8 @@ export class Game {
       v.update(r, 1);
       return v;
     });
+    // A rival right behind you must not hide your car in the chase view.
+    if (playerId >= 0) this.views.forEach((v, i) => i !== playerId && v.makeCutaway());
     if (this.ghostView) {
       this.scene.remove(this.ghostView.group);
       this.ghostView.dispose();
@@ -264,6 +306,8 @@ export class Game {
     this.ended = false;
     const focus = world.racers[Math.max(0, playerId)];
     this.cam.snap(focus.state.x, focus.state.y);
+    this.chase.cut();
+    this.attractFocus = { id: -1, until: 0 };
   }
 
   /** Computer-only race running behind the menu. */
@@ -399,7 +443,11 @@ export class Game {
     this.skid.update(w.racers);
 
     for (const e of w.events) {
-      if (e.type === "impact" && e.racer === this.focusId()) this.cam.bump(Math.min(0.9, (e.strength ?? 0) / 25));
+      if (e.type === "impact" && e.racer === this.focusId()) {
+        const strength = Math.min(0.9, (e.strength ?? 0) / 25);
+        this.cam.bump(strength);
+        this.chase.bump(strength);
+      }
       if (this.mode !== "race") continue;
       if (e.type === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
       if (e.racer !== this.playerId) continue;
@@ -430,12 +478,22 @@ export class Game {
   private focusId(): number {
     const w = this.world!;
     if (this.playerId >= 0) return this.playerId;
-    return w.racers.find((r) => r.place === 1)?.id ?? 0;
+    const leader = w.racers.find((r) => r.place === 1)?.id ?? 0;
+    if (this.view === "top") return leader;
+    // Behind the menu the leaders keep swapping places: from behind the car, stay with one for a while.
+    const a = this.attractFocus;
+    if (a.id < 0 || w.time > a.until) {
+      if (a.id !== leader) this.chase.cut();
+      this.attractFocus = { id: leader, until: w.time + 15 };
+    }
+    return this.attractFocus.id;
   }
+  private attractFocus = { id: -1, until: 0 };
 
   private frame = (now: number): void => {
     requestAnimationFrame(this.frame);
-    const dt = Math.min(0.1, (now - this.last) / 1000);
+    // Never negative: after a pause `last` can be slightly ahead of the frame time.
+    const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     this.last = now;
     if (this.suspended) return;
     const w = this.world;
@@ -464,19 +522,27 @@ export class Game {
     const fy = f.prev.y + (f.state.y - f.prev.y) * alpha;
     this.cam.update(fx, fy, f.state.vx, f.state.vy, this.paused ? 0 : dt);
 
-    const t = this.cam.target;
+    const heading = lerpAngle(f.prev.heading, f.state.heading, alpha);
+    this.chase.update({ x: fx, y: fy, heading, vx: f.state.vx, vy: f.state.vy }, this.paused ? 0 : dt);
+    const chase = this.view === "chase";
+    const camera = chase ? this.chase.camera : this.cam.camera;
+    this.backdrop.follow(camera.position);
+    cutaway.focus.value.set(fx, 0.9, -fy);
+
+    const t = chase ? this.chase.target : this.cam.target;
     this.sun.position.set(t.x - 40, 120, -t.y - 50);
     this.sun.target.position.set(t.x, 0, -t.y);
     this.props?.sync(w.props, alpha, this.paused ? 0 : dt);
     this.props?.update(
-      w.racers.map((r) => r.state),
+      // From behind, only what really covers the own car opens up (see cutaway).
+      chase ? [] : w.racers.map((r) => r.state),
       dt,
     );
     this.trackView?.animate(now / 1000);
     if (this.mode === "race")
       this.hud.update(w, this.playerId, { timeTrial: this.isTimeTrial, record: this.record });
     this.skid.flush(this.renderer);
-    this.renderer.render(this.scene, this.cam.camera);
+    this.renderer.render(this.scene, camera);
   };
 }
 

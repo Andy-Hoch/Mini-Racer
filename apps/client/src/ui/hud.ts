@@ -1,4 +1,5 @@
 import type { Track, World } from "@mini-racer/sim";
+import { VIEW_LABELS, type ViewMode } from "../prefs";
 import { el, formatTime, hex } from "./format";
 
 /** In-race overlay: position, laps, times, speed, countdown, minimap. */
@@ -23,9 +24,15 @@ export class Hud {
   private help = el(
     "div",
     "hud-help",
-    "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>Esc</b> Pause",
+    "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause",
   );
   private mapCanvas = el("canvas", "hud-map");
+  private viewBtn = el(
+    "button",
+    "hud-view",
+    `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM17.5 11l4.5-3v8l-4.5-3z" fill="currentColor"/></svg><span></span>`,
+  );
+  private view: ViewMode = "top";
   private messageUntil = 0;
   private mapTrack: Track | null = null;
   private mapPath: Path2D | null = null;
@@ -34,10 +41,16 @@ export class Hud {
   private mapOffX = 0;
   private mapOffY = 0;
 
-  constructor(parent: HTMLElement) {
+  constructor(parent: HTMLElement, onToggleView: () => void) {
     const tl = el("div", "hud-tl");
     tl.append(this.place, this.lap, this.times);
-    this.root.append(tl, this.mapCanvas, this.speed, this.center, this.warn, this.help);
+    this.viewBtn.type = "button";
+    this.viewBtn.onclick = () => {
+      onToggleView();
+      // Give the keyboard back to driving.
+      this.viewBtn.blur();
+    };
+    this.root.append(tl, this.mapCanvas, this.viewBtn, this.speed, this.center, this.warn, this.help);
     this.warn.setAttribute("role", "alert");
     parent.append(this.root);
     this.mapCanvas.width = 360;
@@ -46,6 +59,13 @@ export class Hud {
 
   show(on: boolean): void {
     this.root.classList.toggle("hidden", !on);
+  }
+
+  setView(view: ViewMode): void {
+    this.view = view;
+    this.viewBtn.querySelector("span")!.textContent = VIEW_LABELS[view];
+    this.viewBtn.title = "Ansicht wechseln (C)";
+    this.viewBtn.setAttribute("aria-label", `Ansicht wechseln, jetzt: ${VIEW_LABELS[view]}`);
   }
 
   message(html: string, ms = 1600): void {
@@ -123,7 +143,13 @@ export class Hud {
       const [x, y] = this.toMap(r.state.x, r.state.y);
       const me = r.id === playerId;
       ctx.beginPath();
-      ctx.arc(x, y, me ? 13 : 9, 0, Math.PI * 2);
+      if (me && this.view === "chase") {
+        // The map stays north-up while the world turns: an arrow shows which way you are facing.
+        const c = Math.cos(r.state.heading);
+        const s = -Math.sin(r.state.heading);
+        for (const [f, l] of [[20, 0], [-14, 14], [-7, 0], [-14, -14]]) ctx.lineTo(x + c * f - s * l, y + s * f + c * l);
+        ctx.closePath();
+      } else ctx.arc(x, y, me ? 13 : 9, 0, Math.PI * 2);
       ctx.fillStyle = hex(r.color);
       ctx.fill();
       ctx.lineWidth = me ? 5 : 3;

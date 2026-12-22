@@ -22,8 +22,12 @@ function menu(): void {
 }
 
 function showMenuOnly(): void {
-  showMenu(ui, (settings) => game.startRace(settings), garage, () =>
-    showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
+  showMenu(
+    ui,
+    (settings) => game.startRace(settings),
+    garage,
+    () => showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
+    (view) => game.setView(view),
   );
 }
 

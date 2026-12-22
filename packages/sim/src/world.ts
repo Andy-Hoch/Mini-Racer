@@ -1,6 +1,6 @@
 import { collideBodies, collideCircle, collideSegment, type StaticCircle } from "./collision";
 import { carBody, carHitbox } from "./hitbox";
-import { collideCarProp, collideDynPair, collideDynStatic, createDynProps, dynCircles, stepDynProp, type DynProp } from "./dynamics";
+import { collideCarProp, collideDynPair, collideCarPinned, collideDynStatic, createDynProps, dynCircles, stepDynProp, type DynProp } from "./dynamics";
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
@@ -531,7 +531,16 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   // Loose objects bump into each other, the barriers and fixed things.
   for (let i = 0; i < world.props.length; i++)
     for (let j = i + 1; j < world.props.length; j++) collideDynPair(world.props[i], world.props[j]);
-  for (const d of world.props) collideDynStatic(t, d);
+  for (const d of world.props) {
+    if (!collideDynStatic(t, d)) continue;
+    world.racers.forEach((r, i) => {
+      const hit = collideCarPinned(r.state, d);
+      if (!hit) return;
+      impacts[i] = Math.max(impacts[i], hit);
+      // Being pushed off it never ends inside a barrier.
+      for (const w of near[i].walls) collideSegment(r.state, w);
+    });
+  }
   if (world.tick % OBSTACLE_REFRESH === 0) refreshObstacles(world);
   world.racers.forEach((r, i) => {
     if (impacts[i] > 3) world.events.push({ type: "impact", racer: r.id, strength: impacts[i] });

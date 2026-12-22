@@ -8,17 +8,17 @@ import { roundCornersW, type TrackDef } from "../../track";
  */
 export const KUECHE: TrackDef = {
   id: "kueche",
-  version: 3,
+  version: 4,
   name: "Küchenboden",
   description: "Eckige Kurven, eine enge Kühlschrank-Gasse und ein Slalom im Halbdunkel unter dem Küchentisch.",
   points: roundCornersW(
     [
       [-75, -50, 7, 2.5],
       [-20, -50, 8.5, 3],
-      [40, -50, 8, 3],
+      [34, -50, 8, 3],
       [75, -50, 6, 2],
       // Fridge alley: barely wider than two cars.
-      [75, -34, 4.2, 0.8],
+      [75, -22, 4.2, 0.8],
       [75, 2, 4, 0.8],
       [75, 18, 6, 2],
       // Hairpin around the dishwasher corner.
@@ -27,13 +27,15 @@ export const KUECHE: TrackDef = {
       [8, -20, 6.5, 2],
       [8, 50, 7, 2],
       // Under the kitchen table: wide, but full of legs.
-      [-10, 50, 10, 1.2],
+      [-19, 50, 10, 1.2],
       [-54, 50, 10, 1.2],
       [-78, 50, 7, 2.5],
     ],
     11,
     7,
     2.5,
+    // Two gentler bends: into the fridge alley and before the kitchen table.
+    { 3: 18, 10: 18 },
   ),
   halfWidth: 7,
   runoff: 2.5,
@@ -66,20 +68,24 @@ export const KUECHE: TrackDef = {
     // The milk came from somewhere...
     { kind: "mugTipped", x: -94, y: 27, yaw: 0.35, scale: 1.1 },
     // Fridge and cupboard form the alley.
-    { kind: "fridge", x: 92, y: -18 },
-    { kind: "fridge", x: 92, y: 0, yaw: 0.02 },
+    { kind: "fridge", x: 90, y: -17 },
+    { kind: "fridge", x: 90, y: -5, yaw: 0.02 },
     { kind: "catBowl", x: 23, y: -3 },
     { kind: "spoon", x: -40, y: -60, yaw: 0, scale: 1.1 },
     { kind: "mug", x: 23, y: 8 },
   ],
   scatter: {
-    seed: 11,
-    outside: 30,
+    seed: 45,
+    outside: 80,
     runoffObstacles: 6,
     kinds: ["noodle"],
-    decorKinds: ["noodle", "noodle", "noodle", "spoon", "mug"],
+    decorKinds: ["noodle", "noodle", "noodle", "noodle", "spoon", "mug", "catBowl", "block"],
     margin: 1.5,
     scale: [0.9, 1.1],
-    loose: { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },
+    loose: [
+      { kinds: ["spoon", "mugTipped", "catBowl"], count: 5, onRoad: true },
+      // A few building blocks somebody left lying about.
+      { kinds: ["block"], count: 4, onRoad: true },
+    ],
   },
 };

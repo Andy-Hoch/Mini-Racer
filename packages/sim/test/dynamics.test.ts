@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  dynCircles,
+  boxCircleContact,
   buildTrack,
   carBody,
 
@@ -156,4 +158,29 @@ describe("loose objects", () => {
     expect(w.props.some((d) => d.x !== track.props[d.index].x)).toBe(true);
   });
 
+});
+
+describe("a sturdy thing pressed against the barrier", () => {
+  it("stops the car instead of letting it through", () => {
+    const w = world();
+    const t = w.track;
+    const bricks = w.props.filter((d) => d.kind === "lego" && !t.props[d.index].island);
+    expect(bricks.length).toBeGreaterThan(2);
+    for (const d of bricks) {
+      const home = { x: d.x, y: d.y, yaw: d.yaw };
+      const i = nearestSample(t, d.x, d.y);
+      const side = (d.x - t.xs[i]) * t.nx[i] + (d.y - t.ys[i]) * t.ny[i] > 0 ? 1 : -1;
+      // Straight at it from the road, and at a slant.
+      for (const slant of [0, 0.5, -0.5]) {
+        Object.assign(d, home, { vx: 0, vy: 0, spin: 0, asleep: true });
+        const a = Math.atan2(t.ny[i] * side, t.nx[i] * side) + slant;
+        const c = w.racers[0].state;
+        Object.assign(c, { x: d.x - Math.cos(a) * 7, y: d.y - Math.sin(a) * 7, heading: a, vx: Math.cos(a) * 35, vy: Math.sin(a) * 35, spin: 0 });
+        for (let k = 0; k < 60; k++) {
+          stepWorld(w, { 0: { ...NO_INPUT, throttle: true } }, DT);
+          for (const q of dynCircles(d)) expect(boxCircleContact(c, q.x, q.y, q.r)?.pen ?? 0).toBeLessThan(0.45);
+        }
+      }
+    }
+  });
 });

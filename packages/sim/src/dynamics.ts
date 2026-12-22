@@ -1,4 +1,4 @@
-import { boxCircleContact, collisionTuning, resolveContact, type BoxBody, type StaticCircle, type WallSegment } from "./collision";
+import { boxCircleContact, collideCircle, collisionTuning, resolveContact, type BoxBody, type StaticCircle, type WallSegment } from "./collision";
 import { closestOnSegment } from "./math";
 import { PROP_SHAPES, type PropKind } from "./props";
 import type { PlacedProp, Track } from "./track";
@@ -201,22 +201,42 @@ function circleVsCircle(ax: number, ay: number, ar: number, bx: number, by: numb
   return { nx, ny, pen: R - d, px: bx + nx * br, py: by + ny * br };
 }
 
-/** A loose object against barriers and fixed props (from the track's grid). */
-export function collideDynStatic(t: Track, d: DynProp): void {
-  if (d.asleep) return;
+/** Lighter things (marbles, pencils, spoons) slip away under a car instead of blocking it. */
+const PINNED_MIN_MASS = 0.25;
+
+/**
+ * A sturdy object pressed against a barrier cannot give way any further: the
+ * car stops at it as at a wall instead of driving through it.
+ */
+export function collideCarPinned(car: BoxBody, d: DynProp): number {
+  if (d.mass < PINNED_MIN_MASS || Math.hypot(car.x - d.x, car.y - d.y) >= car.radius + d.radius) return 0;
+  let impact = 0;
+  for (const c of dynCircles(d)) impact = Math.max(impact, collideCircle(car, c));
+  return impact;
+}
+
+/** A loose object against barriers and fixed props (from the track's grid). True if it touches one. */
+export function collideDynStatic(t: Track, d: DynProp): boolean {
+  if (d.asleep) return false;
+  let touching = false;
   const near = t.grid.query(d.x, d.y, d.radius + 1);
   for (let pass = 0; pass < 2; pass++) {
     for (const c of dynCircles(d)) {
       for (const s of near.circles) {
         const k = circleVsCircle(c.x, c.y, c.r, s.x, s.y, s.r);
-        if (k) resolveContact(d, null, k.nx, k.ny, k.pen, k.px, k.py, d.spec.bounce, 1);
+        if (!k) continue;
+        touching = true;
+        resolveContact(d, null, k.nx, k.ny, k.pen, k.px, k.py, d.spec.bounce, 1);
       }
       for (const w of near.walls) {
         const k = circleVsWall(c, w);
-        if (k) resolveContact(d, null, k.nx, k.ny, k.pen, k.px, k.py, d.spec.bounce, 1);
+        if (!k) continue;
+        touching = true;
+        resolveContact(d, null, k.nx, k.ny, k.pen, k.px, k.py, d.spec.bounce, 1);
       }
     }
   }
+  return touching;
 }
 
 function circleVsWall(c: StaticCircle, w: WallSegment) {

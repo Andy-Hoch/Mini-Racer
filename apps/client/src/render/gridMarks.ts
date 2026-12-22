@@ -11,7 +11,7 @@ function textTexture(text: string, color: string): THREE.CanvasTexture {
   c.height = 128;
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = color;
-  ctx.font = `900 italic ${text.length > 2 ? 78 : 104}px "Trebuchet MS", system-ui, sans-serif`;
+  ctx.font = `900 italic 104px "Trebuchet MS", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, 128, 68);
@@ -23,8 +23,8 @@ function textTexture(text: string, color: string): THREE.CanvasTexture {
 
 /**
  * Formula-1 style grid markings: a box per slot (a bar in front of the car,
- * short bars down both sides), the slot number in front of it and "POLE" for
- * the first one. Colour follows the road style; taped tracks use tape.
+ * short bars down both sides) with the slot number inside, under the car's nose.
+ * Colour follows the road style; taped tracks use tape.
  */
 export function buildGridMarks(t: Track, th: TrackTheme): THREE.Group {
   const g = new THREE.Group();
@@ -58,16 +58,13 @@ export function buildGridMarks(t: Track, th: TrackTheme): THREE.Group {
       const cy = fy - s.ty * (sideLen / 2) + s.ny * side * s.halfLane;
       put(cx, cy, s.heading, sideLen, thick);
     }
-    // Slot number (or POLE) painted in front of the box, readable in driving direction.
-    const label = k === 0 ? "POLE" : String(k + 1);
-    const tex = textTexture(label, css);
+    // Slot number, readable in driving direction, halfway between the car's centre and the front bar.
+    const tex = textTexture(String(k + 1), css);
     const decal = new THREE.Mesh(
       new THREE.PlaneGeometry(s.halfLane * 2, s.halfLane).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
     );
-    const dx = fx + s.tx * (s.halfLane * 0.5 + 0.6);
-    const dy = fy + s.ty * (s.halfLane * 0.5 + 0.6);
-    decal.position.set(dx, Y, -dy);
+    decal.position.set((s.x + fx) / 2, Y, -(s.y + fy) / 2);
     decal.rotation.y = s.heading - Math.PI / 2;
     decal.receiveShadow = true;
     g.add(decal);

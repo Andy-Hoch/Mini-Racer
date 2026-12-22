@@ -1,3 +1,4 @@
+import { dpowi } from "./dmath";
 import { NO_TUNING, type CarDef, type CarTuning } from "./car";
 import { MAX_TUNING_LEVEL, partInfo, TUNING_PARTS, type TuningPart } from "./tuning";
 
@@ -39,7 +40,7 @@ const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
 
 /** Base price of a tuning level (1..MAX), before part factor and car class. */
 export function levelCost(level: number): number {
-  return economyTuning.levelBase * Math.pow(economyTuning.levelGrowth, level - 1);
+  return economyTuning.levelBase * dpowi(economyTuning.levelGrowth, level - 1);
 }
 
 /** Price of raising `part` on `car` to `level` (1..MAX). Pricier cars have pricier parts. */

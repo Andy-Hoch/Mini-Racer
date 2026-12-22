@@ -1,3 +1,4 @@
+import { dcos, dsin } from "../../dmath";
 import type { PropDef, TrackDef } from "../../track";
 
 /** A ring of wooden toy-train track around a point. */
@@ -5,7 +6,7 @@ function trainRing(cx: number, cy: number, r: number, pieces: number): PropDef[]
   const out: PropDef[] = [];
   for (let i = 0; i < pieces; i++) {
     const a = (i / pieces) * Math.PI * 2;
-    out.push({ kind: "trainTrack", x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, yaw: a + Math.PI / 2 });
+    out.push({ kind: "trainTrack", x: cx + dcos(a) * r, y: cy + dsin(a) * r, yaw: a + Math.PI / 2 });
   }
   return out;
 }

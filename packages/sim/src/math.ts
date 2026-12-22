@@ -80,3 +80,7 @@ export function segmentsIntersect(
   const u = cross(qpx, qpy, rx, ry) / denom;
   return t >= 0 && t <= 1 && u >= 0 && u <= 1;
 }
+
+export function sq(v: number): number {
+  return v * v;
+}

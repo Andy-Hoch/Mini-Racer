@@ -1,3 +1,4 @@
+import { dcos, dhypot, dsin } from "./dmath";
 
 export interface StaticCircle {
   x: number;
@@ -59,7 +60,7 @@ export const collisionTuning: CollisionTuning = {
 /** Bounding radius and inertia for a box body of mass m. */
 export function boxShape(halfL: number, halfW: number, offX: number, mass: number): { radius: number; inertia: number } {
   return {
-    radius: Math.hypot(halfL + Math.abs(offX), halfW),
+    radius: dhypot(halfL + Math.abs(offX), halfW),
     // Box inertia about its centre, moved to (x, y) by the parallel axis rule.
     inertia: (mass * (4 * halfL * halfL + 4 * halfW * halfW)) / 12 + mass * offX * offX,
   };
@@ -75,8 +76,8 @@ interface Frame {
 }
 
 function frame(b: BoxBody): Frame {
-  const fx = Math.cos(b.heading);
-  const fy = Math.sin(b.heading);
+  const fx = dcos(b.heading);
+  const fy = dsin(b.heading);
   return { cx: b.x + fx * b.offX, cy: b.y + fy * b.offX, fx, fy, lx: -fy, ly: fx };
 }
 
@@ -239,7 +240,7 @@ export function boxSegmentContact(b: BoxBody, w: WallSegment) {
   const f = frame(b);
   const sx = w.bx - w.ax;
   const sy = w.by - w.ay;
-  const sl = Math.hypot(sx, sy) || 1;
+  const sl = dhypot(sx, sy) || 1;
   const wnx = -sy / sl;
   const wny = sx / sl;
   const axes: [number, number, boolean][] = [

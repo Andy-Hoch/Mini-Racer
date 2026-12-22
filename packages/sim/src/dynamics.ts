@@ -1,3 +1,4 @@
+import { datan2, dcos, dexp, dhypot, dsin } from "./dmath";
 import { boxCircleContact, collideCircle, collisionTuning, resolveContact, type BoxBody, type StaticCircle, type WallSegment } from "./collision";
 import { closestOnSegment } from "./math";
 import { PROP_SHAPES, type PropKind } from "./props";
@@ -86,7 +87,7 @@ export function createDynProps(t: Track): DynProp[] {
     if (!p.dynamic) return;
     const spec = PROP_DYNAMICS[p.kind]!;
     const shape = PROP_SHAPES[p.kind].map(([x, y, r]) => [x * p.scale, y * p.scale, r * p.scale] as [number, number, number]);
-    const radius = Math.max(...shape.map(([x, y, r]) => Math.hypot(x, y) + r));
+    const radius = Math.max(...shape.map(([x, y, r]) => dhypot(x, y) + r));
     // Inertia of a disc covering the shape: enough for a convincing spin.
     const inertia = 0.5 * spec.mass * radius * radius;
     out.push({
@@ -115,8 +116,8 @@ export function createDynProps(t: Track): DynProp[] {
 
 /** The object's collision circles in world space. */
 export function dynCircles(d: DynProp): StaticCircle[] {
-  const c = Math.cos(d.yaw);
-  const s = Math.sin(d.yaw);
+  const c = dcos(d.yaw);
+  const s = dsin(d.yaw);
   return d.shape.map(([lx, ly, r]) => ({ x: d.x + lx * c - ly * s, y: d.y + lx * s + ly * c, r }));
 }
 
@@ -124,7 +125,7 @@ function maybeTip(d: DynProp, impact: number, nx: number, ny: number): void {
   if (d.tipped || !d.spec.tipSpeed || impact < d.spec.tipSpeed) return;
   d.tipped = true;
   // It falls the way it is pushed: n points from the pusher to the object.
-  d.tipDir = Math.atan2(ny, nx);
+  d.tipDir = datan2(ny, nx);
 }
 
 /** Moves one object for a tick: sliding friction, rolling, spin. */
@@ -135,7 +136,7 @@ export function stepDynProp(d: DynProp, dt: number): void {
   if (d.asleep) return;
   const spec = d.spec;
   const fr = d.tipped && spec.tippedFriction !== undefined ? spec.tippedFriction : spec.friction;
-  let speed = Math.hypot(d.vx, d.vy);
+  let speed = dhypot(d.vx, d.vy);
   if (speed > MAX_SPEED) {
     d.vx *= MAX_SPEED / speed;
     d.vy *= MAX_SPEED / speed;
@@ -143,8 +144,8 @@ export function stepDynProp(d: DynProp, dt: number): void {
   }
   if (spec.rolls === "log" && !d.tipped) {
     // Rolls easily across its axis, slides badly along it.
-    const ax = Math.cos(d.yaw);
-    const ay = Math.sin(d.yaw);
+    const ax = dcos(d.yaw);
+    const ay = dsin(d.yaw);
     let along = d.vx * ax + d.vy * ay;
     let across = -d.vx * ay + d.vy * ax;
     along -= Math.sign(along) * Math.min(Math.abs(along), fr * 1.6 * dt);
@@ -156,12 +157,12 @@ export function stepDynProp(d: DynProp, dt: number): void {
     d.vx *= k;
     d.vy *= k;
   }
-  d.spin *= Math.exp(-spec.spinDamp * dt);
+  d.spin *= dexp(-spec.spinDamp * dt);
   d.x += d.vx * dt;
   d.y += d.vy * dt;
   d.yaw += d.spin * dt;
-  d.rolled += Math.hypot(d.vx, d.vy) * dt;
-  if (Math.hypot(d.vx, d.vy) < 0.05 && Math.abs(d.spin) < 0.05) {
+  d.rolled += dhypot(d.vx, d.vy) * dt;
+  if (dhypot(d.vx, d.vy) < 0.05 && Math.abs(d.spin) < 0.05) {
     d.vx = 0;
     d.vy = 0;
     d.spin = 0;
@@ -209,7 +210,7 @@ const PINNED_MIN_MASS = 0.25;
  * car stops at it as at a wall instead of driving through it.
  */
 export function collideCarPinned(car: BoxBody, d: DynProp): number {
-  if (d.mass < PINNED_MIN_MASS || Math.hypot(car.x - d.x, car.y - d.y) >= car.radius + d.radius) return 0;
+  if (d.mass < PINNED_MIN_MASS || dhypot(car.x - d.x, car.y - d.y) >= car.radius + d.radius) return 0;
   let impact = 0;
   for (const c of dynCircles(d)) impact = Math.max(impact, collideCircle(car, c));
   return impact;
@@ -254,7 +255,7 @@ function circleVsWall(c: StaticCircle, w: WallSegment) {
   } else {
     const lx = w.bx - w.ax;
     const ly = w.by - w.ay;
-    const l = Math.hypot(lx, ly) || 1;
+    const l = dhypot(lx, ly) || 1;
     nx = -ly / l;
     ny = lx / l;
   }

@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@mini-racer/protocol": "*",
     "@mini-racer/sim": "*",
     "lil-gui": "^0.21.0",
     "three": "^0.187.0"

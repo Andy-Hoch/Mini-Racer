@@ -9,7 +9,7 @@ import {
   type CarTuning,
   type TuningPart,
 } from "@mini-racer/sim";
-import { applyWorkshop, buyCar, getProfile, onProfileChange, owns, paintOf, tuningOf, workshopCost } from "../profile";
+import { applyWorkshop, buyCar, getProfile, onProfileChange, owns, paintOf, setProfile, tuningOf, workshopCost } from "../profile";
 import { WorkshopScene } from "../render/workshopScene";
 import { el, hex } from "./format";
 import { coinChip, formatCoins, statBars } from "./garage";
@@ -237,6 +237,21 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   buttons.append(secondary, primary);
   footer.append(summary, buttons);
 
+  /** The server does the buying; until it answers nothing else can be clicked. */
+  const purchase = async (buy: () => Promise<void>) => {
+    if (side.inert) return;
+    side.inert = true;
+    try {
+      await buy();
+    } catch (e) {
+      renderFooter();
+      summary.hidden = false;
+      summary.textContent = (e as Error).message;
+    } finally {
+      side.inert = false;
+    }
+  };
+
   const renderFooter = () => {
     const car = carById(selected);
     const coins = getProfile().coins;
@@ -245,7 +260,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       const missing = car.price - coins;
       primary.innerHTML = `Kaufen für ${coinChip(car.price, "inline")}`;
       primary.disabled = missing > 0;
-      primary.onclick = () => buyCar(car.id);
+      primary.onclick = () => void purchase(() => buyCar(car.id));
       secondary.textContent = "Zurück";
       secondary.onclick = () => close(null);
       if (missing > 0) note = `Dir fehlen noch ${formatCoins(missing)} Münzen. Münzen gibt es für jedes Rennen.`;
@@ -253,9 +268,12 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       const cost = workshopCost(car.id, shownTuning(), preview);
       primary.innerHTML = `Übernehmen für ${coinChip(cost, "inline")}`;
       primary.disabled = cost > coins;
-      primary.onclick = () => {
-        if (applyWorkshop(car.id, shownTuning(), preview)) discard();
-      };
+      primary.onclick = () =>
+        void purchase(async () => {
+          const p = await applyWorkshop(car.id, shownTuning(), preview);
+          discard();
+          setProfile(p);
+        });
       secondary.textContent = "Verwerfen";
       secondary.onclick = () => {
         discard();
@@ -284,7 +302,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   // After a purchase: refresh the panel; the scene animates the change.
   const unsubscribe = onProfileChange(render);
   const onKey = (e: KeyboardEvent) => {
-    if (e.code !== "Escape") return;
+    if (e.code !== "Escape" || side.inert) return;
     // First Esc drops the preview, the next one leaves.
     if (hasChanges()) {
       discard();

@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["vite/client"] },
-  "include": ["src", "../../packages/sim/src"]
+  "include": ["src", "../../packages/sim/src", "../../packages/protocol/src"]
 }

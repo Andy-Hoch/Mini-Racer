@@ -1,0 +1,8 @@
+#!/bin/sh
+# ONCE ruft das nach dem Zurückspielen auf, bevor das Spiel startet: die saubere Kopie wird zur Datenbank.
+set -e
+cd "${DATA_DIR:-/storage}"
+if [ -f backup.db ]; then
+  rm -f mini-racer.db-wal mini-racer.db-shm
+  mv backup.db mini-racer.db
+fi

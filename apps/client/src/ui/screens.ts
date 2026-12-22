@@ -1,16 +1,16 @@
+import type { FinishedRun } from "@mini-racer/protocol";
 import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
 import { getTrackRecord } from "../records";
-import { getProfile, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
+import { OfflineError } from "../net/api";
+import { getProfile, onProfileChange, owns, paintOf, SETTINGS_KEY, syncPreferences, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins } from "./garage";
 import { getTrack } from "../tracks";
-import { el, formatTime, hex } from "./format";
+import { el, esc, formatTime, hex } from "./format";
 import { drawTrackPreview } from "./trackPreview";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
 import { xpBlock, xpMeter, type XpGain } from "./progress";
-
-const STORE_KEY = "mini-racer.settings";
 
 export function loadSettings(): RaceSettings {
   const fallback: RaceSettings = {
@@ -20,16 +20,10 @@ export function loadSettings(): RaceSettings {
     difficulty: "normal",
   };
   try {
-    const raw = localStorage.getItem(STORE_KEY);
+    const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return fallback;
-    // Colour, opponents and laps used to be chosen here; they are gone now.
-    const {
-      color: _oldColor,
-      opponents: _oldOpponents,
-      laps: _oldLaps,
-      ...stored
-    } = JSON.parse(raw) as RaceSettings & { color?: number; opponents?: number; laps?: number };
-    const s = { ...fallback, ...stored };
+    const { mode, trackId, carId, difficulty } = { ...fallback, ...(JSON.parse(raw) as Partial<RaceSettings>) };
+    const s = { mode, trackId, carId, difficulty };
     if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
@@ -43,10 +37,11 @@ export function loadSettings(): RaceSettings {
 
 export function saveSettings(s: RaceSettings): void {
   try {
-    localStorage.setItem(STORE_KEY, JSON.stringify(s));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
   } catch {
     /* private mode etc. */
   }
+  syncPreferences();
 }
 
 function segmented<T extends string | number>(
@@ -95,15 +90,18 @@ function revealIn(row: HTMLElement, card: HTMLElement | null): void {
   row.scrollLeft = Math.max(0, left);
 }
 
-export function showMenu(
-  root: HTMLElement,
-  onStart: (s: RaceSettings) => void,
-  onGarage: (carId: string) => void,
-  onSettings: () => void,
-  onView: (view: ViewMode) => void,
-): () => void {
+export interface MenuActions {
+  /** False when the race could not start: the menu stays. */
+  onStart: (s: RaceSettings) => Promise<boolean>;
+  onGarage: (carId: string) => void;
+  onSettings: () => void;
+  onView: (view: ViewMode) => void;
+  onAccount: () => void;
+}
+
+/** The start page. Returns a function that closes it. */
+export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount }: MenuActions): () => void {
   const s = loadSettings();
-  const profile = getProfile();
   const screen = el("div", "screen menu");
   const panel = el("div", "panel menu-panel");
 
@@ -116,9 +114,25 @@ export function showMenu(
   gear.setAttribute("aria-label", "Einstellungen");
   gear.onclick = () => onSettings();
   const status = el("div", "menu-status");
-  status.append(el("div", "", coinChip(profile.coins, "big")), gear);
+  const coins = el("div");
+  const account = el("button", "account-btn");
+  account.type = "button";
+  account.title = "Dein Konto";
+  account.onclick = () => onAccount();
+  status.append(coins, account, gear);
   top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
-  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen: von oben oder direkt hinter deinem Auto."), xpMeter(profile.xp));
+  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen: von oben oder direkt hinter deinem Auto."));
+  let meter: HTMLElement = el("div");
+  head.append(meter);
+  const renderHead = () => {
+    const p = getProfile();
+    coins.innerHTML = coinChip(p.coins, "big");
+    account.innerHTML = `<span>${esc(p.name)}</span>${p.username ? "" : "<small>Gast</small>"}`;
+    const next = xpMeter(p.xp);
+    meter.replaceWith(next);
+    meter = next;
+  };
+  renderHead();
   panel.append(head);
 
   const openGarage = (carId: string) => {
@@ -259,12 +273,14 @@ export function showMenu(
   );
   panel.append(opts);
   applyMode();
-  const go = () => {
+  const go = async () => {
+    if (start.disabled) return;
     saveSettings(s);
-    close();
-    onStart({ ...s });
+    start.disabled = true;
+    if (await onStart({ ...s })) close();
+    else start.disabled = false;
   };
-  start.onclick = go;
+  start.onclick = () => void go();
   panel.append(
     el(
       "div",
@@ -287,10 +303,17 @@ export function showMenu(
   revealIn(trackRail.row, trackRail.row.querySelector(".track.active"));
   const onKey = (e: KeyboardEvent) => {
     // Enter starts, unless a dialog (settings) is open on top of the menu.
-    if (e.code === "Enter" && !root.querySelector(".screen.settings") && !(e.target instanceof HTMLButtonElement)) go();
+    if (e.code === "Enter" && !root.querySelector(".screen.settings") && !(e.target instanceof HTMLButtonElement)) void go();
   };
   window.addEventListener("keydown", onKey);
+  // A late answer of the server (a run sent afterwards) or a new name.
+  const unsubscribe = onProfileChange(() => {
+    renderHead();
+    renderCars();
+    renderTracks();
+  });
   function close() {
+    unsubscribe();
     window.removeEventListener("keydown", onKey);
     screen.remove();
   }
@@ -303,14 +326,39 @@ function focusButton(b: HTMLElement): void {
   b.focus({ preventScroll: document.documentElement.classList.contains("touch") });
 }
 
-/** Coins earned, line by line, and the new balance. */
+/** What a race brought in. All null for training without the server. */
+export interface Earned {
+  reward: Reward | null;
+  xp: XpGain | null;
+  /** The server's answer; null: nothing was sent. */
+  sent: Promise<FinishedRun> | null;
+}
+
+/** Tells how the server took the result. */
+function sentLine({ reward, sent }: Earned): HTMLElement {
+  const line = el("div", "sent-line");
+  line.setAttribute("role", "status");
+  if (!reward) line.textContent = "Training ohne Verbindung: Dieses Ergebnis zählt nicht.";
+  else if (sent) {
+    line.textContent = "Der Server prüft das Ergebnis …";
+    sent.then(
+      () => (line.innerHTML = `Kontostand: ${formatCoins(getProfile().coins)} Münzen`),
+      (e: Error) => {
+        line.classList.add("warn");
+        line.textContent = e instanceof OfflineError ? "Keine Verbindung. Das Ergebnis wird nachgereicht und dann gutgeschrieben." : `Nicht gewertet: ${e.message}`;
+      },
+    );
+  }
+  return line;
+}
+
+/** Coins earned, line by line. */
 function rewardBlock(reward: Reward | null): HTMLElement | null {
   if (!reward || reward.total <= 0) return null;
   const box = el("div", "reward");
   box.innerHTML =
     reward.lines.map((l) => `<div><span>${l.label}</span>${coinChip(l.coins, "small")}</div>`).join("") +
-    `<div class="reward-total"><span>Verdient</span>${coinChip(reward.total)}</div>` +
-    `<div class="reward-balance">Kontostand: ${formatCoins(getProfile().coins)} Münzen</div>`;
+    `<div class="reward-total"><span>Verdient</span>${coinChip(reward.total)}</div>`;
   return box;
 }
 
@@ -318,8 +366,7 @@ export function showResults(
   root: HTMLElement,
   world: World,
   playerId: number,
-  reward: Reward | null,
-  xp: XpGain | null,
+  earned: Earned,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -335,7 +382,7 @@ export function showResults(
     const r = top[idx];
     if (!r) continue;
     const col = el("div", `step p${r.place}`);
-    col.innerHTML = `<span class="swatch" style="background:${hex(r.color)}"></span><b>${r.name}</b><div class="block">${r.place}</div>`;
+    col.innerHTML = `<span class="swatch" style="background:${hex(r.color)}"></span><b>${esc(r.name)}</b><div class="block">${r.place}</div>`;
     podium.append(col);
   }
   panel.append(podium);
@@ -350,13 +397,14 @@ export function showResults(
         ? formatTime(r.finishTime)
         : `+${(r.finishTime - leader).toFixed(2)}s`
       : "noch unterwegs";
-    tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${r.name}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
+    tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${esc(r.name)}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
     table.append(tr);
   }
   panel.append(table);
-  const rb = rewardBlock(reward);
+  const rb = rewardBlock(earned.reward);
   if (rb) panel.append(rb);
-  const xb = xpBlock(xp, (trackId) => {
+  panel.append(sentLine(earned));
+  const xb = xpBlock(earned.xp, (trackId) => {
     const st = loadSettings();
     st.trackId = trackId;
     saveSettings(st);
@@ -398,8 +446,7 @@ export function showTimeTrialResults(
   playerId: number,
   record: number | null,
   newRecord: boolean,
-  reward: Reward | null,
-  xp: XpGain | null,
+  earned: Earned,
   onAgain: () => void,
   onMenu: () => void,
 ): void {
@@ -426,9 +473,10 @@ export function showTimeTrialResults(
     table.append(tr);
   });
   panel.append(table);
-  const rb = rewardBlock(reward);
+  const rb = rewardBlock(earned.reward);
   if (rb) panel.append(rb);
-  const xb = xpBlock(xp, (trackId) => {
+  panel.append(sentLine(earned));
+  const xb = xpBlock(earned.xp, (trackId) => {
     const st = loadSettings();
     st.trackId = trackId;
     saveSettings(st);

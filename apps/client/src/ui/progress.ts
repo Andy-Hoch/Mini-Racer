@@ -1,10 +1,6 @@
 import { driverLevel, driverTitle, nextUnlock, type TrackDef } from "@mini-racer/sim";
 import { el } from "./format";
 import { formatCoins } from "./garage";
-import { getProfile } from "../profile";
-
-/** Tracks an old save kept open: the meter skips them. */
-const kept = () => getProfile().keptTracks;
 
 /** What a race added: EP gained on top of `before`, and the tracks it unlocked. */
 export interface XpGain {
@@ -15,13 +11,13 @@ export interface XpGain {
 
 /** Share of the way from the last unlock to the next one (1 when all are open). */
 function progressOf(xp: number): number {
-  const next = nextUnlock(xp, kept());
+  const next = nextUnlock(xp);
   if (!next) return 1;
   return (xp - next.from) / (next.at - next.from);
 }
 
 function nextText(xp: number): string {
-  const next = nextUnlock(xp, kept());
+  const next = nextUnlock(xp);
   return next
     ? `noch ${formatCoins(next.missing)} EP bis <b>${next.track.name}</b>`
     : `${formatCoins(xp)} EP · alle Strecken frei`;

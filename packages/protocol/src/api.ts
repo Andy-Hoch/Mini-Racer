@@ -1,0 +1,85 @@
+import type { CarTuning, Difficulty, GameMode, RunResult, RunSetup } from "@mini-racer/sim";
+
+/** What client and server say to each other over HTTP. */
+
+export const NAME_MIN = 2;
+export const NAME_MAX = 16;
+export const PASSWORD_MIN = 8;
+
+/** The name other players see: letters, digits and a few harmless signs. */
+export function cleanName(v: unknown): string | null {
+  if (typeof v !== "string") return null;
+  const name = v.normalize("NFC").trim().replace(/\s+/g, " ");
+  const n = [...name].length;
+  return n >= NAME_MIN && n <= NAME_MAX && /^[\p{L}\p{M}\p{N} _.!-]+$/u.test(name) ? name : null;
+}
+
+/** Login names ignore upper and lower case. */
+export function cleanUsername(v: unknown): string | null {
+  return typeof v === "string" && /^[a-z0-9_.-]{3,20}$/i.test(v.trim()) ? v.trim().toLowerCase() : null;
+}
+
+export interface Preferences {
+  /** Camera, see the client's prefs.ts. */
+  prefs?: Record<string, string | number>;
+  /** Last choices in the menu. */
+  settings?: Record<string, string | number>;
+}
+
+/** The player's progress as the server knows it. */
+export interface Profile {
+  id: number;
+  name: string;
+  /** Set once the account is secured with a password. */
+  username: string | null;
+  coins: number;
+  /** Experience points: only ever grow, unlock tracks. */
+  xp: number;
+  owned: string[];
+  tuning: Record<string, CarTuning>;
+  paint: Record<string, number>;
+  /** Best lap in seconds by "track:car" (see recordKey). */
+  records: Record<string, number>;
+  preferences: Preferences;
+}
+
+/** Everything the client needs at start. */
+export interface Me {
+  profile: Profile;
+  /** Rules version the server replays runs with. */
+  version: string;
+}
+
+export interface StartRunRequest {
+  mode: GameMode;
+  trackId: string;
+  carId: string;
+  difficulty: Difficulty;
+}
+
+export interface StartedRun {
+  id: string;
+  setup: RunSetup;
+}
+
+export interface FinishedRun {
+  result: RunResult;
+  /** EP before this run, for the progress bar. */
+  xpBefore: number;
+  profile: Profile;
+}
+
+export interface SecuredAccount {
+  profile: Profile;
+  /** Shown exactly once: the only way back in without the password. */
+  recoveryCode: string;
+}
+
+/** Codes the client reacts to; everything else just shows `message`. */
+export type ApiErrorCode = "unauthorized" | "version" | "run_void" | "invalid" | "conflict" | "busy" | "rate" | "server";
+
+export interface ApiError {
+  error: ApiErrorCode;
+  /** German, ready to show. */
+  message: string;
+}

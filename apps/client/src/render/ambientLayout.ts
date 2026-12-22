@@ -169,7 +169,8 @@ export function planAmbient(t: Track, radii: number[], avoid: { x: number; y: nu
   for (let i = 0; i < t.count; i += step) for (const side of [1, -1]) byRarity().some((k) => used[k] < MOST && place(i, side, k));
   for (let i = 0; i < t.count; i += step) {
     if (out.some((o) => Math.hypot(o.x - t.xs[i], o.y - t.ys[i]) - o.r < LONELY)) continue;
-    byRarity().some((k) => place(i, 1, k) || place(i, -1, k));
+    // No room right here (a side road next to it, say)? Then a little before or after.
+    [0, step, -step].some((d) => byRarity().some((k) => place((i + d + t.count) % t.count, 1, k) || place((i + d + t.count) % t.count, -1, k)));
   }
   return out;
 }

@@ -52,10 +52,16 @@ export const WALDPARK: TrackDef = {
     {
       id: "waldweg",
       from: [72, 72],
-      to: [-30, 60],
+      // Winds through the trees and joins the road at a flat angle. The detour keeps it only a little faster than the road.
+      to: [-85, 107],
       points: [
         [44, 72],
-        [14, 70],
+        [25, 78],
+        [11, 94],
+        [-7, 99],
+        [-23, 94.5],
+        [-39, 95],
+        [-59, 102],
       ],
       halfWidth: 2.8,
       runoff: 0.6,
@@ -69,12 +75,12 @@ export const WALDPARK: TrackDef = {
     { kind: "tires", x: 172, y: -20 },
     { kind: "rock", x: 22, y: 50, scale: 1.2 },
     // Trees along the forest path.
-    { kind: "pine", x: 30, y: 79 },
+    { kind: "pine", x: 28, y: 62 },
     { kind: "tree", x: 4, y: 62 },
     { kind: "pine", x: 58, y: 82 },
   ],
   scatter: {
-    seed: 42,
+    seed: 48,
     outside: 420,
     runoffObstacles: 26,
     kinds: ["tree", "tree", "pine", "pine", "bush", "rock"],

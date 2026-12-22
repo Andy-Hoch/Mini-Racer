@@ -3,7 +3,7 @@ import { barrierLayout, type BarrierItem } from "./barrierLayout";
 import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
-import { corridorClearance, mulberry32, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
+import { corridorClearance, mulberry32, projectOnPath, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { std } from "./util";
 
 const H = {
@@ -243,8 +243,8 @@ function buildZones(t: Track): THREE.Group {
   return g;
 }
 
-/** Where the road bends enough for kerbs (with a short lead-in and run-out). */
-function kerbSamples(t: Track): boolean[] {
+/** Where the road bends enough for kerbs on one side (with a short lead-in and run-out). */
+function kerbSamples(t: Track, side: number): boolean[] {
   const n = t.count;
   const turn = (i: number) => {
     const a = (i - 4 + n) % n;
@@ -252,8 +252,15 @@ function kerbSamples(t: Track): boolean[] {
     return Math.abs(Math.atan2(t.tx[a] * t.ty[b] - t.ty[a] * t.tx[b], t.tx[a] * t.tx[b] + t.ty[a] * t.ty[b]));
   };
   const bend = Array.from({ length: n }, (_, i) => turn(i) > 0.34);
-  // Not across the mouth of a side road.
-  const mouth = (i: number) => t.shortcuts.some((sc) => [sc.from, sc.to].some((k) => Math.min((i - k + n) % n, (k - i + n) % n) < 9));
+  // Not across the mouth of a side road, however long it runs alongside.
+  const mouth = (i: number) => {
+    const x = t.xs[i] + t.nx[i] * side * t.hw[i];
+    const y = t.ys[i] + t.ny[i] * side * t.hw[i];
+    return t.shortcuts.some((sc) => {
+      const q = projectOnPath(sc, x, y);
+      return q.d < sc.hw[q.i] + sc.ro[q.i] + 2;
+    });
+  };
   return bend.map((_, i) => !mouth(i) && [-3, -2, -1, 0, 1, 2, 3].some((k) => bend[(i + k + n) % n]));
 }
 
@@ -285,8 +292,8 @@ export class TrackView {
       // Red/white kerbs only where the road bends, like on a real circuit.
       const ca = new THREE.Color(th.curbA);
       const cb = new THREE.Color(th.curbB);
-      const bend = kerbSamples(t);
       for (const s of [1, -1]) {
+        const bend = kerbSamples(t, s);
         add(strip(t, (i) => s * (t.hw[i] - 0.15), (i) => s * (t.hw[i] + 0.8), H.curb, (i) => (bend[i] ? (Math.floor(i / 2) % 2 ? ca : cb) : null)));
       }
     }

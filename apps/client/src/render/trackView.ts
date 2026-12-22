@@ -3,7 +3,7 @@ import { barrierLayout, type BarrierItem } from "./barrierLayout";
 import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
-import { mulberry32, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
+import { corridorClearance, mulberry32, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { std } from "./util";
 
 const H = {
@@ -125,7 +125,7 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
   const style = th.barrierStyle ?? "kerb";
   const kerb = style === "kerb";
   const palette = (kerb ? [th.barrierB, th.barrierA] : (th.barrierColors ?? [th.barrierA, th.barrierB])).map((c) => new THREE.Color(c));
-  const items = barrierLayout(t.wallRuns, style, palette.length, rng);
+  const items = barrierLayout(t.wallRuns, style, palette.length, rng, (x, y) => corridorClearance(t, x, y));
   const boxItems = items.filter((i) => i.shape === "box");
   const stoneItems = items.filter((i) => i.shape === "stone");
 

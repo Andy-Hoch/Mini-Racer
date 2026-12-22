@@ -231,9 +231,10 @@ export const SAMPLE_SPACING = 2;
 /**
  * Turns a polygon of corners into control points with round corners of
  * radius `r`: straight sides, proper arcs. Starts in the middle of the
- * first side so the start line sits on a straight.
+ * first side so the start line sits on a straight. `wide` gives single
+ * corners (by index) their own radius; those may use up the straight ahead.
  */
-export function roundCorners(corners: [number, number][], r: number): [number, number][] {
+export function roundCorners(corners: [number, number][], r: number, wide: Record<number, number> = {}): [number, number][] {
   const n = corners.length;
   const out: [number, number][] = [];
   const [ax, ay] = corners[0];
@@ -260,7 +261,9 @@ export function roundCorners(corners: [number, number][], r: number): [number, n
       out.push([P[0], P[1]]);
       continue;
     }
-    const tLen = Math.min(r * Math.tan(theta / 2), l1 * 0.48, l2 * 0.48);
+    const own = wide[k % n];
+    const share = own ? 0.9 : 0.48;
+    const tLen = Math.min((own ?? r) * Math.tan(theta / 2), l1 * share, l2 * share);
     const R = tLen / Math.tan(theta / 2);
     const sx = P[0] - d1x * tLen;
     const sy = P[1] - d1y * tLen;
@@ -281,10 +284,11 @@ export function roundCorners(corners: [number, number][], r: number): [number, n
  * Like roundCorners, but every corner can carry its own [hw, runoff] which is
  * copied onto the generated points (for square tracks with narrow sections).
  */
-export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: number): TrackPoint[] {
+export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: number, wide: Record<number, number> = {}): TrackPoint[] {
   const pts = roundCorners(
     corners.map((c) => [c[0], c[1]]),
     r,
+    wide,
   );
   const n = corners.length;
   // Width of each generated point: from the nearest corner.
@@ -298,6 +302,8 @@ export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: 
         best = k;
       }
     }
+    // A wide bend keeps its width all the way round (no kink where the road narrows).
+    for (const k in wide) if (Math.hypot(corners[k][0] - x, corners[k][1] - y) <= wide[k] * 1.01) best = Number(k);
     const c = corners[best];
     return [x, y, c[2] ?? hw, c[3] ?? ro] as TrackPoint;
   });

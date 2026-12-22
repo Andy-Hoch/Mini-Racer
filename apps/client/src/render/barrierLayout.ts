@@ -59,7 +59,7 @@ function second(style: BarrierLook, b: BarrierItem, d: number, pick: () => numbe
 
 /** Gaps between neighbouring pieces, per style (min, max in metres). */
 export const BARRIER_GAPS: Partial<Record<BarrierLook, [number, number]>> = {
-  blocks: [1, 3],
+  blocks: [0.6, 1.7],
   books: [1.5, 3],
   presents: [1.5, 3],
   stones: [0.8, 2.5],
@@ -90,6 +90,36 @@ function walker(points: Vec2[], closed: boolean): Walker {
       return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, tx: (b.x - a.x) / seg, ty: (b.y - a.y) / seg };
     },
   };
+}
+
+/** How far a piece reaches over the collision line (0 = stands behind it). */
+export function overhang(b: BarrierItem, clearance: (x: number, y: number) => number): number {
+  const c = Math.cos(b.angle);
+  const s = Math.sin(b.angle);
+  // Stones are roundish: their corners are cut off.
+  const k = b.shape === "stone" ? 0.7 : 1;
+  let m = 0;
+  for (const [u, v] of [[-k, -k], [-k, k], [k, -k], [k, k], [0, -1], [0, 1], [-1, 0], [1, 0]]) {
+    const lx = (u * b.len) / 2;
+    const ly = (v * b.depth) / 2;
+    m = Math.max(m, -clearance(b.x + lx * c - ly * s, b.y + lx * s + ly * c));
+  }
+  return m;
+}
+
+/** Moves a group of pieces (a stack, a row of books) away from the road until it stands behind the line. */
+function settle(items: BarrierItem[], nx: number, ny: number, clearance?: (x: number, y: number) => number): BarrierItem[] {
+  if (!clearance) return items;
+  let moved = 0;
+  for (let k = 0; k < 6; k++) {
+    const over = Math.max(0, ...items.map((b) => overhang(b, clearance)));
+    if (over < 0.05) return items;
+    moved += over;
+    // No room here (a wedge between two roads): better no piece than one in the way.
+    if (moved > 2) return [];
+    items = items.map((b) => ({ ...b, x: b.x + nx * over, y: b.y + ny * over }));
+  }
+  return [];
 }
 
 /** One piece per wall segment, end to end (kerbs, planks, tile edges). */
@@ -140,8 +170,17 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
 /**
  * All visible barrier pieces of a track. `outward(run)` is +1 when the road
  * lies to the right of the run (pieces are pushed to the left, away from it).
+ * With `clearance` (distance outside the drivable area) every separate piece is
+ * moved back until all of it stands behind the collision line, so no car can
+ * be seen driving into it. Pieces without room there are left out.
  */
-export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: number, rng: () => number): BarrierItem[] {
+export function barrierLayout(
+  runs: WallRun[],
+  style: BarrierLook,
+  palette: number,
+  rng: () => number,
+  clearance?: (x: number, y: number) => number,
+): BarrierItem[] {
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
     if (style === "kerb" || style === "planks" || style === "tileEdge") {
@@ -158,7 +197,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
     // A slow wave plus a little chance: groups stand nearer the road or further back.
     const phase = rng() * 10;
     const outward = (at: number) =>
-      Math.max(0, Math.min(MAX_OFFSET, (0.5 + 0.5 * Math.sin(at / 11 + phase)) * 0.9 + rng() * 0.5));
+      Math.max(0, Math.min(MAX_OFFSET, (0.5 + 0.5 * Math.sin(at / 11 + phase)) * 0.9 + rng() * 0.5)) * (style === "blocks" ? 0.6 : 1);
     const place = (len: number, depth: number, extra: (base: BarrierItem) => BarrierItem[]) => {
       if (s + len > end) return false;
       const mid = s + len / 2;
@@ -185,7 +224,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
         at: mid,
         run: ri,
       };
-      const items = extra(base);
+      const items = settle(extra(base), nx, ny, clearance);
       // Now and then a second piece behind it, so the edge reads as little groups.
       if (rng() < 0.27) {
         const d2 = Math.min(depth, len) * (0.5 + rng() * 0.35);
@@ -194,7 +233,7 @@ export function barrierLayout(runs: WallRun[], style: BarrierLook, palette: numb
         const ca = Math.cos(angle);
         const sa = Math.sin(angle);
         const extraItem = second(style, { ...base, x: base.x + nx * back + ca * shift, y: base.y + ny * back + sa * shift, at: base.at + shift, offset: off + back }, d2, pick, rng);
-        items.push(...extraItem);
+        items.push(...settle(extraItem, nx, ny, clearance));
       }
       out.push(...items);
       s += len + gMin + rng() * (gMax - gMin);

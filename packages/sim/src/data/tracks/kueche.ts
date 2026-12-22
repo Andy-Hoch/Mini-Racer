@@ -15,10 +15,10 @@ export const KUECHE: TrackDef = {
     [
       [-75, -50, 7, 2.5],
       [-20, -50, 8.5, 3],
-      [40, -50, 8, 3],
+      [34, -50, 8, 3],
       [75, -50, 6, 2],
       // Fridge alley: barely wider than two cars.
-      [75, -34, 4.2, 0.8],
+      [75, -22, 4.2, 0.8],
       [75, 2, 4, 0.8],
       [75, 18, 6, 2],
       // Hairpin around the dishwasher corner.
@@ -27,13 +27,15 @@ export const KUECHE: TrackDef = {
       [8, -20, 6.5, 2],
       [8, 50, 7, 2],
       // Under the kitchen table: wide, but full of legs.
-      [-10, 50, 10, 1.2],
+      [-19, 50, 10, 1.2],
       [-54, 50, 10, 1.2],
       [-78, 50, 7, 2.5],
     ],
     11,
     7,
     2.5,
+    // Two gentler bends: into the fridge alley and before the kitchen table.
+    { 3: 18, 10: 18 },
   ),
   halfWidth: 7,
   runoff: 2.5,
@@ -73,7 +75,7 @@ export const KUECHE: TrackDef = {
     { kind: "mug", x: 23, y: 8 },
   ],
   scatter: {
-    seed: 11,
+    seed: 21,
     outside: 80,
     runoffObstacles: 6,
     kinds: ["noodle"],

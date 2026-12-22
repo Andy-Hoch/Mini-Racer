@@ -109,8 +109,9 @@ function partsFor(kind: PropKind): Part[] {
     }
     case "block":
       return [
-        P("box", "accent", [0, 1.5, 0], [3, 3, 3]),
-        P("box", 0xfff4dc, [0, 3.01, 0], [2.3, 0.04, 2.3]),
+        // As wide as its round collision shape (radius 1.7), give or take the corners.
+        P("box", "accent", [0, 1.5, 0], [2.7, 3, 2.7]),
+        P("box", 0xfff4dc, [0, 3.01, 0], [2.05, 0.04, 2.05]),
         P("cyl", "accent", [0, 3.04, 0], [0.75, 0.04, 0.75]),
       ];
     case "teddy": {

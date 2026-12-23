@@ -1,6 +1,8 @@
 import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
 import { DUEL_SIDES, type Duel } from "../duel";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
+import { connectedPads } from "../gamepad";
+import { hasKeyboard } from "../input";
 import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
 import { getTrackRecord } from "../records";
 import { ACCOUNTS } from "../features";
@@ -314,12 +316,37 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   // The stylesheet hides it where half a screen would be too small.
   const duel = el("button", "btn big duel-btn", "Duell");
   duel.type = "button";
-  duel.title = "Zu zweit an diesem Bildschirm";
+  // Greyed out it still takes hover, focus and taps, so everybody finds out why.
+  const duelTip = el("div", "duel-tip", "Fürs Duell brauchst du einen Controller oder eine Tastatur. Schon verbunden? Dann drücke darauf eine Taste.");
+  duelTip.id = "duel-tip";
+  duelTip.setAttribute("role", "tooltip");
+  const duelBox = el("div", "duel-box");
+  duelBox.append(duel, duelTip);
+  const canDuel = () => hasKeyboard() || connectedPads().length > 0;
+  const updateDuel = () => {
+    const ready = canDuel();
+    duelBox.classList.toggle("off", !ready);
+    if (ready) duelBox.classList.remove("show");
+    duel.title = ready ? "Zu zweit an diesem Bildschirm" : "";
+    duel.setAttribute("aria-disabled", String(!ready));
+    if (ready) duel.removeAttribute("aria-describedby");
+    else duel.setAttribute("aria-describedby", duelTip.id);
+  };
+  updateDuel();
+  const DUEL_EVENTS = ["gamepadconnected", "gamepaddisconnected", "keydown"];
+  for (const e of DUEL_EVENTS) window.addEventListener(e, updateDuel);
+  duel.onblur = () => duelBox.classList.remove("show");
   duel.onclick = () => {
+    updateDuel();
+    if (!canDuel()) {
+      // Fingers cannot hover.
+      duelBox.classList.toggle("show");
+      return;
+    }
     saveSettings(s);
     onDuel({ ...s });
   };
-  foot.append(start, duel, online);
+  foot.append(start, duelBox, online);
   panel.append(foot);
 
   renderCars();
@@ -340,6 +367,7 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
   });
   function close() {
     unsubscribe();
+    for (const e of DUEL_EVENTS) window.removeEventListener(e, updateDuel);
     window.removeEventListener("keydown", onKey);
     screen.remove();
   }

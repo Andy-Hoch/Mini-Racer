@@ -3,7 +3,6 @@ import type { FinishedRun, LeaderboardEntry } from "@mini-racer/protocol";
 import { newlyUnlocked, runResult, type GhostLap } from "@mini-racer/sim";
 import type { DuelSetup } from "./duel";
 import { Game, type RaceSettings } from "./game";
-import { connectedPads } from "./gamepad";
 import { cleanCode } from "@mini-racer/protocol";
 import { Online } from "./online";
 import { isOnline, onConnection, ServerError } from "./net/api";
@@ -76,9 +75,6 @@ function startDuel(setup: DuelSetup): void {
   current = null;
   duel = setup;
   game.startDuel(setup);
-  if (document.documentElement.classList.contains("touch") && !connectedPads().length) {
-    notice(ui, "Das Duell fährt man mit Controllern oder einer Tastatur. Drücke auf jedem Controller eine Taste.");
-  }
 }
 
 game.onDuelEnd = (ended) =>

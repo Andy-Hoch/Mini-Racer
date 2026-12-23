@@ -56,7 +56,7 @@ describe("getting going again from a standstill", () => {
       };
       drive({ throttle: true }, 1); // nose pressed against the wall
       const from = Math.abs(r.state.heading - headingAt(track, i));
-      drive({ brake: true, steer: side === 1 ? -1 : 1 }, 1);
+      drive({ brake: true, steer: side }, 1.5);
       expect(Math.abs(r.state.heading - headingAt(track, i))).toBeLessThan(from - 0.7);
       const { x, y } = r.state;
       drive({ throttle: true }, 1);

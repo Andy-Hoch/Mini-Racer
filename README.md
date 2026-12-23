@@ -59,7 +59,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 | Taste | Wirkung |
 |---|---|
 | ↑ | Gas in die Richtung, in die das Auto zeigt |
-| ← → | Auto drehen (Zusammenstöße drehen nur leicht mit) |
+| ← → | Auto drehen, rückwärts gegenläufig wie bei einem echten Auto (Zusammenstöße drehen nur leicht mit) |
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
 | C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und ⚙ auf der Startseite) |

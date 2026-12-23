@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  angleDiff,
   carBody,
   carById,
   carParams,
+  CARS,
   collideCircle,
   collideSegment,
   NO_INPUT,
@@ -67,14 +69,47 @@ describe("driving physics", () => {
     for (const v of [5, 10, 20, 30]) expect(rate(v)).toBeCloseTo(flitzer.turnRate);
   });
 
-  it("steers in reverse, the same way round as forwards and only once rolling", () => {
+  it("in reverse the steering swings the nose the other way, only once rolling", () => {
     for (const steer of [-1, 1] as const) {
       const c = car();
       stepCar(c, { ...NO_INPUT, brake: true, steer }, flitzer, ROAD, 1 / 60);
       expect(c.heading).toBeCloseTo(0);
-      for (let i = 0; i < 30; i++) stepCar(c, { ...NO_INPUT, brake: true, steer }, flitzer, ROAD, 1 / 60);
+      for (let i = 0; i < 60; i++) stepCar(c, { ...NO_INPUT, brake: true, steer }, flitzer, ROAD, 1 / 60);
       expect(c.vx * Math.cos(c.heading) + c.vy * Math.sin(c.heading)).toBeLessThan(-3);
-      expect(c.heading * steer).toBeGreaterThan(0.5);
+      expect(c.heading * steer).toBeLessThan(-0.5);
+      // The tail goes to the side the wheels point to.
+      expect(c.x).toBeLessThan(-2);
+      expect(c.y * steer).toBeGreaterThan(0.5);
+    }
+  });
+
+  it("backs up along an arc instead of spinning on the spot, in every car", () => {
+    for (const def of CARS) {
+      const p = carParams(def);
+      const c = car();
+      let travelled = 0;
+      let turned = 0;
+      for (let i = 0; i < 120; i++) {
+        const { heading } = c;
+        stepCar(c, { ...NO_INPUT, brake: true, steer: 1 }, p, ROAD, 1 / 60);
+        travelled += Math.hypot(c.vx, c.vy) / 60;
+        turned += Math.abs(angleDiff(c.heading, heading));
+        // Rolling, not sliding.
+        expect(Math.abs(slipSpeed(c)), def.name).toBeLessThan(0.4 * Math.hypot(c.vx, c.vy) + 0.01);
+      }
+      expect(travelled / turned, def.name).toBeGreaterThan(3);
+      expect(travelled / turned, def.name).toBeLessThan(6);
+    }
+  });
+
+  it("keeps turning the same way through a U-turn with the gas held, even while still sliding back", () => {
+    for (const def of CARS) {
+      const c = car({ vx: 25 });
+      for (let i = 0; i < 100; i++) {
+        const { heading } = c;
+        stepCar(c, { ...NO_INPUT, throttle: true, steer: 1 }, carParams(def), ROAD, 1 / 60);
+        expect(angleDiff(c.heading, heading), def.name).toBeGreaterThan(0);
+      }
     }
   });
 

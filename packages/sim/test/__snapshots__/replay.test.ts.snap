@@ -1,13 +1,13 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"382092c7"`;
+exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"582d4f0f"`;
 
 exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"a0b6e8fb"`;
 
-exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"2145c9c7"`;
+exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"7d3bceab"`;
 
-exports[`Replay > Schreibtisch-Chaos: die Nachrechnung trifft jedes Bit 1`] = `"6156635c"`;
+exports[`Replay > Schreibtisch-Chaos: die Nachrechnung trifft jedes Bit 1`] = `"19e1a091"`;
 
-exports[`Replay > Unterm Weihnachtsbaum: die Nachrechnung trifft jedes Bit 1`] = `"2c1c8ade"`;
+exports[`Replay > Unterm Weihnachtsbaum: die Nachrechnung trifft jedes Bit 1`] = `"2bf4ba6d"`;
 
-exports[`Replay > Waldpark: die Nachrechnung trifft jedes Bit 1`] = `"9293d990"`;
+exports[`Replay > Waldpark: die Nachrechnung trifft jedes Bit 1`] = `"a423270a"`;

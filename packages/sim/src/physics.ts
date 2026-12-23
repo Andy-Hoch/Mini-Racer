@@ -68,13 +68,31 @@ export const physicsTuning = {
    * turn rate grows in step with the speed, so a standing car cannot rotate.
    */
   fullTurnSpeed: 4.5,
+  /**
+   * The same for reversing. Higher than reverseMax, so the car always backs up
+   * along an arc (radius = this / turnRate, about a car length) instead of spinning on the spot.
+   */
+  reverseFullTurnSpeed: 14,
+  /** Least grip while reversing: the tyres roll, the handbrake is not what moves the car. */
+  reverseGrip: 10,
   /** How fast spin from a knock dies off (1/s). */
   spinDamp: 5,
 };
 
 /**
+ * How much a car is backing up, 0..1, from its forward speed and its total speed:
+ * 1 when it rolls straight back, 0 in any drift that is still mostly sideways.
+ * With gas it is on its way forwards (U-turn, bounce off a wall) and never counts.
+ */
+function reversing(vf: number, speed: number, input: Input): number {
+  if (input.throttle || vf >= 0) return 0;
+  return Math.max(0, Math.min(1, (-vf / speed - 0.7) / 0.2));
+}
+
+/**
  * Advances one car by dt. The heading changes through `input.steer` (only while
- * the car moves) and knock spin.
+ * the car moves) and knock spin. Backing up, the same steering swings the nose the
+ * other way, as on a real car: the tail goes where the wheels point.
  * Velocity is split into a forward and a sideways part; the sideways part
  * dies off slowly (low grip = long drifts), so the car always slides in the
  * direction it was already travelling while it swings towards its heading.
@@ -91,7 +109,9 @@ export function stepCar(
   const speed = dhypot(car.vx, car.vy);
 
   // 1. Orientation: steering, plus whatever spin a knock left behind.
-  const turnFactor = Math.min(1, speed / T.fullTurnSpeed);
+  const back = reversing(car.vx * dcos(car.heading) + car.vy * dsin(car.heading), speed, input);
+  const turnFactor =
+    (1 - back) * Math.min(1, speed / T.fullTurnSpeed) - back * Math.min(1, speed / T.reverseFullTurnSpeed);
   car.heading = wrapAngle(car.heading + (input.steer * p.turnRate * T.turnScale * turnFactor + car.spin) * dt);
   car.spin *= dexp(-T.spinDamp * dt);
   if (Math.abs(car.spin) < 1e-3) car.spin = 0;
@@ -131,7 +151,8 @@ export function stepCar(
   if (vf > maxSpeed) vf = maxSpeed + (vf - maxSpeed) * dexp(-3 * dt);
 
   // 5. Sideways grip: the drift.
-  const g = p.grip * T.gripScale * surf.grip * (input.brake ? T.handbrakeGrip : 1);
+  const sliding = p.grip * (input.brake ? T.handbrakeGrip : 1);
+  const g = (sliding + back * Math.max(0, T.reverseGrip - sliding)) * T.gripScale * surf.grip;
   const newVl = vl * dexp(-g * dt);
   const lost = Math.abs(vl) - Math.abs(newVl);
   if (vf > 1) vf += lost * T.driftConserve;

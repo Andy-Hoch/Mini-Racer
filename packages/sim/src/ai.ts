@@ -339,9 +339,9 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const steer: -1 | 0 | 1 = headErr > 0.06 ? 1 : headErr < -0.06 ? -1 : 0;
 
   if (ai.stuckTime > 1.2) {
-    // Back off while swinging the nose towards the target.
+    // Back off while swinging the nose towards the target (reversing, the steering works the other way round).
     ai.recoverTime = 0.9;
-    ai.recoverSteer = headErr > 0 ? 1 : -1;
+    ai.recoverSteer = headErr > 0 ? -1 : 1;
     ai.stuckTime = 0.4;
     ai.backedOff = true;
   }

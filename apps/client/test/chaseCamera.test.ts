@@ -107,7 +107,7 @@ describe("chase view: on the tracks", () => {
 
     it(`${def.name}: knows its roofs`, () => {
       const roofed = t.props.some((p) => PROP_ROOFS[p.kind] && p.reachable);
-      expect(ceilings.length > 0).toBe(roofed);
+      expect(ceilings.length > 0).toBe(roofed || !!def.tunnels);
     });
 
     it(`${def.name}: a lap stays smooth, below the roofs and keeps the car in view`, () => {

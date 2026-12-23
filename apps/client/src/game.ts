@@ -306,6 +306,7 @@ export class Game {
     const L = {
       outdoor: { sky: 0xeaf6ff, floor: 0x4a6b33, hemi: 1.6, sun: 0xfff4e0, sunI: 2.6, exp: 1.05 },
       indoor: { sky: 0xfff8ee, floor: 0x8a7a66, hemi: 1.9, sun: 0xfff1dc, sunI: 2.0, exp: 1.0 },
+      riviera: { sky: 0xe6f3ff, floor: 0xa8977c, hemi: 1.75, sun: 0xfff0d2, sunI: 2.9, exp: 1.0 },
       cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
     }[mode];
     this.hemi.color.setHex(L.sky);
@@ -656,6 +657,7 @@ export class Game {
       dt,
     );
     this.trackView?.animate(now / 1000);
+    this.trackView?.roofs(this.seats.map((s) => w.racers[this.focusId(s)].state), this.view === "top", dt);
     this.skid.flush(this.renderer);
     this.seats.forEach((seat, i) => this.drawSeat(seat, i, alpha, this.paused ? 0 : dt));
   };

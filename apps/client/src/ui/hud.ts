@@ -36,6 +36,7 @@ export class Hud {
     "hud-warn",
     `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M34 14a14 14 0 1 0 4 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M27 6l9 8-11 3z" fill="currentColor"/></svg><span>Falsche Richtung!</span>`,
   );
+  private pit = el("div", "hud-pit");
   private help = el("div", "hud-help", HELP.full);
   private mapCanvas = el("canvas", "hud-map");
   private viewBtn = el(
@@ -84,7 +85,8 @@ export class Hud {
       ),
       button(this.viewBtn, actions.toggleView),
     );
-    this.root.append(touchPads, tl, this.mapCanvas, tools, this.speed, this.center, this.warn, this.help);
+    this.root.append(touchPads, tl, this.mapCanvas, tools, this.speed, this.center, this.warn, this.pit, this.help);
+    this.pit.setAttribute("role", "status");
     this.warn.setAttribute("role", "alert");
     parent.append(this.root);
     this.mapCanvas.width = 360;
@@ -172,15 +174,14 @@ export class Hud {
       ctx.stroke(this.mapShortcuts!);
       ctx.setLineDash([]);
     }
-    // Start line.
-    const g = t.gates[0];
-    const [ax, ay] = this.toMap(g.a.x, g.a.y);
-    const [bx, by] = this.toMap(g.b.x, g.b.y);
+    // Start line, just across the drawn road (the gate itself may reach across a pit lane, too).
+    const i0 = t.gates[0].sample;
+    const [sx, sy] = this.toMap(t.xs[i0], t.ys[i0]);
     ctx.strokeStyle = "#222";
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(ax + (bx - ax) * 0.3, ay + (by - ay) * 0.3);
-    ctx.lineTo(ax + (bx - ax) * 0.7, ay + (by - ay) * 0.7);
+    ctx.moveTo(sx + t.nx[i0] * 9, sy - t.ny[i0] * 9);
+    ctx.lineTo(sx - t.nx[i0] * 9, sy + t.ny[i0] * 9);
     ctx.stroke();
     // Cars, player last so it's on top.
     const order = [...world.racers].sort((a, b) => (a.id === playerId ? 1 : 0) - (b.id === playerId ? 1 : 0));
@@ -228,6 +229,10 @@ export class Hud {
     }
     const kmh = Math.round(Math.hypot(me.state.vx, me.state.vy) * 3.6);
     this.speed.innerHTML = `${kmh}<span>km/h</span>`;
+
+    const limit = me.shortcut >= 0 && !me.finished ? world.track.shortcuts[me.shortcut].def.pit?.speedLimit : undefined;
+    this.pit.classList.toggle("on", limit !== undefined);
+    if (limit !== undefined && !this.pit.childElementCount) this.pit.innerHTML = `<b>${Math.round(limit * 3.6)}</b><span>Boxengasse</span>`;
 
     if (world.phase === "countdown") {
       const n = Math.ceil(-world.time);

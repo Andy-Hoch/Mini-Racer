@@ -106,6 +106,17 @@ const SHOTS: Record<string, Shot> = {
       { car: "flitzer", t: 0.768, off: 1.6, drift: 0.1 },
     ],
   },
+  // Through the harbour chicane, yachts and the open sea behind.
+  monaco: {
+    from: [-23.5, -6.4, 2.7],
+    at: [6, -5.6, 2],
+    fov: 36,
+    roll: -0.04,
+    cars: [
+      { car: "rakete", x: -10, y: -8.6, yaw: 3.3, drift: 0.5 },
+      { car: "eiswagen", x: 5, y: -2.5, yaw: 3.85, drift: 0.25 },
+    ],
+  },
 };
 
 /** Takes all photos (or one) and hands them to `save`; without it they land in the downloads folder. */

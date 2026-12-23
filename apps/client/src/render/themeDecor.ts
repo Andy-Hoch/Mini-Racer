@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { planDecor, type DecorPlan, type Spot } from "./decorLayout";
-import { buildAmbient, ambientRadii, TREE_TRAIN, type Ambient } from "./ambientView";
+import { ambientAfloat, ambientRadii, buildAmbient, TREE_TRAIN, type Ambient } from "./ambientView";
+import { builtCircles, landDistance, seaCircles } from "./monacoLayout";
 import { planAmbient, type ActorSpot } from "./ambientLayout";
 import { bakeStill, Kit, pickOf, TOY, type Rng } from "./kit";
 import { MORE_SCENES } from "./scenes";
@@ -463,6 +464,46 @@ const MOTIFS: Record<string, Motif> = {
   waldpark: { aspect: 1, round: true, paint: () => undefined },
 };
 
+// ---------- Monaco ----------
+
+const cafe = (rng: Rng): THREE.Group => {
+  const k = new Kit();
+  for (const [x, z] of [[-1.7, -1.2], [1.6, -1], [0, 1.5]]) {
+    k.cyl(0.55, 0.08, 0xf4f1ea, x, z, 0.8, {}, 12);
+    k.cyl(0.06, 0.8, 0x4a4f57, x, z, 0, {}, 6);
+    k.cyl(0.05, 1.3, 0xc9a06a, x, z, 0.8, {}, 6);
+    k.cone(1.25, 0.55, pickOf(rng, [0xd8322a, 0xf4f1ea, 0x2f8f6a]), x, z, 1.95, 8);
+    for (const a of [0.4, 2.6, 4.7]) {
+      k.box(0.4, 0.45, 0.4, 0xb98a55, x + Math.cos(a) * 0.95, z + Math.sin(a) * 0.95, 0, a);
+      k.box(0.08, 0.5, 0.4, 0xb98a55, x + Math.cos(a) * 1.15, z + Math.sin(a) * 1.15, 0.45, -a);
+    }
+  }
+  return k.g;
+};
+
+const scooters = (rng: Rng): THREE.Group => {
+  const k = new Kit();
+  for (let i = 0; i < 4; i++) {
+    const z = -1.8 + i * 1.2;
+    const c = pickOf(rng, [0xf28fa6, 0x7fd6c0, 0xf2d06a, 0xe8452c]);
+    k.box(1.2, 0.25, 0.4, c, 0, z, 0.22);
+    k.box(0.5, 0.35, 0.45, c, -0.4, z, 0.35);
+    k.box(0.12, 0.65, 0.35, c, 0.5, z, 0.3);
+    k.box(0.1, 0.1, 0.7, 0x26262b, 0.45, z, 0.95);
+    for (const x of [-0.5, 0.55]) k.add(new THREE.CylinderGeometry(0.22, 0.22, 0.14, 9), 0x26262b, x, 0.22, z, 0, {}, PI / 2);
+  }
+  return k.g;
+};
+
+const fruitStall = (rng: Rng): THREE.Group => {
+  const k = new Kit();
+  k.box(3.4, 0.8, 1.3, 0xb98a55, 0, 0);
+  for (const x of [-1.6, 1.6]) for (const z of [-0.6, 0.6]) k.box(0.1, 2.1, 0.1, 0x7a5232, x, z);
+  for (let i = 0; i < 6; i++) k.box(0.62, 0.1, 1.9, i % 2 ? 0xf4f1ea : 0xd8322a, -1.55 + i * 0.62, 0, 2.1);
+  for (let i = 0; i < 24; i++) k.ball(0.15, pickOf(rng, [0xf28c28, 0xe8452c, 0xf2d06a, 0x7fae3c]), -1.45 + (i % 8) * 0.41, 0.92, -0.4 + Math.floor(i / 8) * 0.4);
+  return k.g;
+};
+
 interface Recipe {
   details: Detail[];
   scenes: ((rng: Rng) => THREE.Group)[];
@@ -544,6 +585,14 @@ const RECIPES: Record<string, Recipe> = {
     scenesIn: 8,
     scenesOut: 16,
   },
+  monaco: {
+    details: [{ geo: GEO.confetti, colors: [0xe8452c, 0xf4f1ea, 0xf2b134, 0x2d6cdf], y: 0.016, where: "both" }],
+    scenes: [cafe, scooters, fruitStall],
+    runoff: 60,
+    floor: 160,
+    scenesIn: 4,
+    scenesOut: 8,
+  },
 };
 
 function motifMesh(m: Motif, spot: Spot, rng: Rng): THREE.Mesh {
@@ -591,12 +640,20 @@ export function decorPlan(t: Track): ThemePlan {
     // The stream needs to know the pond first; scenes then keep out of both.
     const water = waterFor(t, planDecor(t, { runoff: 0, floor: 0, scenesIn: 0, scenesOut: 0 }, mulberry32(seed), centre).motif);
     const taken = water ? waterCircles(water, t.bounds.minX - 66) : [];
+    const coast = t.def.id === "monaco";
+    const built = coast ? builtCircles(t) : [];
+    // Scenes stay ashore; boats get their own say below.
+    const sea = coast ? seaCircles(t) : [];
     // The toy train's ring around the Christmas tree stays free, too.
     const ringR = 21 / 0.8;
     if (tree) taken.push({ x: tree.x, y: tree.y, r: ringR });
-    const base = planDecor(t, recipe, mulberry32(seed), centre, taken);
+    const base = planDecor(t, recipe, mulberry32(seed), centre, [...taken, ...sea, ...built]);
     const rng = mulberry32(seed + 5);
-    const actors = planAmbient(t, ambientRadii(t.def.id), [...base.clearings, ...taken], rng);
+    const allowed = (kind: number, x: number, y: number, r: number) => {
+      const afloat = coast ? ambientAfloat(t.def.id, kind) : undefined;
+      return afloat === undefined || (afloat ? landDistance(x, y) < -r - 9 : landDistance(x, y) > r + 1);
+    };
+    const actors = planAmbient(t, ambientRadii(t.def.id), [...base.clearings, ...taken, ...built], rng, 12, allowed);
     // Two regulars with a fixed place: the train around the Christmas tree, ducks on the pond.
     if (tree) actors.push({ x: tree.x, y: tree.y, r: ringR, kind: TREE_TRAIN, phase: 0, rot: 0, dir: 1 });
     if (water) actors.push({ x: water.pond.x, y: water.pond.y, r: water.pond.r * 0.85, kind: ambientRadii(t.def.id).length, phase: 0, rot: 0, dir: -1 });

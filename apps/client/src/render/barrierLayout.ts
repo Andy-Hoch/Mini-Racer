@@ -4,11 +4,11 @@ import type { Vec2, WallRun } from "@mini-racer/sim";
  * Where the visible barrier pieces stand along a track's (invisible, solid)
  * barrier lines. Pure data, so it can be tested without Three.js.
  *
- * Kerbs, planks and tile edges run on without gaps. Blocks, books, presents
+ * Kerbs, planks, tile edges and guard rails run on without gaps. Blocks, books, presents
  * and stones stand apart with natural gaps; the wall behind them is still
  * there, so driving into a gap bounces off it.
  */
-export type BarrierLook = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones";
+export type BarrierLook = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
 
 export interface BarrierItem {
   /** Centre on the ground (sim coordinates). */
@@ -122,7 +122,7 @@ function settle(items: BarrierItem[], nx: number, ny: number, clearance?: (x: nu
   return [];
 }
 
-/** One piece per wall segment, end to end (kerbs, planks, tile edges). */
+/** One piece per wall segment, end to end (kerbs, planks, tile edges, guard rails). */
 function continuous(run: WallRun, ri: number, style: BarrierLook, palette: number): BarrierItem[] {
   const out: BarrierItem[] = [];
   const pts = run.points;
@@ -160,6 +160,13 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
       item.depth = 1.1;
       item.h = 0.8;
       item.color = i % 7 === 0 ? 1 % palette : 0;
+    } else if (style === "armco") {
+      // Guard rails, now and then a stretch of advertising boards in one colour.
+      const stretch = Math.floor(i / 6);
+      const boards = palette > 2 && (stretch * 5) % 7 < 3;
+      item.depth = boards ? 0.3 : 0.34;
+      item.h = boards ? 1.05 : 0.92;
+      item.color = boards ? 2 + ((stretch * 3) % (palette - 2)) : i % 2;
     }
     out.push(item);
     at += len;
@@ -183,7 +190,7 @@ export function barrierLayout(
 ): BarrierItem[] {
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
-    if (style === "kerb" || style === "planks" || style === "tileEdge") {
+    if (style === "kerb" || style === "planks" || style === "tileEdge" || style === "armco") {
       out.push(...continuous(run, ri, style, palette));
       return;
     }

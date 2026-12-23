@@ -176,10 +176,11 @@ Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du 
 - **Rennen:** 20 EP fürs Ankommen plus 10 pro Gegner hinter dir, verrechnet mit der Schwierigkeit wie bei den Münzen. Beispiele (Normal): Letzter von 6 → 20, Platz 3 von 6 → 50, Sieg gegen 5 → 70.
 - **Zeitfahren:** 5 EP pro Runde, höchstens 10 Runden pro Sitzung.
 - **Freischalten:** Küchenboden 200 · Schreibtisch-Chaos 500 · Badezimmer 1.100 · Unterm Weihnachtsbaum 2.100 · Waldpark 4.000 EP, also etwa 80 durchschnittliche Rennen bis zur letzten Strecke. Jede neue Strecke bringt einen neuen Fahrertitel: Bauklotz-Neuling, Krümel-Flitzer, Radiergummi-Rowdy, Quietscheenten-Kapitän, Lametta-Legende, Waldpark-Champion.
+- **Premium-Strecke Monaco:** Mit 4.000 EP kannst du sie für 6.000 Münzen kaufen, danach gehört sie dir. Für Titel und Balken zählt sie nicht. Online braucht nur der Host die Strecke. Preise stehen in `TRACK_PRICE`.
 - **Anzeige:** Die Startseite zeigt deinen Titel mit einem schmalen Balken bis zum nächsten, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
 - Die Schwellen stehen in `packages/sim/src/progression.ts`.
 
-**Weihnachtsgeschenk:** Jedes Jahr am 24., 25. und 26. Dezember (deutsche Zeit) sind alle Strecken frei, und jedes Auto ist fahrbar, allein, im Duell und online. Autos, die du nicht gekauft hast, fahren dabei ohne Tuning und im Werkslack. Tunen und umlackieren geht erst nach dem Kauf. Münzen, EP und Rekorde aus diesen Tagen bleiben. Ein Rennen, das vor Mitternacht begonnen hat, zählt noch. Die Tage stehen in `packages/sim/src/christmas.ts`.
+**Weihnachtsgeschenk:** Jedes Jahr am 24., 25. und 26. Dezember (deutsche Zeit) sind alle Strecken frei, auch Monaco, und jedes Auto ist fahrbar, allein, im Duell und online. Autos, die du nicht gekauft hast, fahren dabei ohne Tuning und im Werkslack. Tunen und umlackieren geht erst nach dem Kauf. Münzen, EP und Rekorde aus diesen Tagen bleiben. Ein Rennen, das vor Mitternacht begonnen hat, zählt noch. Die Tage stehen in `packages/sim/src/christmas.ts`.
 
 ## Balancing-Rechner
 
@@ -201,8 +202,11 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 | Badezimmer | Rutschpartie | Entenfamilie in der Seifenpfütze, unter der Badewanne durch (mit versteckter Pfütze), enge Stelle an der Wand, Haarnadel ums Klo |
 | Unterm Weihnachtsbaum | weit und glitzernd | lange Kurve unter halbtransparenten Tannenzweigen, enge Geschenke-Lücke, Geschenke-Gasse als Abkürzung |
 | Waldpark | weit und schnell | breite Kurven, Eiche mitten im Weg, Waldweg als Abkürzung, schmale Holzbrücke über den Bach |
+| Monaco (Premium) | eng und berühmt | der echte Verlauf in halber Größe: Casino, Haarnadel, Tunnel, Hafenschikane, Schwimmbad, Rascasse, dazu eine Boxengasse mit Tempo 60 |
 
 Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). `cutCorners` schrägt dort die Bande an den Gabelungen ab, damit sie nicht über die Klötze hinausragt. Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
+
+Eine **Boxengasse** ist ein Nebenweg mit `pit: { speedLimit }` neben der Startlinie. Wer hineinfährt, wird auf das Limit gebremst (`limitDecel` in `physics.ts`), Runden zählen auch dort, und Computergegner wählen sie nie. Tunnel (`tunnels`) sind nur Optik (`apps/client/src/render/tunnel.ts`), die Stadt um Monaco steht in `monacoLayout.ts` und `monaco.ts`. Die Mittellinie von Monaco beruht auf [f1-circuits](https://github.com/bacinger/f1-circuits) von Tomislav Bacinger (MIT-Lizenz).
 
 Der Boden mit den weichen Übergängen neben der Fahrbahn entsteht je Thema in `apps/client/src/render/groundShader.ts`. Was sich neben der Strecke bewegt, steht in `ambientView.ts`, stehende Szenen in `scenes.ts`. Beides ist reine Deko ohne Kollision. Wie groß Hindernisse sind, regelt `PROP_SIZE` in `packages/sim/src/props.ts`, für Aussehen und Kollision gemeinsam.
 

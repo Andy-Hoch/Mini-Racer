@@ -3,8 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { CommandLog, NO_TUNING, START_COINS, trackKey, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
+import { CommandLog, encodeCommand, NO_INPUT, NO_TUNING, projectOnPath, SoloRun, START_COINS, trackKey, trackPrice, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
 import { openDb, type Db } from "../src/db";
+import { getTrack } from "../src/tracks";
+import { botDriver } from "../../../packages/sim/test/bot";
 import { driveRun, Player, testApp } from "./helpers";
 
 let app: FastifyInstance;
@@ -140,7 +142,7 @@ describe("Werkstatt", () => {
     try {
       const path = join(dir, "alt.db");
       const old = openDb(path);
-      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; PRAGMA user_version = 2;");
+      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; PRAGMA user_version = 2;");
       old.exec("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (1, 'Tina', 0, 0, 0)");
       old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
       old.close();
@@ -161,6 +163,69 @@ describe("Werkstatt", () => {
     const { coins } = (await p.call("GET", "/me")).body.profile;
     expect(coins).toBe(200);
     expect(db.prepare("SELECT SUM(coins) AS s FROM ledger WHERE user_id = ?").get(id)).toEqual({ s: coins });
+  });
+});
+
+describe("Premium-Strecke", () => {
+  it("braucht erst EP, dann Münzen, und wird nur einmal gekauft", async () => {
+    const { id } = await p.join();
+    const have = (coins: number, xp: number) => db.prepare("UPDATE users SET coins = ?, xp = ? WHERE id = ?").run(coins, xp, id);
+    const buy = async (trackId: unknown = "monaco") => p.call("POST", "/tracks", { trackId });
+    const drive = async () => (await p.call("POST", "/runs", { ...RACE, trackId: "monaco" })).status;
+    const price = trackPrice("monaco");
+
+    have(price, 3999);
+    expect((await buy()).body.message).toContain("EP");
+    have(price - 1, 4000);
+    expect((await buy()).body.message).toContain("Münzen");
+    expect(await drive()).toBe(400);
+    for (const other of ["waldpark", "mond", null, { a: 1 }]) expect((await buy(other)).status).toBe(400);
+    expect((await p.call("GET", "/me")).body.profile).toMatchObject({ coins: price - 1, tracks: [] });
+
+    have(price + 7, 4000);
+    expect((await buy()).body).toMatchObject({ coins: 7, tracks: ["monaco"] });
+    expect(db.prepare("SELECT coins FROM ledger WHERE user_id = ? AND reason = 'track:monaco'").get(id)).toEqual({ coins: -price });
+    expect(await drive()).toBe(200);
+    have(price, 4000);
+    expect((await buy()).status).toBe(409);
+    expect((await p.call("GET", "/me")).body.profile.coins).toBe(price);
+  });
+
+  it("wertet eine Runde, die durch die Boxengasse geht", async () => {
+    const { id: user } = await p.join();
+    db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, 'monaco')").run(user);
+    const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId: "monaco" })).body;
+    const run = new SoloRun(setup, getTrack("monaco"));
+    const bot = botDriver();
+    const log = new CommandLog();
+    const pit = run.world.track.shortcuts[0];
+    let inPit = 0;
+    while (run.player.lapTimes.length < 1 && log.length < 60 * 120) {
+      const { state: s, lap, nearest, shortcut } = run.player;
+      let c = bot(run.world, run.playerId);
+      if (shortcut >= 0) inPit++;
+      if (lap === 1 && (shortcut >= 0 || nearest >= pit.from - 2)) {
+        const k = Math.min(pit.count - 1, projectOnPath(pit, s.x, s.y).i + 5);
+        const want = Math.atan2(pit.ys[k] - s.y, pit.xs[k] - s.x) - s.heading;
+        const err = Math.atan2(Math.sin(want), Math.cos(want));
+        c = encodeCommand({ ...NO_INPUT, throttle: true, steer: err > 0.05 ? 1 : err < -0.05 ? -1 : 0 });
+      }
+      log.push(c);
+      run.step(c);
+    }
+    expect(inPit).toBeGreaterThan(300);
+    pass((log.length / 60) * 1000);
+    const done = await p.call("POST", `/runs/${id}/finish`, { log: log.encode() });
+    expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);
+    expect(done.body.profile.records["monaco@1:flitzer"]).toBe(run.player.bestLap);
+  });
+
+  it("ist an Weihnachten für alle offen, danach wieder zu", async () => {
+    await p.join();
+    vi.setSystemTime(new Date("2026-12-25T12:00:00+01:00"));
+    expect((await p.call("POST", "/runs", { ...RACE, trackId: "monaco" })).status).toBe(200);
+    vi.setSystemTime(new Date("2026-12-27T00:00:00+01:00"));
+    expect((await p.call("POST", "/runs", { ...RACE, trackId: "monaco" })).status).toBe(400);
   });
 });
 

@@ -3,10 +3,10 @@ import {
   CARS,
   carById,
   isChristmas,
-  isTrackUnlocked,
   NO_TUNING,
   PAINT_COST,
   START_COINS,
+  trackAccess,
   upgradeCostBetween,
   type CarTuning,
 } from "@mini-racer/sim";
@@ -33,6 +33,7 @@ function stranger(): Profile {
     coins: START_COINS,
     xp: 0,
     owned: free.map((c) => c.id),
+    tracks: [],
     tuning: {},
     maxTuning: {},
     paint: Object.fromEntries(free.map((c) => [c.id, c.defaultColor])),
@@ -149,8 +150,14 @@ export function maxTuningOf(carId: string): CarTuning {
   return { ...tuningOf(carId), ...profile.maxTuning[carId] };
 }
 
+/** Tracks you may race on. */
 export function trackUnlocked(trackId: string): boolean {
-  return isChristmas() || isTrackUnlocked(trackId, profile.xp);
+  return isChristmas() || trackAccess(trackId, profile.xp, profile.tracks) === "open";
+}
+
+/** A premium track you have the EP for but not bought yet. */
+export function trackBuyable(trackId: string): boolean {
+  return trackAccess(trackId, profile.xp, profile.tracks) === "buyable";
 }
 
 /** The car's paint (owned cars), or its factory colour. */
@@ -161,6 +168,11 @@ export function paintOf(carId: string): number {
 /** Buys a car. The server checks the price; throws when it says no. */
 export async function buyCar(carId: string): Promise<void> {
   setProfile(await api<Profile>("POST", "/cars", { carId }));
+}
+
+/** Buys a premium track. The server checks EP and price; throws when it says no. */
+export async function buyTrack(trackId: string): Promise<void> {
+  setProfile(await api<Profile>("POST", "/tracks", { trackId }));
 }
 
 /** What the workshop changes cost in total: levels in `target` not paid for yet plus an optional new paint. */

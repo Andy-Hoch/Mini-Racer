@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { actorPose, type ActorSpot, type Motion, type Pose } from "./ambientLayout";
 import { bakeGeometry, Kit, type Rng } from "./kit";
+import { BOATS } from "./monacoBoats";
 
 /**
  * The life around the tracks: what moves there, per theme. Each model is one
@@ -18,6 +19,8 @@ interface ActorDef {
   models: (() => THREE.Group)[];
   /** Whole-model tints, one per actor (models then use white where the tint should show). */
   tints?: number[];
+  /** Only on the water (true) or only on dry land (false); not set: anywhere. */
+  afloat?: boolean;
   /** Still scenery it belongs to (rails, a pond, a clock face). */
   stage?: (r: number, rng: Rng) => THREE.Group;
   mat?: THREE.MeshStandardMaterialParameters;
@@ -431,6 +434,30 @@ const hedgehog = (s: number) => () => {
   return k.g;
 };
 
+/** A fan waving a flag (white parts take the tint). */
+const fan = () => {
+  const k = new Kit();
+  k.box(0.6, 0.95, 0.9, 0xffffff, 0, 0, 0.55);
+  k.box(0.5, 0.55, 0.8, 0x3a4660, 0, 0);
+  k.ball(0.36, 0xf0c39c, 0, 1.85, 0);
+  k.cyl(0.05, 2.4, 0xe6e8ea, 0.3, 0.6, 1.1, {}, 5);
+  k.box(0.08, 0.8, 1.3, 0xffffff, 0.3, 1.25, 2.6);
+  return k.g;
+};
+
+const scooter = () => {
+  const k = new Kit();
+  k.box(1.9, 0.35, 0.6, 0xffffff, 0, 0, 0.35);
+  k.box(0.8, 0.55, 0.7, 0xffffff, -0.6, 0, 0.5);
+  k.box(0.9, 0.16, 0.5, 0x5a3a26, -0.5, 0, 1.05);
+  k.box(0.18, 1, 0.55, 0xffffff, 0.75, 0, 0.5);
+  k.box(0.14, 0.14, 1.1, 0x26262b, 0.7, 0, 1.5);
+  k.box(0.5, 0.8, 0.6, 0x35608f, -0.35, 0, 1.2);
+  k.ball(0.32, 0xf4f1ea, -0.3, 2.3, 0);
+  for (const x of [-0.75, 0.85]) k.add(new THREE.CylinderGeometry(0.34, 0.34, 0.2, 10), 0x26262b, x, 0.34, 0, 0, {}, PI / 2);
+  return k.g;
+};
+
 const CLEAR: THREE.MeshStandardMaterialParameters = { transparent: true, opacity: 0.6, depthWrite: false, roughness: 0.1 };
 
 const PAPER: THREE.MeshStandardMaterialParameters = { side: THREE.DoubleSide, roughness: 0.9 };
@@ -476,6 +503,13 @@ const ACTORS: Record<string, ActorDef[]> = {
     { r: 6, count: 4, motion: { type: "loop", speed: 1.6, gap: 2.6 }, models: [hedgehog(1.1), hedgehog(0.65)] },
     { r: 10, count: 5, motion: { type: "loop", speed: 9, gap: 4.6, height: 7, flap: 1.6 }, models: [bird] },
   ],
+  monaco: [
+    { r: 9, count: 5, motion: { type: "loop", speed: 8, gap: 4.2, height: 8, flap: 1.3 }, models: [bird] },
+    { r: 12, count: 1, motion: { type: "loop", speed: 9, bob: 0.12 }, models: [BOATS[2]], afloat: true },
+    { r: 14, count: 1, motion: { type: "wander", speed: 4, bob: 0.1 }, models: [BOATS[0]], scale: 1.3, afloat: true },
+    { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: [0xe8452c, 0xf2b134, 0x2d6cdf, 0x3f9b4b, 0xf6a6c8], afloat: false },
+    { r: 6, count: 1, motion: { type: "wander", speed: 5 }, models: [scooter], tints: [0xf28fa6, 0x7fd6c0, 0xf2d06a, 0xf4f1ea], afloat: false },
+  ],
 };
 
 /** Regulars with a fixed place, added by the plan after the spread-out ones. */
@@ -492,6 +526,11 @@ export const TREE_TRAIN = ACTORS.weihnachten.length;
 /** Room each spread-out kind needs. */
 export function ambientRadii(id: string): number[] {
   return (ACTORS[id] ?? []).map((a) => a.r);
+}
+
+/** Whether a kind belongs on the water, on land, or anywhere (undefined). */
+export function ambientAfloat(id: string, kind: number): boolean | undefined {
+  return defs(id)[kind].afloat;
 }
 
 /** How a kind moves (for tests). */

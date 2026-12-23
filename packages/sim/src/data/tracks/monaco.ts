@@ -1,0 +1,195 @@
+import type { TrackDef } from "../../track";
+
+/**
+ * The streets of Monaco at half their real size, as close to the Grand Prix
+ * circuit as the game allows (it is flat, and the tightest places are pulled
+ * apart so barriers fit between the roads).
+ *
+ * The centreline is based on "f1-circuits" by Tomislav Bacinger
+ * (https://github.com/bacinger/f1-circuits), MIT License,
+ * Copyright (c) 2019-2025 Tomislav Bacinger.
+ */
+
+const PIT_SPEED = 60 / 3.6;
+
+export const MONACO: TrackDef = {
+  id: "monaco",
+  version: 1,
+  name: "Monaco",
+  description: "Durch die engen Straßen am Hafen: Casino, Haarnadel, Tunnel, Schwimmbad. In der Boxengasse gilt Tempo 60.",
+  points: [
+    // Start and finish on the harbour front.
+    [-166, -106],
+    [-166, -92],
+    [-165.6, -78],
+    [-164.5, -65],
+    [-162.8, -52],
+    [-160.5, -42],
+    // Sainte Dévote.
+    [-158, -30, 6.5, 2.5],
+    [-155.5, -18, 7.4, 3.4],
+    [-149, -8.5, 7.4, 3.4],
+    [-138, -4.5, 6.4, 2.4],
+    // Up the hill: Beau Rivage.
+    [-123, -2.5],
+    [-109, -0.5],
+    [-96, 1.5],
+    [-63, 9],
+    [-45, 13],
+    [-28, 15.5],
+    [-8, 20],
+    [18, 32],
+    [46, 40.5],
+    [73, 45],
+    // Massenet, a long left-hander.
+    [90, 53],
+    [100, 64],
+    [104, 77],
+    [101, 93],
+    // Casino square.
+    [93, 107],
+    [82, 118],
+    [77.5, 129],
+    [81, 143],
+    [91, 157],
+    [112, 185],
+    [128, 207],
+    // Mirabeau.
+    [135, 216],
+    [143, 219],
+    [150, 214],
+    [151, 203],
+    [150, 193],
+    [152, 181],
+    // The hairpin.
+    [158, 169],
+    [166, 161.5],
+    [176, 162],
+    [181, 170.5],
+    [178, 181],
+    [171.5, 191],
+    // Lower Mirabeau and Portier.
+    [170, 200],
+    [175, 208.5],
+    [185, 212.5],
+    [196, 213.5],
+    [204, 207],
+    [206, 195],
+    // Through the tunnel.
+    [203, 172],
+    [198, 145],
+    [192.5, 123],
+    [186, 107],
+    [176, 90],
+    [164, 74.5],
+    [148, 56.5],
+    [124, 42],
+    [109, 35],
+    [81, 22],
+    [63, 15.5],
+    [36, 9.5],
+    // Harbour chicane.
+    [21, 6.5, 5, 2.5],
+    [10, 1, 4.2, 3.6],
+    [0, -7, 4.2, 3.6],
+    [-12, -10, 5, 2.5],
+    [-32, -10.5],
+    [-64, -14],
+    [-89, -17],
+    [-110, -20],
+    // Tabac.
+    [-120, -24],
+    [-127.5, -33],
+    [-132, -44],
+    [-135.5, -58],
+    [-136.5, -72],
+    [-136, -86],
+    // The swimming pool.
+    [-132.5, -97, 5.5],
+    [-125, -106, 5],
+    [-121, -117, 5.5],
+    [-117.5, -138],
+    [-113, -160, 5],
+    [-113, -169, 4.2],
+    [-118, -177, 4.2],
+    [-120.5, -186, 4.6],
+    [-117, -199, 5.5],
+    [-111, -213],
+    [-103, -227],
+    [-93, -238],
+    // La Rascasse.
+    [-82, -245, 5.5],
+    [-74, -253, 5.5],
+    [-76, -263, 5.5],
+    [-86, -268, 5.5],
+    [-99, -269.5],
+    // Anthony Noghes.
+    [-111, -268],
+    [-119.5, -260],
+    [-123, -249],
+    [-130, -236],
+    [-139, -220],
+    [-145, -205],
+    [-150.5, -186],
+    [-155.5, -167],
+    [-159.5, -150],
+    [-163.5, -128],
+  ],
+  halfWidth: 6,
+  runoff: 0.8,
+  checkpointCount: 12,
+  theme: {
+    grass: 0xb9b2a4,
+    grassPatch: 0xa9a294,
+    road: 0x4e5157,
+    curbA: 0xd8322a,
+    curbB: 0xf4f1ea,
+    barrierA: 0xc9ced4,
+    barrierB: 0xaeb4bb,
+    barrierStyle: "armco",
+    // Steel, steel in the shade, then the advertising boards.
+    barrierColors: [0xd3d8dd, 0xbfc5cb, 0xd8322a, 0x2456a6, 0xf2b134, 0xf4f1ea],
+    lighting: "riviera",
+  },
+  shortcuts: [
+    {
+      id: "boxengasse",
+      from: [-79, -264.8],
+      to: [-122, -2.4],
+      points: [
+        // A wide mouth right after La Rascasse, so you get in at some speed.
+        [-92.5, -266.3, 5],
+        [-99, -262.5, 5.8],
+        [-104.5, -256, 6],
+        [-109, -247, 5.6],
+        [-117.5, -230.5, 4.4],
+        [-127.2, -214.5],
+        [-133.2, -200.5],
+        [-138.4, -182.5],
+        [-143.3, -164],
+        [-147.2, -147.5],
+        [-151.2, -126],
+        [-153.5, -105],
+        [-153.4, -91],
+        [-153, -78],
+        [-152, -66],
+        [-150.5, -54],
+        [-148, -42],
+        [-145, -30],
+        [-141.5, -18],
+        [-137, -9],
+      ],
+      halfWidth: 3.5,
+      pit: { speedLimit: PIT_SPEED },
+    },
+  ],
+  props: [
+    // Tyre stacks in the run-off areas of Sainte Dévote and the harbour chicane.
+    { kind: "tires", x: -165.8, y: -23.4 },
+    { kind: "tires", x: -161.1, y: -8.7 },
+    { kind: "tires", x: -149.7, y: 1.4 },
+    { kind: "tires", x: 15.4, y: -3 },
+    { kind: "tires", x: 0.3, y: 0.7 },
+  ],
+  tunnels: [{ from: [203, 172], to: [109, 35] }],
+};

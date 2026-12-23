@@ -1,13 +1,13 @@
-import { CARS, isChristmas, TRACKS, trackUnlockXp } from "@mini-racer/sim";
+import { CARS, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
 import { ACCOUNTS } from "../features";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { connectedPads } from "../gamepad";
 import { hasKeyboard } from "../input";
-import { canDrive, getProfile, onProfileChange, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
+import { buyTrack, canDrive, getProfile, onProfileChange, owns, paintOf, trackBuyable, trackUnlocked, tuningOf } from "../profile";
 import { getTrackRecord } from "../records";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
 import { getTrack } from "../tracks";
-import { button, segmented } from "./dialog";
+import { button, dialog, segmented } from "./dialog";
 import { el, esc, formatTime } from "./format";
 import { coinChip, formatCoins } from "./garage";
 import { xpMeter } from "./progress";
@@ -199,14 +199,40 @@ export function showMenu(
   const trackHead = el("div", "track-head", '<div class="field-label">Strecke</div>');
   trackHead.append(boardButton());
   const trackRail = rail("tracks");
+  /** Asks before spending the coins; afterwards the new track is picked. */
+  const offerTrack = (def: TrackDef, price: number) => {
+    const d = dialog(root, `${def.name} kaufen?`, () => d.close());
+    const missing = price - getProfile().coins;
+    const text = el("p", "hint", missing > 0 ? `Dir fehlen noch ${formatCoins(missing)} Münzen. Münzen gibt es für jedes Rennen.` : `${def.description} Einmal gekauft, gehört die Strecke dir.`);
+    text.setAttribute("role", "status");
+    const buy = button(`Kaufen für ${coinChip(price, "inline")}`, "primary", async () => {
+      buy.disabled = true;
+      try {
+        await buyTrack(def.id);
+        s.trackId = def.id;
+        renderTracks();
+        d.close();
+      } catch (e) {
+        text.textContent = (e as Error).message;
+        buy.disabled = false;
+      }
+    });
+    buy.disabled = missing > 0;
+    const row = el("div", "btn-row");
+    row.append(button("Zurück", "", () => d.close()), buy);
+    d.panel.append(text, row);
+    (missing > 0 ? row.firstElementChild as HTMLElement : buy).focus();
+  };
   const renderTracks = () => {
     trackRail.row.innerHTML = "";
     for (const def of TRACKS) {
       const open = trackUnlocked(def.id);
-      const card = el("button", `track${def.id === s.trackId ? " active" : ""}${open ? "" : " locked"}`);
+      const buyable = !open && trackBuyable(def.id);
+      const price = trackPrice(def.id);
+      const card = el("button", `track${def.id === s.trackId ? " active" : ""}${open ? "" : buyable ? " buyable" : " locked"}`);
       card.type = "button";
       card.setAttribute("aria-pressed", String(def.id === s.trackId));
-      if (!open) card.setAttribute("aria-disabled", "true");
+      if (!open && !buyable) card.setAttribute("aria-disabled", "true");
       const t = getTrack(def.id);
       const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
       const photo = el("img", "track-photo");
@@ -215,15 +241,18 @@ export function showMenu(
       photo.height = 280;
       photo.src = trackPhoto(def.id);
       const rec = getTrackRecord(def.id);
-      const recText = !open
-        ? `<div class="track-lock">🔒 Frei ab ${formatCoins(trackUnlockXp(def.id))} EP</div>`
-        : rec
-          ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
-          : `<div class="track-record">Noch kein Rekord</div>`;
-      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${recText}`);
+      const recText = buyable
+        ? `<div class="track-lock">Kaufen · ${coinChip(price, "small")}</div>`
+        : !open
+          ? `<div class="track-lock">🔒 ${price ? "Kaufbar" : "Frei"} ab ${formatCoins(trackUnlockXp(def.id))} EP${price ? ` · ${coinChip(price, "small")}` : ""}</div>`
+          : rec
+            ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
+            : `<div class="track-record">Noch kein Rekord</div>`;
+      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${price ? '<span class="badge premium">Premium</span>' : ""}${recText}`);
       card.title = def.description;
       card.append(photo, info);
       card.onclick = () => {
+        if (buyable) return offerTrack(def, price);
         if (!open) {
           card.classList.remove("nope");
           void card.offsetWidth;

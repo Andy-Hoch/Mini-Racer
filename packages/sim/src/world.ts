@@ -508,7 +508,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
       surf = { ...surf, grip: surf.grip * (1 - loss) };
       if (r.coat.amount === 0) r.coat.look = null;
     }
-    stepCar(r.state, r.input, r.params, surf, dt, r.speedMul);
+    stepCar(r.state, r.input, r.params, surf, dt, r.speedMul, r.shortcut >= 0 ? t.shortcuts[r.shortcut].def.pit?.speedLimit : undefined);
   }
 
   for (const d of world.props) stepDynProp(d, dt);

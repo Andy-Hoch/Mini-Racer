@@ -211,6 +211,8 @@ function pointOnShortcut(world: World, sc: Shortcut, along: number): { x: number
 function updateRoute(world: World, r: Racer, ai: AiState): void {
   const t = world.track;
   if (!t.shortcuts.length) return;
+  // Pushed into a pit lane, or taking over a car that finished in it: follow it to its end.
+  if (r.shortcut >= 0 && t.shortcuts[r.shortcut].def.pit) ai.route = r.shortcut;
   if (ai.route >= 0) {
     const sc = t.shortcuts[ai.route];
     if (r.shortcut === ai.route) ai.onRoute = true;
@@ -226,6 +228,7 @@ function updateRoute(world: World, r: Racer, ai: AiState): void {
     return;
   }
   for (const sc of t.shortcuts) {
+    if (sc.def.pit) continue;
     const toEntry = ((sc.from - r.nearest + t.count) % t.count) * t.spacing;
     if (toEntry < 4 || toEntry > 30) continue;
     const key = `${sc.index}:${r.lap}`;

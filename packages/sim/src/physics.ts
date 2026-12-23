@@ -75,6 +75,8 @@ export const physicsTuning = {
   reverseFullTurnSpeed: 14,
   /** Least grip while reversing: the tyres roll, the handbrake is not what moves the car. */
   reverseGrip: 10,
+  /** How hard a speed limit brakes (m/s²): much harder than any driver could. */
+  limitDecel: 30,
   /** How fast spin from a knock dies off (1/s). */
   spinDamp: 5,
 };
@@ -96,6 +98,7 @@ function reversing(vf: number, speed: number, input: Input): number {
  * Velocity is split into a forward and a sideways part; the sideways part
  * dies off slowly (low grip = long drifts), so the car always slides in the
  * direction it was already travelling while it swings towards its heading.
+ * Above `limit` (m/s, pit lane) the car is braked, whatever the driver does.
  */
 export function stepCar(
   car: CarState,
@@ -104,6 +107,7 @@ export function stepCar(
   surf: Surface,
   dt: number,
   speedMul = 1,
+  limit = Infinity,
 ): void {
   const T = physicsTuning;
   const speed = dhypot(car.vx, car.vy);
@@ -124,6 +128,8 @@ export function stepCar(
   const vl = car.vx * lx + car.vy * ly;
 
   const maxSpeed = p.maxSpeed * T.speedScale * surf.speedFactor * speedMul;
+  /** What the engine pulls up to. */
+  const reach = Math.min(maxSpeed, limit);
 
   // 2. Throttle, handbrake, reverse.
   if (input.brake) {
@@ -131,8 +137,8 @@ export function stepCar(
     else if (!input.throttle) vf = Math.max(-T.reverseMax, vf - T.reverseAccel * dt);
   }
   if (input.throttle && !(input.brake && vf > 0.5)) {
-    if (vf < maxSpeed) {
-      const headroom = 1 - Math.max(0, vf) / maxSpeed;
+    if (vf < reach) {
+      const headroom = 1 - Math.max(0, vf) / reach;
       vf += p.accel * T.accelScale * dt * (0.35 + 0.65 * headroom);
     }
   } else if (input.throttle && input.brake) {
@@ -160,7 +166,17 @@ export function stepCar(
   car.vx = fx * vf + lx * newVl;
   car.vy = fy * vf + ly * newVl;
 
-  // 6. Integrate.
+  // 6. Speed limit: takes speed off in the direction of travel, sideways slides included.
+  const now = dhypot(car.vx, car.vy);
+  if (now > limit) {
+    const k = Math.max(limit, speed - T.limitDecel * dt) / now;
+    if (k < 1) {
+      car.vx *= k;
+      car.vy *= k;
+    }
+  }
+
+  // 7. Integrate.
   car.x += car.vx * dt;
   car.y += car.vy * dt;
 }

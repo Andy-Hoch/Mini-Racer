@@ -14,15 +14,17 @@ import {
   type World,
 } from "../src";
 
+/** Metres and seconds per lap; the others lie between 400 and 700 m, 8 and 45 s. */
+const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750] };
+const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90] };
+
 describe("tracks", () => {
   for (const def of TRACKS) {
     it(`${def.name}: sensible length, obstacles stay off the road`, () => {
       const t = buildTrack(def);
-      if (def.id === "waldpark") expect(t.length).toBeGreaterThan(800);
-      else {
-        expect(t.length).toBeGreaterThan(400);
-        expect(t.length).toBeLessThan(700);
-      }
+      const [min, max] = LENGTHS[def.id] ?? [400, 700];
+      expect(t.length).toBeGreaterThan(min);
+      expect(t.length).toBeLessThan(max);
       for (const p of t.props) {
         // Islands stand on the road on purpose (tested separately).
         if (p.island) continue;
@@ -149,8 +151,9 @@ describe("computer drivers", () => {
       }
       const best = Math.min(...world.racers.map((r) => r.bestLap));
       // Sanity: a lap should take a sensible time.
-      expect(best).toBeGreaterThan(def.id === "waldpark" ? 15 : 8);
-      expect(best).toBeLessThan(def.id === "waldpark" ? 90 : 45);
+      const [min, max] = LAPS[def.id] ?? [8, 45];
+      expect(best).toBeGreaterThan(min);
+      expect(best).toBeLessThan(max);
     }, 60_000);
   }
 });

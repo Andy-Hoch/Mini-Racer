@@ -236,6 +236,20 @@ it("Weihnachten: jeder fährt alles, danach gilt wieder nur das Eigene", async (
   expect(host2.lobby!.members[1]).toMatchObject({ carId: "flitzer", ready: false });
 });
 
+it("Monaco: der Host braucht die Strecke, Gäste nicht", async () => {
+  const a = new Browser("Anna");
+  const [host] = await lobbyOf(a);
+  const id = host.lobby!.hostId;
+  db.prepare("UPDATE users SET xp = 4000, coins = 6000 WHERE id = ?").run(id);
+  host.say({ t: "track", trackId: "monaco" });
+  await host.until(() => host.seen.findLast((m) => m.t === "error")?.message.includes("gesperrt"));
+  expect((await host.player.call("POST", "/tracks", { trackId: "monaco" })).status).toBe(200);
+  host.say({ t: "track", trackId: "monaco" });
+  await a.until(() => a.lobby!.trackId === "monaco");
+  await go(host, a);
+  expect(a.race!.start.trackId).toBe("monaco");
+});
+
 it("wer die Verbindung verliert, kommt ins laufende Rennen zurück; wer wegbleibt, hält niemanden auf", async () => {
   const a = new Browser("Anna");
   const [host] = await lobbyOf(a);

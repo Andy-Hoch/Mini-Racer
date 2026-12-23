@@ -18,21 +18,41 @@ export const TRACK_UNLOCK_XP: Record<string, number> = {
   bad: 1100,
   weihnachten: 2100,
   waldpark: 4000,
+  monaco: 4000,
 };
+
+/** Premium tracks: once the EP are there, they also have to be bought with coins. */
+export const TRACK_PRICE: Record<string, number> = {
+  monaco: 6000,
+};
+
+/** Coins a track costs; 0 for all that open by EP alone. */
+export function trackPrice(trackId: string): number {
+  return TRACK_PRICE[trackId] ?? 0;
+}
+
+/** Whether a track may be raced, bought (premium with enough EP) or neither. */
+export type TrackAccess = "open" | "buyable" | "locked";
+
+export function trackAccess(trackId: string, xp: number, bought: readonly string[]): TrackAccess {
+  if (bought.includes(trackId)) return "open";
+  if (!isTrackUnlocked(trackId, xp)) return "locked";
+  return trackPrice(trackId) ? "buyable" : "open";
+}
 
 /** EP threshold of a track; tracks missing from the table are free. */
 export function trackUnlockXp(trackId: string): number {
   return TRACK_UNLOCK_XP[trackId] ?? 0;
 }
 
-/** `kept`: tracks a save had already unlocked under older, cheaper thresholds. */
+/** Whether the EP are enough. `kept`: tracks a save had already unlocked under older, cheaper thresholds. */
 export function isTrackUnlocked(trackId: string, xp: number, kept: readonly string[] = []): boolean {
   return xp >= trackUnlockXp(trackId) || kept.includes(trackId);
 }
 
-/** Tracks in unlock order (cheapest first). */
+/** Tracks that open by EP alone, in unlock order (cheapest first). */
 export function tracksByUnlock(): TrackDef[] {
-  return [...TRACKS].sort((a, b) => trackUnlockXp(a.id) - trackUnlockXp(b.id));
+  return TRACKS.filter((t) => !trackPrice(t.id)).sort((a, b) => trackUnlockXp(a.id) - trackUnlockXp(b.id));
 }
 
 export interface NextUnlock {
@@ -45,7 +65,7 @@ export interface NextUnlock {
   from: number;
 }
 
-/** The next track to unlock, or null when every track is open. */
+/** The next track to unlock, or null when EP open nothing more. */
 export function nextUnlock(xp: number, kept: readonly string[] = []): NextUnlock | null {
   let from = 0;
   for (const track of tracksByUnlock()) {
@@ -56,9 +76,9 @@ export function nextUnlock(xp: number, kept: readonly string[] = []): NextUnlock
   return null;
 }
 
-/** Driver level = number of tracks unlocked by EP. */
+/** Driver level = number of tracks unlocked by EP (premium ones do not count). */
 export function driverLevel(xp: number): number {
-  return TRACKS.filter((t) => isTrackUnlocked(t.id, xp)).length;
+  return tracksByUnlock().filter((t) => isTrackUnlocked(t.id, xp)).length;
 }
 
 /** A title for each driver level, themed after the track that level unlocks. */

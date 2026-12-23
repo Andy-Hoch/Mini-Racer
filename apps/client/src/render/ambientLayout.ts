@@ -140,8 +140,9 @@ const LONELY = 30;
  * Spreads actors along both sides of the track, near enough to be on screen
  * while driving past. `radii` gives the room each kind needs. Rare kinds get
  * the first pick, so the small ones that fit anywhere do not take over.
+ * `allowed` can keep a kind to certain places (boats to the water).
  */
-export function planAmbient(t: Track, radii: number[], avoid: { x: number; y: number; r: number }[], rng: () => number, every = 12): ActorSpot[] {
+export function planAmbient(t: Track, radii: number[], avoid: { x: number; y: number; r: number }[], rng: () => number, every = 12, allowed: (kind: number, x: number, y: number, r: number) => boolean = () => true): ActorSpot[] {
   const out: ActorSpot[] = [];
   const used = radii.map(() => 0);
   const step = Math.max(1, Math.round(every / t.spacing));
@@ -157,7 +158,7 @@ export function planAmbient(t: Track, radii: number[], avoid: { x: number; y: nu
       const off = (t.hw[j] + t.ro[j] + BARRIER_ROOM + r + 0.5 + rng() * rng() * 20) * side;
       const x = t.xs[j] + t.nx[j] * off;
       const y = t.ys[j] + t.ny[j] * off;
-      if (!fits(x, y, r)) continue;
+      if (!allowed(kind, x, y, r) || !fits(x, y, r)) continue;
       out.push({ x, y, r, kind, phase: rng(), rot: rng() * Math.PI * 2, dir: rng() < 0.5 ? 1 : -1 });
       used[kind]++;
       return true;

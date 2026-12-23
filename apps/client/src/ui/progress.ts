@@ -1,4 +1,5 @@
-import { driverLevel, driverTitle, nextUnlock, type TrackDef } from "@mini-racer/sim";
+import { driverLevel, driverTitle, nextUnlock, trackAccess, TRACKS, type TrackDef } from "@mini-racer/sim";
+import { getProfile } from "../profile";
 import { el } from "./format";
 import { formatCoins } from "./garage";
 
@@ -18,9 +19,10 @@ function progressOf(xp: number): number {
 
 function nextText(xp: number): string {
   const next = nextUnlock(xp);
-  return next
-    ? `noch ${formatCoins(next.missing)} EP bis <b>${next.track.name}</b>`
-    : `${formatCoins(xp)} EP · alle Strecken frei`;
+  if (next) return `noch ${formatCoins(next.missing)} EP bis <b>${next.track.name}</b>`;
+  // What is left costs coins.
+  const premium = TRACKS.filter((t) => trackAccess(t.id, xp, getProfile().tracks) === "buyable").map((t) => t.name);
+  return `${formatCoins(xp)} EP · ${premium.length ? `jetzt kaufbar: <b>${premium.join(", ")}</b>` : "alle Strecken frei"}`;
 }
 
 /** Driver title with a slim bar towards the next one (menu header). */

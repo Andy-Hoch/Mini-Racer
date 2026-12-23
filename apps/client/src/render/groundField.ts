@@ -23,12 +23,24 @@ export interface GroundField {
 export const FIELD_PAD = 66;
 const FAR = 999;
 
-/** Signed distance to the road edge and to the barrier line of one path. */
-function pathDistance(p: Path, x: number, y: number): [road: number, wall: number] {
+/** Cells per side of a block that shares one list of samples to look at. */
+const BLOCK = 16;
+
+/** Samples that can be the nearest one (by distance to their edge) somewhere within `r` of a point. */
+function samplesNear(p: Path, x: number, y: number, r: number): number[] {
+  const d = Array.from({ length: p.count }, (_, i) => Math.hypot(p.xs[i] - x, p.ys[i] - y) - p.hw[i]);
+  const reach = Math.min(...d) + 2 * r + 1e-6;
+  const out: number[] = [];
+  for (let i = 0; i < p.count; i++) if (d[i] <= reach) out.push(i);
+  return out;
+}
+
+/** Signed distance to the road edge and to the barrier line of one path, looking only at the samples in `near`. */
+function pathDistance(p: Path, near: number[], x: number, y: number): [road: number, wall: number] {
   // Nearest sample by distance to its edge, then exact on the two segments beside it.
   let best = 0;
   let bd = Infinity;
-  for (let i = 0; i < p.count; i++) {
+  for (const i of near) {
     const dx = p.xs[i] - x;
     const dy = p.ys[i] - y;
     const d = Math.sqrt(dx * dx + dy * dy) - p.hw[i];
@@ -65,22 +77,30 @@ export function buildGroundField(t: Track, cell = 1, pad = FIELD_PAD): GroundFie
   const w = Math.ceil((b.maxX - b.minX + pad * 2) / cell) + 1;
   const h = Math.ceil((b.maxY - b.minY + pad * 2) / cell) + 1;
   const data = new Float32Array(w * h * 3);
-  let k = 0;
-  for (let iy = 0; iy < h; iy++)
-    for (let ix = 0; ix < w; ix++) {
-      const x = x0 + ix * cell;
-      const y = y0 + iy * cell;
-      const [road, mainWall] = pathDistance(t, x, y);
-      let side = FAR;
-      let wall = mainWall;
-      for (const sc of t.shortcuts) {
-        const [r, wl] = pathDistance(sc, x, y);
-        side = Math.min(side, r);
-        wall = Math.min(wall, wl);
-      }
-      data[k++] = road;
-      data[k++] = side;
-      data[k++] = wall;
+  const r = (BLOCK / 2) * cell * Math.SQRT2;
+  for (let by = 0; by < h; by += BLOCK)
+    for (let bx = 0; bx < w; bx += BLOCK) {
+      const mx = x0 + (bx + (BLOCK - 1) / 2) * cell;
+      const my = y0 + (by + (BLOCK - 1) / 2) * cell;
+      const near = samplesNear(t, mx, my, r);
+      const nearSide = t.shortcuts.map((sc) => samplesNear(sc, mx, my, r));
+      for (let iy = by; iy < Math.min(h, by + BLOCK); iy++)
+        for (let ix = bx; ix < Math.min(w, bx + BLOCK); ix++) {
+          const x = x0 + ix * cell;
+          const y = y0 + iy * cell;
+          const [road, mainWall] = pathDistance(t, near, x, y);
+          let side = FAR;
+          let wall = mainWall;
+          t.shortcuts.forEach((sc, k) => {
+            const [rd, wl] = pathDistance(sc, nearSide[k], x, y);
+            side = Math.min(side, rd);
+            wall = Math.min(wall, wl);
+          });
+          const o = (iy * w + ix) * 3;
+          data[o] = road;
+          data[o + 1] = side;
+          data[o + 2] = wall;
+        }
     }
   return { x0, y0, cell, w, h, data };
 }

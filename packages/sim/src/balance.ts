@@ -1,7 +1,8 @@
 import { NO_TUNING, type CarDef, type CarStats } from "./car";
 import { CARS, carById } from "./data/cars";
+import { TRACKS } from "./data/tracks";
 import { DIFFICULTY_MUL, economyTuning, RACE_FIELD, RACE_LAPS, raceReward, tuningCostTo, upgradeCost, type Difficulty } from "./economy";
-import { raceXp, tracksByUnlock, trackUnlockXp } from "./progression";
+import { raceXp, TRACK_PRICE, tracksByUnlock, trackUnlockXp } from "./progression";
 import { MAX_TUNING_LEVEL, TUNING_PARTS, tunedStats } from "./tuning";
 
 /**
@@ -94,7 +95,7 @@ export interface PathRow {
   [player: string]: string | number;
 }
 
-/** The path plus the track unlocks, sorted by races of the reference player. */
+/** The path plus the track unlocks and premium tracks, sorted by races of the reference player. */
 export function progressTable(): PathRow[] {
   const ref = MODEL_PLAYERS[0];
   const rows: (PathRow & { sort: number })[] = progressPath().map((s) => {
@@ -107,6 +108,15 @@ export function progressTable(): PathRow[] {
     if (xp === 0) continue;
     const row: PathRow & { sort: number } = { Schritt: `🏁 Strecke ${t.name} (${xp} EP)`, Kosten: 0, Summe: 0, sort: racesForXp(xp, ref) };
     for (const m of MODEL_PLAYERS) row[m.label] = racesForXp(xp, m);
+    rows.push(row);
+  }
+  // Premium tracks need both: the EP, and coins saved up for nothing else.
+  for (const [id, price] of Object.entries(TRACK_PRICE)) {
+    const xp = trackUnlockXp(id);
+    const races = (m: ModelPlayer) => Math.max(racesForXp(xp, m), racesForCoins(price, m));
+    const name = TRACKS.find((t) => t.id === id)?.name ?? id;
+    const row: PathRow & { sort: number } = { Schritt: `🏁 Premium-Strecke ${name} (${xp} EP, nur dafür gespart)`, Kosten: price, Summe: price, sort: races(ref) };
+    for (const m of MODEL_PLAYERS) row[m.label] = races(m);
     rows.push(row);
   }
   return rows.sort((a, b) => a.sort - b.sort).map(({ sort: _sort, ...r }) => r);

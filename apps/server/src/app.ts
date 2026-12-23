@@ -145,6 +145,10 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           garage.buy(req.userId, req.body?.carId);
           return accounts.profile(req.userId);
         });
+        own.post<Body>("/tracks", async (req) => {
+          garage.buyTrack(req.userId, req.body?.trackId);
+          return accounts.profile(req.userId);
+        });
         own.post<Body & { Params: { car: string } }>("/cars/:car/workshop", async (req) => {
           garage.workshop(req.userId, req.params.car, req.body?.tuning, req.body?.paint);
           return accounts.profile(req.userId);

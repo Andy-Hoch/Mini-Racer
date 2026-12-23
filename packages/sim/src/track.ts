@@ -53,6 +53,18 @@ export interface ShortcutDef {
    * corners lose more, until the blunt end is BLUNT_END wide.
    */
   cutCorners?: number;
+  /**
+   * A pit lane: it runs beside the start line, so laps count in it, too. Cars
+   * are braked to `speedLimit` (m/s) as hard as possible. Computer drivers
+   * never choose it.
+   */
+  pit?: { speedLimit: number };
+}
+
+/** A covered stretch of the main road, between the road points nearest to `from` and `to`. */
+export interface TunnelDef {
+  from: [number, number];
+  to: [number, number];
 }
 
 export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour";
@@ -77,8 +89,8 @@ export interface Zone {
 
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
-export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones";
-export type Lighting = "outdoor" | "indoor" | "cozy";
+export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera";
 
 export interface TrackTheme {
   grass: number;
@@ -126,6 +138,8 @@ export interface TrackDef {
   zones?: ZoneDef[];
   /** Narrow side roads (shortcuts). */
   shortcuts?: ShortcutDef[];
+  /** Covered stretches. Only the look: the barriers hold the cars. */
+  tunnels?: TunnelDef[];
   /** Procedural decoration. */
   scatter?: {
     seed: number;
@@ -602,6 +616,20 @@ function offsetLine(p: Path, side: 1 | -1): Vec2[] {
   return out;
 }
 
+/** The sample of a path closest to a point. */
+export function closestSample(p: Path, x: number, y: number): number {
+  let best = 0;
+  let bd = Infinity;
+  for (let i = 0; i < p.count; i++) {
+    const d = sq(p.xs[i] - x) + sq(p.ys[i] - y);
+    if (d < bd) {
+      bd = d;
+      best = i;
+    }
+  }
+  return best;
+}
+
 /** True if main sample i lies in the stretch a shortcut skips (exclusive of its ends). */
 function inSpan(sc: Shortcut, i: number, count: number): boolean {
   const d = (i - sc.from + count) % count;
@@ -625,20 +653,9 @@ export function buildTrack(def: TrackDef): Track {
   const outerWall: "left" | "right" = area > 0 ? "right" : "left";
 
   // Side roads: from a main sample through the interior points back to a main sample.
+  const at = (v: number | [number, number]) =>
+    typeof v === "number" ? Math.floor((((v % 1) + 1) % 1) * count) % count : closestSample(main, v[0], v[1]);
   const shortcuts: Shortcut[] = (def.shortcuts ?? []).map((sd, index) => {
-    const at = (v: number | [number, number]) => {
-      if (typeof v === "number") return Math.floor((((v % 1) + 1) % 1) * count) % count;
-      let best = 0;
-      let bd = Infinity;
-      for (let i = 0; i < count; i++) {
-        const d = sq(xs[i] - v[0]) + sq(ys[i] - v[1]);
-        if (d < bd) {
-          bd = d;
-          best = i;
-        }
-      }
-      return best;
-    };
     const from = at(sd.from);
     const to = at(sd.to);
     const ro0 = sd.runoff ?? 0.4;
@@ -708,16 +725,26 @@ export function buildTrack(def: TrackDef): Track {
   }
 
   // Checkpoint gates span barrier to barrier, never inside a stretch a shortcut skips.
+  // Beside a pit lane they reach across that, too, so nothing is missed in it.
   const gates: Gate[] = [];
   for (let k = 0; k < def.checkpointCount; k++) {
     let i = Math.floor((k * count) / def.checkpointCount);
-    for (const sc of shortcuts) if (inSpan(sc, i, count)) i = (sc.to + 3) % count;
+    for (const sc of shortcuts) if (!sc.def.pit && inSpan(sc, i, count)) i = (sc.to + 3) % count;
     if (gates.some((g) => g.sample === i)) continue;
-    const off = hw[i] + ro[i] + 1;
+    let left = hw[i] + ro[i] + 1;
+    let right = left;
+    for (const sc of shortcuts) {
+      if (!sc.def.pit || !inSpan(sc, i, count)) continue;
+      const q = projectOnPath(sc, xs[i], ys[i]);
+      const lat = (sc.xs[q.i] - xs[i]) * nx[i] + (sc.ys[q.i] - ys[i]) * ny[i];
+      const reach = Math.abs(lat) + sc.hw[q.i] + sc.ro[q.i] + 1;
+      if (lat > 0) left = Math.max(left, reach);
+      else right = Math.max(right, reach);
+    }
     gates.push({
       sample: i,
-      a: { x: xs[i] + nx[i] * off, y: ys[i] + ny[i] * off },
-      b: { x: xs[i] - nx[i] * off, y: ys[i] - ny[i] * off },
+      a: { x: xs[i] + nx[i] * left, y: ys[i] + ny[i] * left },
+      b: { x: xs[i] - nx[i] * right, y: ys[i] - ny[i] * right },
     });
   }
   gates.sort((a, b) => a.sample - b.sample);
@@ -976,18 +1003,7 @@ export function zoneAt(t: Track, x: number, y: number): Zone | null {
 
 /** Nearest centreline sample, searched locally around a hint index (cheap per tick). */
 export function nearestSample(t: Track, x: number, y: number, hint = -1): number {
-  if (hint < 0) {
-    let best = 0;
-    let bd = Infinity;
-    for (let i = 0; i < t.count; i++) {
-      const d = sq(t.xs[i] - x) + sq(t.ys[i] - y);
-      if (d < bd) {
-        bd = d;
-        best = i;
-      }
-    }
-    return best;
-  }
+  if (hint < 0) return closestSample(t, x, y);
   let best = hint;
   let bd = sq(t.xs[hint] - x) + sq(t.ys[hint] - y);
   const R = 24;

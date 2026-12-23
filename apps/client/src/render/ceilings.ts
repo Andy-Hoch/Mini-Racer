@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { lerp, propExtent, PROP_ROOFS, type Path, type Track } from "@mini-racer/sim";
 import type { CeilingPoint } from "./chaseCamera";
+import { tunnelCeilings } from "./tunnel";
 
 const LOWEST = 3;
 const HIGHEST = 14;
@@ -12,13 +13,13 @@ const HIGHEST = 14;
  */
 export function findCeilings(track: Track, props: THREE.Object3D): CeilingPoint[] {
   const roofed = track.props.filter((p) => PROP_ROOFS[p.kind]);
-  if (!roofed.length) return [];
+  const out: CeilingPoint[] = tunnelCeilings(track);
+  if (!roofed.length) return out;
   props.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   const up = new THREE.Vector3(0, 1, 0);
   const from = new THREE.Vector3();
   const box = new THREE.Box3();
-  const out: CeilingPoint[] = [];
 
   for (const p of roofed) {
     const reach = propExtent(p.kind, p.scale) + 12;

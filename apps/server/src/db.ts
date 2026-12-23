@@ -92,6 +92,14 @@ const MIGRATIONS = [
   ALTER TABLE cars ADD COLUMN max_tuning TEXT NOT NULL DEFAULT '{}';
   UPDATE cars SET max_tuning = tuning;
   `,
+  // Premium tracks bought.
+  `
+  CREATE TABLE tracks (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    track TEXT NOT NULL,
+    PRIMARY KEY (user_id, track)
+  ) STRICT;
+  `,
 ];
 
 export type Db = DatabaseSync;

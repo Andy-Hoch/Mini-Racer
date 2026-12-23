@@ -49,6 +49,8 @@ export interface Profile {
   /** Experience points: only ever grow, unlock tracks. */
   xp: number;
   owned: string[];
+  /** Premium tracks bought. */
+  tracks: string[];
   /** Tuning levels fitted right now, by car: what the car races with. */
   tuning: Record<string, CarTuning>;
   /** Highest level paid for, by car. Anything up to it can be fitted for free. */

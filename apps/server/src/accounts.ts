@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile } from "@mini-racer/protocol";
-import { CARS, isChristmas, isTrackUnlocked, NO_TUNING, randomPaint, START_COINS, type CarTuning } from "@mini-racer/sim";
+import { CARS, isChristmas, NO_TUNING, randomPaint, START_COINS, trackAccess, type CarTuning, type TrackAccess } from "@mini-racer/sim";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
 
@@ -165,11 +165,13 @@ export class Accounts {
     const cars = this.db.prepare("SELECT car, tuning, max_tuning, paint FROM cars WHERE user_id = ?").all(userId) as {
       car: string; tuning: string; max_tuning: string; paint: number;
     }[];
+    const tracks = this.db.prepare("SELECT track FROM tracks WHERE user_id = ?").all(userId) as { track: string }[];
     const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ?").all(userId) as { track: string; car: string; time: number }[];
     return {
       ...u,
       preferences: JSON.parse(u.preferences) as Preferences,
       owned: cars.map((c) => c.car),
+      tracks: tracks.map((t) => t.track),
       tuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.tuning) as CarTuning) }])),
       maxTuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.max_tuning) as CarTuning) }])),
       paint: Object.fromEntries(cars.map((c) => [c.car, c.paint])),
@@ -177,9 +179,14 @@ export class Accounts {
     };
   }
 
-  /** Whether the player may race on this track: by EP, at Christmas on all of them. */
+  trackAccess(userId: number, trackId: string): TrackAccess {
+    const { xp, tracks } = this.profile(userId);
+    return trackAccess(trackId, xp, tracks);
+  }
+
+  /** Whether the player may race on this track: by EP (premium: bought as well), at Christmas on all of them. */
   trackOpen(userId: number, trackId: string): boolean {
-    return isChristmas() || isTrackUnlocked(trackId, this.profile(userId).xp);
+    return isChristmas() || this.trackAccess(userId, trackId) === "open";
   }
 
   /** Comfort settings: the client checks them when it reads them, here only shape and size matter. */

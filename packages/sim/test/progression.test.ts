@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  CARS,
   driverLevel,
   driverTitle,
   DRIVER_TITLES,
@@ -9,6 +10,8 @@ import {
   RACE_LAPS,
   raceXp,
   timeTrialXp,
+  trackAccess,
+  trackPrice,
   TRACK_UNLOCK_XP,
   TRACKS,
   tracksByUnlock,
@@ -25,9 +28,10 @@ describe("track unlocks", () => {
 
   it("every track has a threshold, and they rise in menu order", () => {
     for (const t of TRACKS) expect(TRACK_UNLOCK_XP[t.id], t.id).toBeTypeOf("number");
-    const xs = TRACKS.map((t) => TRACK_UNLOCK_XP[t.id]);
+    const free = TRACKS.filter((t) => !trackPrice(t.id));
+    const xs = free.map((t) => TRACK_UNLOCK_XP[t.id]);
     for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
-    expect(tracksByUnlock().map((t) => t.id)).toEqual(TRACKS.map((t) => t.id));
+    expect(tracksByUnlock().map((t) => t.id)).toEqual(free.map((t) => t.id));
   });
 
   it("the last track takes about 70 to 100 average races", () => {
@@ -48,13 +52,24 @@ describe("track unlocks", () => {
     expect(nextUnlock(620)).toMatchObject({ at: 1100, missing: 480, from: 500 });
     expect(nextUnlock(620)!.track.id).toBe("bad");
     expect(nextUnlock(4000)).toBeNull();
-    expect(driverLevel(4000)).toBe(TRACKS.length);
+    expect(driverLevel(4000)).toBe(tracksByUnlock().length);
   });
 
   it("tracks a save kept from older thresholds stay open and are skipped", () => {
     expect(isTrackUnlocked("bad", 0, ["bad"])).toBe(true);
     expect(nextUnlock(620, ["bad"])!.track.id).toBe("weihnachten");
     expect(newlyUnlocked(1000, 200, ["bad"])).toEqual([]);
+  });
+
+  it("premium tracks need EP first, then coins", () => {
+    expect(trackPrice("monaco")).toBeGreaterThan(Math.max(...CARS.map((c) => c.price)));
+    expect(trackAccess("monaco", 3999, [])).toBe("locked");
+    expect(trackAccess("monaco", 4000, [])).toBe("buyable");
+    expect(trackAccess("monaco", 4000, ["monaco"])).toBe("open");
+    expect(trackAccess("waldpark", 4000, [])).toBe("open");
+    expect(trackAccess("waldpark", 3999, [])).toBe("locked");
+    // The banner after a race announces only what is really open.
+    expect(newlyUnlocked(3990, 30).map((t) => t.id)).toEqual(["waldpark"]);
   });
 
   it("newlyUnlocked reports only the tracks crossed by this gain", () => {
@@ -94,7 +109,7 @@ describe("experience points", () => {
   });
 
   it("has a title for every driver level", () => {
-    expect(DRIVER_TITLES.length).toBe(TRACKS.length);
+    expect(DRIVER_TITLES.length).toBe(tracksByUnlock().length);
     expect(new Set(DRIVER_TITLES).size).toBe(DRIVER_TITLES.length);
     expect(driverTitle(0)).toBe(DRIVER_TITLES[0]);
     expect(driverTitle(200)).toBe(DRIVER_TITLES[1]);

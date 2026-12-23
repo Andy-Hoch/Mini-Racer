@@ -6,6 +6,8 @@ exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"a0b6e8
 
 exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"7d3bceab"`;
 
+exports[`Replay > Monaco: die Nachrechnung trifft jedes Bit 1`] = `"ad0c72c0"`;
+
 exports[`Replay > Schreibtisch-Chaos: die Nachrechnung trifft jedes Bit 1`] = `"19e1a091"`;
 
 exports[`Replay > Unterm Weihnachtsbaum: die Nachrechnung trifft jedes Bit 1`] = `"2bf4ba6d"`;

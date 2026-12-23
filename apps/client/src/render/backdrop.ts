@@ -21,6 +21,8 @@ const HORIZON = (H * ABOVE) / (ABOVE + BELOW);
 
 interface Look {
   haze: string;
+  /** Where the haze starts and where it swallows everything (metres). */
+  reach?: [number, number];
   top: string;
   paint(ctx: CanvasRenderingContext2D, rng: () => number): void;
 }
@@ -103,6 +105,81 @@ const LOOKS: Record<Lighting, Look> = {
       }
     },
   },
+  // The open sea on one side, on the other the town climbing up the mountains.
+  riviera: {
+    haze: "#c9dfea",
+    reach: [95, 290],
+    top: "#4fa3e0",
+    paint(ctx, rng) {
+      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      for (let i = 0; i < 9; i++) {
+        const x = rng() * W;
+        const y = HORIZON - 230 - rng() * 180;
+        const s = 10 + rng() * 14;
+        wrapped(x, s * 7, (x0) => {
+          ctx.beginPath();
+          ctx.ellipse(x0 + s * 3, y, s * 3.4, s * 0.8, 0, 0, Math.PI * 2);
+          ctx.ellipse(x0 + s * 3.6, y - s * 0.6, s * 1.8, s * 0.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      // How high the land is around the horizon: nothing towards the sea (0..0.32), highest in the north-west.
+      const land = (x: number) => {
+        const u = (((x / W) % 1) + 1) % 1;
+        return u < 0.33 || u > 0.99 ? 0 : Math.sin(((u - 0.33) / 0.66) * Math.PI) ** 0.7;
+      };
+      const range = (colour: string, height: number, rough: number, phase: number) => {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.moveTo(0, HORIZON + 2);
+        for (let x = 0; x <= W; x += 4) {
+          const a = (x / W) * Math.PI * 2;
+          ctx.lineTo(x, HORIZON - land(x) * (height + Math.sin(a * 9 + phase) * rough + Math.sin(a * 23 + phase * 2) * rough * 0.4));
+        }
+        ctx.lineTo(W, HORIZON + 2);
+        ctx.fill();
+      };
+      range("#a9bccb", 190, 26, 0.6);
+      range("#94ad9f", 128, 17, 2.1);
+      range("#86a583", 84, 10, 4.0);
+      // Houses on the slope, smaller and paler further up.
+      const walls = ["#f2e2c4", "#efcfa8", "#f0d2c2", "#e8bfa4", "#f8f1e2"];
+      for (let i = 0; i < 900; i++) {
+        const x = rng() * W;
+        const up = rng() ** 1.6;
+        const y = HORIZON - land(x) * up * 105;
+        if (land(x) < 0.12) continue;
+        const s = 13 - up * 7;
+        const h = s * (0.8 + rng() * 1.5);
+        ctx.fillStyle = walls[Math.floor(rng() * walls.length)];
+        ctx.fillRect(x, y - h, s, h);
+        ctx.fillStyle = "#c07a55";
+        ctx.fillRect(x - 0.5, y - h - 2, s + 1, 2.4);
+        ctx.fillStyle = "rgba(70,95,115,0.55)";
+        for (let wy = y - h + 2; wy < y - 3; wy += 4) for (let wx = x + 1.5; wx < x + s - 2; wx += 3.6) ctx.fillRect(wx, wy, 1.4, 2);
+      }
+      // The sea as a deep blue band with a few sails.
+      const from = -0.01 * W;
+      const to = 0.335 * W;
+      const sea = ctx.createLinearGradient(0, HORIZON - 34, 0, HORIZON);
+      sea.addColorStop(0, "#5b9fc4");
+      sea.addColorStop(1, "#8cc3d8");
+      ctx.fillStyle = sea;
+      ctx.fillRect(from, HORIZON - 34, to - from, 36);
+      ctx.fillRect(W + from, HORIZON - 34, -from, 36);
+      ctx.fillStyle = "#ffffff";
+      for (let i = 0; i < 12; i++) {
+        const x = 20 + rng() * (to - 60);
+        const y = HORIZON - 12 - rng() * 18;
+        const s = 2.5 + rng() * 3;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y - s * 1.8);
+        ctx.lineTo(x + s, y);
+        ctx.fill();
+      }
+    },
+  },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),
   cozy: wall("#8c5f4b", "#5f3a35", "rgba(255,214,160,0.07)", "#b98560", "#2b3558", "#c79a6e"),
 };
@@ -112,6 +189,7 @@ export class Backdrop {
   /** Always part of the scene, so switching views never recompiles shaders. */
   readonly fog = new THREE.Fog(0xffffff, 1e6, 2e6);
   private lighting: Lighting | null = null;
+  private on = false;
 
   constructor() {
     const geo = new THREE.CylinderGeometry(RADIUS, RADIUS, ABOVE + BELOW, 48, 1, true);
@@ -159,12 +237,15 @@ export class Backdrop {
     this.mesh.material.map = tex;
     this.mesh.material.needsUpdate = true;
     this.fog.color.set(look.haze);
+    this.show(this.on);
   }
 
   show(on: boolean): void {
     this.mesh.visible = on;
-    this.fog.near = on ? HAZE_NEAR : 1e6;
-    this.fog.far = on ? HAZE_FAR : 2e6;
+    this.on = on;
+    const [near, far] = LOOKS[this.lighting ?? "outdoor"].reach ?? [HAZE_NEAR, HAZE_FAR];
+    this.fog.near = on ? near : 1e6;
+    this.fog.far = on ? far : 2e6;
   }
 
   /** Keeps the panorama at the horizon, infinitely far away. */

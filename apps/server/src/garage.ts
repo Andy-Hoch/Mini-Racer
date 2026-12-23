@@ -1,4 +1,4 @@
-import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
+import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, trackPrice, TRACKS, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -23,6 +23,19 @@ export class Garage {
       if (this.car(userId, car.id)) throw new AppError("conflict", "Dieses Auto gehört dir schon.");
       book(this.db, userId, -car.price, 0, `car:${car.id}`);
       this.accounts.addCar(userId, car.id);
+    });
+  }
+
+  /** Premium tracks are bought once, when the EP are there. */
+  buyTrack(userId: number, trackId: unknown): void {
+    const track = TRACKS.find((t) => t.id === trackId);
+    if (!track || !trackPrice(track.id)) throw new AppError("invalid", "Diese Strecke kann man nicht kaufen.");
+    tx(this.db, () => {
+      const access = this.accounts.trackAccess(userId, track.id);
+      if (access === "open") throw new AppError("conflict", "Diese Strecke gehört dir schon.");
+      if (access === "locked") throw new AppError("invalid", "Für diese Strecke fehlen dir noch EP.");
+      book(this.db, userId, -trackPrice(track.id), 0, `track:${track.id}`);
+      this.db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(userId, track.id);
     });
   }
 

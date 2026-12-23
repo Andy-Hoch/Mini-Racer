@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { barrierLayout, type BarrierItem } from "./barrierLayout";
 import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
+import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
-import { corridorClearance, mulberry32, projectOnPath, type Path, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
+import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
+import { Tunnels } from "./tunnel";
 import { std } from "./util";
 
 const H = {
@@ -147,6 +149,8 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
   // Low-poly stones: a squashed dodecahedron, each one scaled and turned differently.
   add(new THREE.DodecahedronGeometry(0.62, 0), stoneItems, 0.95);
 
+  if (style === "armco") g.add(...buildRails(t, boxItems));
+
   if (style === "presents") {
     const ribbons = new THREE.InstancedMesh(
       new THREE.BoxGeometry(1, 1, 1),
@@ -168,6 +172,117 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
     ribbons.castShadow = true;
     g.add(ribbons);
   }
+  return g;
+}
+
+/** The grooves of the guard rails, their posts, and the catch fence behind them. */
+function buildRails(t: Track, items: BarrierItem[]): THREE.Object3D[] {
+  const rails = items.filter((it) => it.color < 2);
+  const groove = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: 0x7d848c, roughness: 0.5, metalness: 0.4 }), rails.length * 2);
+  rails.forEach((it, k) => {
+    tmpQ.setFromAxisAngle(UP, it.angle);
+    for (const row of [0, 1]) {
+      tmpM.compose(tmpP.set(it.x, 0.32 + row * 0.3, -it.y), tmpQ, tmpS.set(it.len, 0.07, it.depth + 0.04));
+      groove.setMatrixAt(k * 2 + row, tmpM);
+    }
+  });
+
+  // A fence only where there is room behind the rail: not on the narrow wall beside the pit lane.
+  const FENCE = 3;
+  const wire: number[] = [];
+  const uv: number[] = [];
+  const posts: [number, number, number][] = [];
+  items.forEach((it, k) => {
+    const c = Math.cos(it.angle);
+    const s = Math.sin(it.angle);
+    const out = corridorClearance(t, it.x - s * 0.9, it.y + c * 0.9) > corridorClearance(t, it.x + s * 0.9, it.y - c * 0.9) ? 1 : -1;
+    const at = (d: number) => ({ x: it.x - s * d * out, y: it.y + c * d * out });
+    const far = at(3);
+    if (corridorClearance(t, far.x, far.y) < 2.4) return;
+    const p = at(0.45);
+    const h = it.len / 2;
+    const a = [p.x - c * h, -(p.y - s * h)];
+    const b = [p.x + c * h, -(p.y + s * h)];
+    wire.push(a[0], 0.9, a[1], b[0], 0.9, b[1], b[0], FENCE, b[1], a[0], 0.9, a[1], b[0], FENCE, b[1], a[0], FENCE, a[1]);
+    const u = it.len / 0.8;
+    const v = (FENCE - 0.9) / 0.8;
+    uv.push(0, 0, u, 0, u, v, 0, 0, u, v, 0, v);
+    if (k % 2 === 0) posts.push([p.x, p.y, it.angle]);
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(wire, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  const fence = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: wireTexture(), transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.55 }));
+  fence.renderOrder = 3;
+  const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, FENCE, 0.1), new THREE.MeshStandardMaterial({ color: 0x8b929a, roughness: 0.5, metalness: 0.4 }), posts.length);
+  posts.forEach(([x, y], k) => poles.setMatrixAt(k, tmpM.makeTranslation(x, FENCE / 2, -y)));
+  poles.castShadow = true;
+  return [groove, fence, poles];
+}
+
+/** Diagonal wire mesh. */
+function wireTexture(): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 64;
+  const ctx = c.getContext("2d")!;
+  ctx.strokeStyle = "rgba(70,78,88,1)";
+  ctx.lineWidth = 3;
+  for (const d of [-64, 0, 64]) {
+    ctx.moveTo(d, 0);
+    ctx.lineTo(d + 64, 64);
+    ctx.moveTo(d + 64, 0);
+    ctx.lineTo(d, 64);
+  }
+  ctx.stroke();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/** The line where the pit lane's speed limit starts, the one where it ends, and the limit painted behind the first. */
+function buildPitMarks(t: Track, pit: Shortcut, speedLimit: number): THREE.Group {
+  const g = new THREE.Group();
+  const outside = (k: number) => {
+    const q = projectOnPath(t, pit.xs[k], pit.ys[k]);
+    return q.d > t.hw[q.i] + t.ro[q.i] + 0.5;
+  };
+  let first = 0;
+  while (first < pit.count - 1 && !outside(first)) first++;
+  let last = pit.count - 1;
+  while (last > first && !outside(last)) last--;
+  const white = new THREE.MeshStandardMaterial({ color: 0xf7f6f0, roughness: 0.9 });
+  const lay = (k: number, mesh: THREE.Mesh, turn = 0) => {
+    mesh.position.set(pit.xs[k], H.line + 0.01, -pit.ys[k]);
+    mesh.rotation.y = Math.atan2(pit.ty[k], pit.tx[k]) + turn;
+    mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  for (const k of [first, last]) lay(k, new THREE.Mesh(new THREE.PlaneGeometry(0.5, pit.hw[k] * 2).rotateX(-Math.PI / 2), white));
+
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const ctx = c.getContext("2d")!;
+  ctx.beginPath();
+  ctx.arc(128, 128, 122, 0, Math.PI * 2);
+  ctx.fillStyle = "#d8322a";
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(128, 128, 94, 0, Math.PI * 2);
+  ctx.fillStyle = "#f7f6f0";
+  ctx.fill();
+  ctx.fillStyle = "#1d2230";
+  ctx.font = "900 112px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(Math.round(speedLimit * 3.6)), 128, 136);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  const sign = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const k of [first + 4, Math.round((first + last) / 2)]) lay(k, new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4).rotateX(-Math.PI / 2), sign), -Math.PI / 2);
   return g;
 }
 
@@ -268,6 +383,7 @@ export class TrackView {
   readonly group = new THREE.Group();
   private readonly ground: Ground;
   private readonly decor: ThemeDecor;
+  private readonly tunnels: Tunnels | null;
   private bulbs: THREE.InstancedMesh | null = null;
   private bulbColors: THREE.Color[] = [];
   private nextTwinkle = 0;
@@ -317,6 +433,10 @@ export class TrackView {
     group.add(buildGridMarks(t, th));
     this.decor = buildThemeDecor(t);
     group.add(this.decor.group);
+    for (const sc of t.shortcuts) if (sc.def.pit) group.add(buildPitMarks(t, sc, sc.def.pit.speedLimit));
+    this.tunnels = t.def.tunnels ? new Tunnels(t) : null;
+    if (this.tunnels) group.add(this.tunnels.group);
+    if (t.def.id === "monaco") group.add(buildMonaco(t));
 
     group.add(buildBarriers(t, th, rng));
     group.add(buildZones(t));
@@ -349,6 +469,11 @@ export class TrackView {
   /** Frees the per-track textures (the next track builds its own). */
   dispose(): void {
     this.ground.dispose();
+  }
+
+  /** Tunnel roofs give way to the top view while one of `cars` is underneath. */
+  roofs(cars: readonly { x: number; y: number }[], fromAbove: boolean, dt: number): void {
+    this.tunnels?.update(cars, fromAbove, dt);
   }
 
   /** Moving water, glitter, little creatures and twinkling fairy lights. */

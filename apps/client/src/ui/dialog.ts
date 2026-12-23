@@ -1,6 +1,6 @@
 import { el } from "./format";
 
-/** Bits shared by the account and lobby dialogs. */
+/** Bits shared by the menu and the dialogs. */
 
 export interface Dialog {
   screen: HTMLElement;
@@ -36,6 +36,30 @@ export function button(label: string, cls: string, onClick: () => void): HTMLBut
   b.type = "button";
   b.onclick = onClick;
   return b;
+}
+
+/** A row of options, one of them chosen. */
+export function segmented<T extends string | number>(
+  label: string,
+  options: [T, string][],
+  value: T,
+  onChange: (v: T) => void,
+): HTMLElement {
+  const wrap = el("div", "field");
+  wrap.append(el("div", "field-label", label));
+  const row = el("div", "seg");
+  for (const [v, text] of options) {
+    const b = el("button", v === value ? "active" : "", text);
+    b.type = "button";
+    b.onclick = () => {
+      row.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
+      b.classList.add("active");
+      onChange(v);
+    };
+    row.append(b);
+  }
+  wrap.append(row);
+  return wrap;
 }
 
 export interface FieldOptions {

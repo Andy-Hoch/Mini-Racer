@@ -15,8 +15,9 @@ import { button, dialog, notice } from "./ui/dialog";
 import { showLeaderboard } from "./ui/leaderboard";
 import { el } from "./ui/format";
 import { showWorkshop } from "./ui/workshop";
+import { showMenu, type MenuPlace } from "./ui/menu";
 import { showSettings } from "./ui/settings";
-import { loadSettings, saveSettings, showDuelResults, showMenu, showPause, showResults, showTimeTrialResults, type Earned } from "./ui/screens";
+import { loadSettings, saveSettings, showDuelResults, showPause, showResults, showTimeTrialResults, type Earned } from "./ui/screens";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const ui = document.getElementById("ui") as HTMLElement;
@@ -32,12 +33,17 @@ let closeMenu: (() => void) | null = null;
 let current: { run: Run; record: number | null; xp: number; sent: Promise<FinishedRun> | null; rival?: LeaderboardEntry } | null = null;
 
 function menu(): void {
-  duel = null;
-  game.startAttract();
-  showMenuOnly();
+  openMenu();
 }
 
-function showMenuOnly(): void {
+/** Back from a race to the menu, on the start page unless told otherwise. */
+function openMenu(place?: MenuPlace): void {
+  duel = null;
+  game.startAttract();
+  showMenuOnly(place);
+}
+
+function showMenuOnly(place?: MenuPlace): void {
   closeMenu?.();
   closeMenu = showMenu(ui, {
     onStart: async (s) => {
@@ -46,8 +52,7 @@ function showMenuOnly(): void {
       return true;
     },
     onGarage: garage,
-    onSettings: () => showSettings(ui, (zoom) => game.setCameraZoom(zoom), () => undefined),
-    onView: (view) => game.setView(view),
+    onSettings: () => showSettings(ui, (view) => game.setView(view), (zoom) => game.setCameraZoom(zoom), () => undefined),
     onOnline: () => {
       if (!isSignedIn()) return void enter();
       goOnline(null);
@@ -63,7 +68,7 @@ function showMenuOnly(): void {
         return true;
       }),
     onAccount: () => (isSignedIn() ? showAccount(ui, enter) : enter()),
-  });
+  }, place);
 }
 
 /** The duel on the track. It needs no server and earns nothing. */
@@ -86,7 +91,7 @@ function goOnline(code: string | null): void {
   online.open(code);
 }
 
-function garage(carId: string): void {
+function garage(carId: string, from: MenuPlace): void {
   closeMenu = null;
   game.setSuspended(true);
   showWorkshop(ui, carId, (chosen) => {
@@ -96,7 +101,7 @@ function garage(carId: string): void {
       s.carId = chosen;
       saveSettings(s);
     }
-    showMenuOnly();
+    showMenuOnly(from);
   });
 }
 
@@ -200,6 +205,9 @@ function showTimeTrial(resume: () => void): void {
   }, () => {
     resume();
     menu();
+  }, () => {
+    resume();
+    openMenu({ step: "track", kind: "timeTrial" });
   });
 }
 
@@ -207,7 +215,7 @@ game.onRaceEnd = () => {
   // A race nobody finished in time ends too.
   submit();
   if (game.isTimeTrial) showTimeTrial(() => undefined);
-  else showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), () => void restart(), menu);
+  else showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), () => void restart(), menu, undefined, () => openMenu({ step: "track", kind: "race" }));
 };
 
 /** Finds out who is playing: known browser, new guest, or offline with the last known state. */

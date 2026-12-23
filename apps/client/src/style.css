@@ -956,8 +956,64 @@ html.touch .hud.half .hud-view span {
 
 /* The button in the menu. */
 @media not all and (min-width: 1000px) and (min-height: 560px) and (orientation: landscape) {
-  .menu-start .duel-btn {
+  .menu-start .duel-box {
     display: none;
+  }
+}
+
+.duel-box {
+  position: relative;
+  display: flex;
+  /* Starts from the padding and border of a button, so it ends up as wide as "Online". */
+  flex: 1 1 34px;
+}
+
+.duel-box.off .duel-btn {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.duel-box.off .duel-btn:active {
+  transform: none;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+/* Why the button is greyed out. */
+.duel-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  width: 250px;
+  transform: translateX(-50%);
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  text-align: center;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.duel-tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  margin-left: -8px;
+  border: 8px solid transparent;
+  border-top-color: var(--ink);
+}
+
+.duel-box.off.show .duel-tip,
+.duel-box.off .duel-btn:focus-visible + .duel-tip {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .duel-box.off:hover .duel-tip {
+    visibility: visible;
   }
 }
 

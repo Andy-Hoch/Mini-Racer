@@ -198,12 +198,23 @@ export function barrierLayout(
     const phase = rng() * 10;
     const outward = (at: number) =>
       Math.max(0, Math.min(MAX_OFFSET, (0.5 + 0.5 * Math.sin(at / 11 + phase)) * 0.9 + rng() * 0.5)) * (style === "blocks" ? 0.6 : 1);
+    // Where the piece before ended.
+    let last = -Infinity;
     const place = (len: number, depth: number, extra: (base: BarrierItem) => BarrierItem[]) => {
-      if (s + len > end) return false;
+      // A cut-off corner gets one piece, right in its middle and close to the line.
+      if (run.corner) {
+        if (last > 0) return false;
+        s = (wk.length - len) / 2;
+      } else if (s + len > end) {
+        // The last piece moves up to the end, so no bare stretch of wall is left there.
+        if (end - len < last + gMin * 0.7) return false;
+        s = end - len;
+      }
+      last = s + len;
       const mid = s + len / 2;
       const p = wk.at(mid);
       const angle = Math.atan2(p.ty, p.tx);
-      const off = outward(mid);
+      const off = run.corner ? 0 : outward(mid);
       // Away from the road: the inner face sits on the collision line or behind it, never in front.
       const push = depth / 2 - 0.35 + off;
       const nx = -p.ty * side;

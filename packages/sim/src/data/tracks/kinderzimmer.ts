@@ -74,6 +74,7 @@ export const KINDERZIMMER: TrackDef = {
         [-12, 50],
       ],
       halfWidth: 2.7,
+      cutCorners: 3,
     },
   ],
   props: [

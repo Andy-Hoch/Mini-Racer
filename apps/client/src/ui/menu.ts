@@ -12,7 +12,7 @@ import { el, esc, formatTime } from "./format";
 import { coinChip, formatCoins } from "./garage";
 import { xpMeter } from "./progress";
 import { loadSettings, saveSettings } from "./screens";
-import { drawTrackPreview } from "./trackPreview";
+import { trackPhoto } from "./trackPhoto";
 
 /** What to drive at this screen. The duel is no GameMode: it has no server run and is not remembered. */
 export type LocalKind = GameMode | "duel";
@@ -190,7 +190,7 @@ export function showMenu(
 
   // ---------- Step 2: the track ----------
 
-  // One row of little maps, each in the style of its track.
+  // One row of cards, each with a photo from its track.
   const trackHead = el("div", "track-head", '<div class="field-label">Strecke</div>');
   trackHead.append(boardButton());
   const trackRail = rail("tracks");
@@ -204,10 +204,11 @@ export function showMenu(
       if (!open) card.setAttribute("aria-disabled", "true");
       const t = getTrack(def.id);
       const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
-      const cv = el("canvas", "track-map");
-      cv.width = 440;
-      cv.height = 280;
-      drawTrackPreview(cv, t);
+      const photo = el("img", "track-photo");
+      photo.alt = "";
+      photo.width = 440;
+      photo.height = 280;
+      photo.src = trackPhoto(def.id);
       const rec = getTrackRecord(def.id);
       const recText = !open
         ? `<div class="track-lock">🔒 Frei ab ${formatCoins(trackUnlockXp(def.id))} EP</div>`
@@ -216,7 +217,7 @@ export function showMenu(
           : `<div class="track-record">Noch kein Rekord</div>`;
       const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${recText}`);
       card.title = def.description;
-      card.append(cv, info);
+      card.append(photo, info);
       card.onclick = () => {
         if (!open) {
           card.classList.remove("nope");

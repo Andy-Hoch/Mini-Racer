@@ -148,6 +148,8 @@ Damit das Nachfahren aufgeht, muss die Simulation überall bis aufs letzte Bit g
 - `apps/server` – Fastify und SQLite: Konten, Werkstatt, Nachrechnen, Bestenlisten, Lobbys, Online-Rennen.
 - `apps/client` – Vite + Three.js: Darstellung, Eingabe, Menüs, HUD, Vorhersage für Online-Rennen.
 
+Die Fotos auf den Streckenkarten liegen in `apps/client/src/assets/tracks`. Sieht eine Strecke anders aus oder kommt eine dazu: mit `npm run dev` auf der Startseite `trackShots()` in die Browser-Konsole eingeben und die heruntergeladenen Bilder dorthin verschieben. Die Motive stehen in `apps/client/src/trackShots.ts`.
+
 ## Werkstatt, Münzen und Tuning
 
 Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Neue Teile und Farben siehst du sofort als Vorschau am Auto. Bezahlt und übernommen werden sie erst mit dem großen Button in der Leiste unten („Übernehmen“), vorher fährst du weiter mit dem alten Stand. Schon gekaufte Stufen baust du mit − und + sofort ein. Im Rennen fährt eine vereinfachte Variante desselben Autos.

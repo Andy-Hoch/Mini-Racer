@@ -9,7 +9,7 @@ import {
   type CarTuning,
   type TuningPart,
 } from "@mini-racer/sim";
-import { applyWorkshop, buyCar, getProfile, onProfileChange, owns, paintOf, setProfile, tuningOf, workshopCost } from "../profile";
+import { applyWorkshop, buyCar, getProfile, maxTuningOf, onProfileChange, owns, paintOf, setProfile, tuningOf, workshopCost } from "../profile";
 import { WorkshopScene } from "../render/workshopScene";
 import { el, hex } from "./format";
 import { coinChip, formatCoins, statBars } from "./garage";
@@ -29,25 +29,26 @@ function tuningLevel(t: CarTuning): number {
 
 /**
  * The workshop (replaces the old garage): the car in 3D on a turntable,
- * next to it buying, tuning and paint. Tuning and paint are only previewed
- * on the car until the big button at the bottom applies (and pays for) them;
- * only then can you race with the car. Calls onDone with the car to race
- * with, or null to just go back.
+ * next to it buying, tuning and paint. New tuning levels and paint are only
+ * previewed on the car until the big button at the bottom applies (and pays
+ * for) them; only then can you race with the car. Levels already paid for are
+ * fitted right away, up or down. Calls onDone with the car to race with, or
+ * null to just go back.
  */
 export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (carId: string | null) => void): void {
   let selected = startCarId;
   let tab: Tab = "tuning";
   /** Colour picked in the paint tab but not bought yet. */
   let preview: number | null = null;
-  /** Tuning levels planned on top of the owned ones (shown on the car, not bought yet). */
-  let planned: CarTuning | null = null;
+  /** Parts planned above the highest level paid for (shown on the car, not bought yet). */
+  let planned: Partial<CarTuning> = {};
 
-  /** The tuning the car shows: owned plus planned levels. */
-  const shownTuning = (): CarTuning => planned ?? tuningOf(selected);
-  const hasChanges = () => owns(selected) && workshopCost(selected, shownTuning(), preview) > 0;
+  /** The tuning the car shows: fitted parts plus planned ones. */
+  const shownTuning = (): CarTuning => ({ ...tuningOf(selected), ...planned });
+  const hasChanges = () => owns(selected) && workshopCost(selected, planned, preview) > 0;
   const discard = () => {
     preview = null;
-    planned = null;
+    planned = {};
   };
 
   const screen = el("div", "screen workshop");
@@ -125,47 +126,58 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
     return seg;
   };
 
-  /** Plans one level more (+1) or less (−1) of a part; the car shows it right away. */
-  const plan = (part: TuningPart, step: 1 | -1) => {
-    const owned = tuningOf(selected);
-    const next = { ...shownTuning() };
-    next[part] = Math.max(owned[part], Math.min(MAX_TUNING_LEVEL, next[part] + step));
-    planned = TUNING_PARTS.some((p) => next[p.id] !== owned[p.id]) ? next : null;
+  /** One level more (+1) or less (−1) of a part: fitted right away if it is paid for, otherwise planned. */
+  const change = (part: TuningPart, step: 1 | -1) => {
+    const level = shownTuning()[part] + step;
+    const { [part]: _, ...others } = planned;
+    if (level <= maxTuningOf(selected)[part] && level !== tuningOf(selected)[part]) {
+      void purchase(async () => {
+        const p = await applyWorkshop(selected, { [part]: level }, null);
+        planned = others;
+        setProfile(p);
+      });
+      return;
+    }
+    planned = level > maxTuningOf(selected)[part] ? { ...others, [part]: level } : others;
     showCar();
     renderDetail();
     renderFooter();
   };
 
   const renderTuning = (car: ReturnType<typeof carById>) => {
-    const owned = tuningOf(car.id);
+    const paid = maxTuningOf(car.id);
     const shown = shownTuning();
     const parts = el("div", "parts");
     for (const p of TUNING_PARTS) {
-      const have = owned[p.id];
+      const have = paid[p.id];
       const level = shown[p.id];
       const row = el("div", `part${level > have ? " planned" : ""}`);
       const pips = Array.from(
         { length: MAX_TUNING_LEVEL },
-        (_, i) => `<i class="${i < have ? "on" : i < level ? "plan" : ""}"></i>`,
+        (_, i) => `<i class="${i < level ? (i < have ? "on" : "plan") : i < have ? "owned" : ""}"></i>`,
       ).join("");
       const look = LOOK_HINT[p.id] ? `<small class="look">${LOOK_HINT[p.id]}</small>` : "";
-      const label = level > have ? `Stufe ${have}, Vorschau ${level} von ${MAX_TUNING_LEVEL}` : `Stufe ${have} von ${MAX_TUNING_LEVEL}`;
-      row.innerHTML = `<div class="part-info"><b>${p.name}</b><small>${p.description}</small>${look}</div><div class="pips" aria-label="${label}">${pips}</div>`;
+      const lower = level < have ? `<small class="paid">Gekauft bis Stufe ${have}</small>` : "";
+      const label =
+        level > have
+          ? `Gekauft bis Stufe ${have}, Vorschau ${level} von ${MAX_TUNING_LEVEL}`
+          : `Stufe ${level} von ${MAX_TUNING_LEVEL}${level < have ? `, gekauft bis Stufe ${have}` : ""}`;
+      row.innerHTML = `<div class="part-info"><b>${p.name}</b><small>${p.description}</small>${look}${lower}</div><div class="pips" aria-label="${label}">${pips}</div>`;
       const btns = el("div", "part-btns");
-      if (level > have) {
-        const minus = el("button", "btn small minus", "−");
-        minus.type = "button";
-        minus.title = "Eine Stufe weniger";
-        minus.setAttribute("aria-label", `${p.name}: eine Stufe weniger`);
-        minus.onclick = () => plan(p.id, -1);
-        btns.append(minus);
-      }
+      const minus = el("button", "btn small minus", "−");
+      minus.type = "button";
+      minus.disabled = level <= 0;
+      minus.title = "Eine Stufe weniger";
+      minus.setAttribute("aria-label", `${p.name}: eine Stufe weniger`);
+      minus.onclick = () => change(p.id, -1);
+      btns.append(minus);
       const max = level >= MAX_TUNING_LEVEL;
-      const plus = el("button", "btn small", max ? "Max" : `+1 ${coinChip(upgradeCost(car, p.id, level + 1), "inline")}`);
+      const free = level < have;
+      const plus = el("button", "btn small", max ? "Max" : free ? "+1" : `+1 ${coinChip(upgradeCost(car, p.id, level + 1), "inline")}`);
       plus.type = "button";
       plus.disabled = max;
-      plus.setAttribute("aria-label", max ? `${p.name}: höchste Stufe` : `${p.name}: Stufe ${level + 1} ansehen`);
-      plus.onclick = () => plan(p.id, 1);
+      plus.setAttribute("aria-label", max ? `${p.name}: höchste Stufe` : `${p.name}: Stufe ${level + 1} ${free ? "einbauen" : "ansehen"}`);
+      plus.onclick = () => change(p.id, 1);
       btns.append(plus);
       row.append(btns);
       parts.append(row);
@@ -221,9 +233,9 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
 
   /** What is planned, in words, for the bar at the bottom. */
   const changesText = (): string => {
-    const owned = tuningOf(selected);
+    const paid = maxTuningOf(selected);
     const shown = shownTuning();
-    const items = TUNING_PARTS.filter((p) => shown[p.id] > owned[p.id]).map((p) => `${p.name} +${shown[p.id] - owned[p.id]}`);
+    const items = TUNING_PARTS.filter((p) => shown[p.id] > paid[p.id]).map((p) => `${p.name} +${shown[p.id] - paid[p.id]}`);
     if (preview !== null) items.push(`Lack ${PAINT_NAMES[preview]}`);
     return items.join(" · ");
   };
@@ -237,7 +249,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
   buttons.append(secondary, primary);
   footer.append(summary, buttons);
 
-  /** The server does the buying; until it answers nothing else can be clicked. */
+  /** The server does the buying and fitting; until it answers nothing else can be clicked. */
   const purchase = async (buy: () => Promise<void>) => {
     if (side.inert) return;
     side.inert = true;
@@ -265,12 +277,12 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
       secondary.onclick = () => close(null);
       if (missing > 0) note = `Dir fehlen noch ${formatCoins(missing)} Münzen. Münzen gibt es für jedes Rennen.`;
     } else if (hasChanges()) {
-      const cost = workshopCost(car.id, shownTuning(), preview);
+      const cost = workshopCost(car.id, planned, preview);
       primary.innerHTML = `Übernehmen für ${coinChip(cost, "inline")}`;
       primary.disabled = cost > coins;
       primary.onclick = () =>
         void purchase(async () => {
-          const p = await applyWorkshop(car.id, shownTuning(), preview);
+          const p = await applyWorkshop(car.id, planned, preview);
           discard();
           setProfile(p);
         });

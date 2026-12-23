@@ -87,6 +87,11 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX race_results_user ON race_results(user_id);
   `,
+  // `tuning` is what is fitted, `max_tuning` what is paid for.
+  `
+  ALTER TABLE cars ADD COLUMN max_tuning TEXT NOT NULL DEFAULT '{}';
+  UPDATE cars SET max_tuning = tuning;
+  `,
 ];
 
 export type Db = DatabaseSync;

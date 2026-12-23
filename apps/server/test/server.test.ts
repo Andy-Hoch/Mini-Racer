@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { CommandLog, START_COINS, trackKey, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
-import type { Db } from "../src/db";
+import { openDb, type Db } from "../src/db";
 import { driveRun, Player, testApp } from "./helpers";
 
 let app: FastifyInstance;
@@ -109,6 +112,43 @@ describe("Werkstatt", () => {
     const cost = upgradeCost(carById("flitzer"), "armor", 1);
     const ok = await p.call("POST", "/cars/flitzer/workshop", { tuning: { armor: 1 }, paint: null });
     expect(ok.body).toMatchObject({ coins: START_COINS - cost, tuning: { flitzer: { armor: 1 } } });
+  });
+
+  it("gekaufte Stufen lassen sich kostenlos senken und wieder anheben", async () => {
+    const { id } = await p.join();
+    db.prepare("UPDATE users SET coins = 5000 WHERE id = ?").run(id);
+    const fit = async (tuning: object) => (await p.call("POST", "/cars/flitzer/workshop", { tuning })).body;
+    const bookings = () => (db.prepare("SELECT COUNT(*) AS n FROM ledger WHERE user_id = ?").get(id) as { n: number }).n;
+    const { coins } = await fit({ engine: 3, tires: 1 });
+    const booked = bookings();
+
+    expect(await fit({ engine: 1 })).toMatchObject({ coins, tuning: { flitzer: { engine: 1, tires: 1 } }, maxTuning: { flitzer: { engine: 3, tires: 1 } } });
+    // Races use what is fitted.
+    expect((await p.call("POST", "/runs", RACE)).body.setup.tuning).toMatchObject({ engine: 1, tires: 1 });
+    expect(await fit({ engine: 3 })).toMatchObject({ coins, tuning: { flitzer: { engine: 3 } } });
+    expect(await fit({ engine: 0 })).toMatchObject({ coins, tuning: { flitzer: { engine: 0 } } });
+    expect(bookings()).toBe(booked);
+
+    // Beyond the highest level only the new one costs something.
+    const cost = upgradeCost(carById("flitzer"), "engine", 4);
+    expect(await fit({ engine: 4 })).toMatchObject({ coins: coins - cost, tuning: { flitzer: { engine: 4 } }, maxTuning: { flitzer: { engine: 4, tires: 1 } } });
+  });
+
+  it("ältere Spielstände behalten ihr Tuning als Maximum", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mini-racer-"));
+    try {
+      const path = join(dir, "alt.db");
+      const old = openDb(path);
+      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; PRAGMA user_version = 2;");
+      old.exec("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (1, 'Tina', 0, 0, 0)");
+      old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
+      old.close();
+      const migrated = openDb(path);
+      expect(migrated.prepare("SELECT tuning, max_tuning FROM cars").get()).toEqual({ tuning: '{"engine":4}', max_tuning: '{"engine":4}' });
+      migrated.close();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
   });
 
   it("gleichzeitige Käufe buchen nur einmal, das Kassenbuch geht auf", async () => {

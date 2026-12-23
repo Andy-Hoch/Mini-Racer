@@ -64,7 +64,8 @@ export class Accounts {
   }
 
   addCar(userId: number, carId: string): void {
-    this.db.prepare("INSERT INTO cars (user_id, car, tuning, paint) VALUES (?, ?, ?, ?)").run(userId, carId, JSON.stringify(NO_TUNING), randomPaint());
+    const stock = JSON.stringify(NO_TUNING);
+    this.db.prepare("INSERT INTO cars (user_id, car, tuning, max_tuning, paint) VALUES (?, ?, ?, ?, ?)").run(userId, carId, stock, stock, randomPaint());
   }
 
   private createSession(userId: number): string {
@@ -161,13 +162,16 @@ export class Accounts {
     const u = this.db.prepare("SELECT id, name, username, coins, xp, preferences FROM users WHERE id = ?").get(userId) as {
       id: number; name: string; username: string | null; coins: number; xp: number; preferences: string;
     };
-    const cars = this.db.prepare("SELECT car, tuning, paint FROM cars WHERE user_id = ?").all(userId) as { car: string; tuning: string; paint: number }[];
+    const cars = this.db.prepare("SELECT car, tuning, max_tuning, paint FROM cars WHERE user_id = ?").all(userId) as {
+      car: string; tuning: string; max_tuning: string; paint: number;
+    }[];
     const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ?").all(userId) as { track: string; car: string; time: number }[];
     return {
       ...u,
       preferences: JSON.parse(u.preferences) as Preferences,
       owned: cars.map((c) => c.car),
       tuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.tuning) as CarTuning) }])),
+      maxTuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.max_tuning) as CarTuning) }])),
       paint: Object.fromEntries(cars.map((c) => [c.car, c.paint])),
       records: Object.fromEntries(records.map((r) => [`${r.track}:${r.car}`, r.time])),
     };

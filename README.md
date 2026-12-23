@@ -128,12 +128,13 @@ Damit das Nachfahren aufgeht, muss die Simulation überall bis aufs letzte Bit g
 
 ## Werkstatt, Münzen und Tuning
 
-Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Neue Teile und Farben siehst du sofort als Vorschau am Auto. Bezahlt und übernommen werden sie erst mit dem großen Button in der Leiste unten („Übernehmen“), vorher fährst du weiter mit dem alten Stand. Im Rennen fährt eine vereinfachte Variante desselben Autos.
+Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen, Mausrad zum Zoomen). Daneben kaufst du Autos, rüstest Teile auf und lackierst um. Neue Teile und Farben siehst du sofort als Vorschau am Auto. Bezahlt und übernommen werden sie erst mit dem großen Button in der Leiste unten („Übernehmen“), vorher fährst du weiter mit dem alten Stand. Schon gekaufte Stufen baust du mit − und + sofort ein. Im Rennen fährt eine vereinfachte Variante desselben Autos.
 
 
 - **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählt die Schwierigkeit (Normal ×1, Schwer ×1,4) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
 - **Autos kaufen:** Der Flitzer gehört dir von Anfang an. Die anderen Autos werden exponentiell teurer: Seifenkiste 800 · Eiswagen 1.250 · Brummi 1.950 · Muscle-Car 3.000 · Rakete 4.600 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Jede Stufe kostet etwa das 1,9-Fache der vorigen (Stufe 1 ab 80 Münzen), teure Autos haben teurere Teile.
+- **Schwächere Teile:** Der Server merkt sich für jedes Auto und Teil die höchste gekaufte Stufe. Darunter kannst du jederzeit kostenlos wechseln, auch zurück auf Stufe 0. Es zählt immer die eingebaute Stufe, auch für die Gegner auf „Schwer“.
 - **Kompromisse:** Jedes Teil hebt einen Wert um 0,6 pro Stufe und senkt einen anderen um 0,25: Motor kostet Grip, Getriebe Tempo, Reifen Beschleunigung, Lenkung Grip, Panzerung Beschleunigung. Die Werkstatt zeigt den Nachteil im Text und als `−` an den Balken. Die Regeln stehen in `packages/sim/src/tuning.ts`.
 - **Sichtbares Tuning:** Tempo (Motor), Beschleunigung (Getriebe) und Grip (Reifen) sieht man am Auto, mit jeder Stufe krasser:
   - **Tempo:** Endrohr, Doppelauspuff, Lufthutze, Kompressor mit Ansaugtrichtern; auf Stufe 5 Sidepipes und Flammen beim Gasgeben.

@@ -49,7 +49,10 @@ export interface Profile {
   /** Experience points: only ever grow, unlock tracks. */
   xp: number;
   owned: string[];
+  /** Tuning levels fitted right now, by car: what the car races with. */
   tuning: Record<string, CarTuning>;
+  /** Highest level paid for, by car. Anything up to it can be fitted for free. */
+  maxTuning: Record<string, CarTuning>;
   paint: Record<string, number>;
   /** Best lap in seconds by "track:car" (see recordKey). */
   records: Record<string, number>;

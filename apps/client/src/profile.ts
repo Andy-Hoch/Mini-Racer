@@ -33,13 +33,15 @@ function stranger(): Profile {
     xp: 0,
     owned: free.map((c) => c.id),
     tuning: {},
+    maxTuning: {},
     paint: Object.fromEntries(free.map((c) => [c.id, c.defaultColor])),
     records: {},
     preferences: {},
   };
 }
 
-let profile: Profile = readStored<Profile>(CACHE) ?? stranger();
+// Fills in what a state stored by an earlier version does not have yet.
+let profile: Profile = { ...stranger(), ...readStored<Profile>(CACHE) };
 let signedIn = false;
 /** Rules version of the server; another one than ours means: reload. */
 let serverVersion: string | null = null;
@@ -131,8 +133,14 @@ export function owns(carId: string): boolean {
   return profile.owned.includes(carId);
 }
 
+/** The tuning fitted right now: what the car races with. */
 export function tuningOf(carId: string): CarTuning {
   return { ...NO_TUNING, ...profile.tuning[carId] };
+}
+
+/** The highest levels paid for. Anything up to them can be fitted for free. */
+export function maxTuningOf(carId: string): CarTuning {
+  return { ...tuningOf(carId), ...profile.maxTuning[carId] };
 }
 
 export function trackUnlocked(trackId: string): boolean {
@@ -149,14 +157,15 @@ export async function buyCar(carId: string): Promise<void> {
   setProfile(await api<Profile>("POST", "/cars", { carId }));
 }
 
-/** What the workshop changes cost in total: tuning up to `target` plus an optional new paint. */
-export function workshopCost(carId: string, target: CarTuning, paint: number | null): number {
-  const tuning = upgradeCostBetween(carById(carId), tuningOf(carId), target);
+/** What the workshop changes cost in total: levels in `target` not paid for yet plus an optional new paint. */
+export function workshopCost(carId: string, target: Partial<CarTuning>, paint: number | null): number {
+  const max = maxTuningOf(carId);
+  const tuning = upgradeCostBetween(carById(carId), max, { ...max, ...target });
   return tuning + (paint !== null && paint !== paintOf(carId) ? PAINT_COST : 0);
 }
 
-/** Applies the workshop changes in one go: tuning up to `target` (never down) and an optional repaint. */
-export async function applyWorkshop(carId: string, target: CarTuning, paint: number | null): Promise<Profile> {
+/** Applies the workshop changes in one go: fits the parts in `target` (up or down) and an optional repaint. */
+export async function applyWorkshop(carId: string, target: Partial<CarTuning>, paint: number | null): Promise<Profile> {
   return api<Profile>("POST", `/cars/${carId}/workshop`, { tuning: target, paint });
 }
 

@@ -1,4 +1,4 @@
-import { CARS, MAX_TUNING_LEVEL, PAINT_COLORS, PAINT_COST, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
+import { CARS, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -26,12 +26,15 @@ export class Garage {
     });
   }
 
-  car(userId: number, carId: string): { tuning: CarTuning; paint: number } | null {
-    const row = this.db.prepare("SELECT tuning, paint FROM cars WHERE user_id = ? AND car = ?").get(userId, carId) as { tuning: string; paint: number } | undefined;
-    return row ? { tuning: JSON.parse(row.tuning) as CarTuning, paint: row.paint } : null;
+  /** `tuning` is what is fitted, `maxTuning` what is paid for. */
+  car(userId: number, carId: string): { tuning: CarTuning; maxTuning: CarTuning; paint: number } | null {
+    const row = this.db.prepare("SELECT tuning, max_tuning, paint FROM cars WHERE user_id = ? AND car = ?").get(userId, carId) as
+      | { tuning: string; max_tuning: string; paint: number }
+      | undefined;
+    return row ? { tuning: JSON.parse(row.tuning) as CarTuning, maxTuning: { ...NO_TUNING, ...(JSON.parse(row.max_tuning) as CarTuning) }, paint: row.paint } : null;
   }
 
-  /** Tuning up to `target` (never down) and an optional repaint, all or nothing. */
+  /** Fits the parts in `target` and an optional repaint, all or nothing. Only levels never paid for before cost something. */
   workshop(userId: number, carId: unknown, target: unknown, paint: unknown): void {
     if (typeof carId !== "string") throw new AppError("invalid", "Dieses Auto gibt es nicht.");
     const want = (target ?? {}) as Partial<Record<keyof CarTuning, unknown>>;
@@ -40,16 +43,19 @@ export class Garage {
       const car = this.car(userId, carId);
       if (!car) throw new AppError("invalid", "Dieses Auto gehört dir nicht.");
       const next = { ...car.tuning };
+      const max = { ...car.maxTuning };
       for (const p of TUNING_PARTS) {
         const level = want[p.id] ?? next[p.id];
         if (!Number.isInteger(level) || (level as number) < 0 || (level as number) > MAX_TUNING_LEVEL) throw new AppError("invalid", "Diese Tuningstufe gibt es nicht.");
-        next[p.id] = Math.max(next[p.id], level as number);
+        next[p.id] = level as number;
+        max[p.id] = Math.max(max[p.id], next[p.id]);
       }
       const color = (paint as number | null | undefined) ?? car.paint;
-      const cost = upgradeCostBetween(carById(carId), car.tuning, next) + (color !== car.paint ? PAINT_COST : 0);
-      if (cost === 0) return;
-      book(this.db, userId, -cost, 0, `workshop:${carId}`);
-      this.db.prepare("UPDATE cars SET tuning = ?, paint = ? WHERE user_id = ? AND car = ?").run(JSON.stringify(next), color, userId, carId);
+      const cost = upgradeCostBetween(carById(carId), car.maxTuning, max) + (color !== car.paint ? PAINT_COST : 0);
+      if (cost > 0) book(this.db, userId, -cost, 0, `workshop:${carId}`);
+      this.db
+        .prepare("UPDATE cars SET tuning = ?, max_tuning = ?, paint = ? WHERE user_id = ? AND car = ?")
+        .run(JSON.stringify(next), JSON.stringify(max), color, userId, carId);
     });
   }
 }

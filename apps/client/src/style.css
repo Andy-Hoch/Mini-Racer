@@ -1199,6 +1199,17 @@ html.touch .hud-speed {
   background: #2fb36b;
 }
 
+/* Paid for, but a lower level is fitted. */
+.pips i.owned {
+  background: #d9f2e4;
+  box-shadow: inset 0 0 0 2px #2fb36b;
+}
+
+.part-info small.paid {
+  display: block;
+  color: #1f7d4a;
+}
+
 /* ---------- Rewards ---------- */
 
 .reward {

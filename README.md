@@ -1,6 +1,6 @@
 # Mini-Racer
 
-Lustiges Rennspiel für den Browser, allein oder online mit Freunden, von oben oder aus der Verfolgeransicht. Die Autos driften stark, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
+Lustiges Rennspiel für den Browser, allein, zu zweit an einem Bildschirm oder online mit Freunden, von oben oder aus der Verfolgeransicht. Die Autos driften stark, und nur die Pfeiltasten bestimmen, wohin dein Auto zeigt.
 
 ## Starten
 
@@ -80,10 +80,30 @@ Auf Geräten mit Touchscreen erscheinen im Rennen zwei Flächen, hochkant und qu
 
 An Geräten mit Touchscreen und Tastatur blendet eine Berührung die Flächen ein und eine Pfeiltaste sie wieder aus. Code: `apps/client/src/touch.ts`.
 
+### Mit Joy-Cons und anderen Controllern
+
+Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und Safari, am iPad ab iPadOS 16. Menüs bedient man weiter mit Maus, Tastatur oder Finger.
+
+**Koppeln:** Den kleinen runden Knopf an der Schiene des Joy-Cons halten, bis die Lichter laufen, dann in den Bluetooth-Einstellungen auswählen. Der Browser sieht einen Controller erst, wenn man darauf eine Taste drückt.
+
+| | Einzelner Joy-Con, quer (Schiene oben) | Joy-Con-Paar oder Pro Controller |
+|---|---|---|
+| Lenken | Stick | linker Stick oder Richtungstasten |
+| Gas | untere oder rechte Taste | A, B oder ZR |
+| Handbremse | linke Taste, SL oder SR | Y, L, R oder ZL |
+| Zurück auf die Strecke | obere Taste | X |
+| Pause | + oder − | + oder − |
+
+- **Ein Paar reicht für zwei:** Browser und Apple-Geräte fassen den linken und den rechten Joy-Con zu einem Controller zusammen. Im Duell teilt das Spiel ihn wieder auf. In Safari bremsen dann L/ZL und R/ZR statt SL und SR.
+- **Etwas reagiert nicht?** ⚙ auf der Startseite zeigt unter „Controller“ live, welche Tasten und Stickwerte ankommen.
+- Manche Browser geben Controller nur über HTTPS oder auf `localhost` frei.
+- Getestet ist die Belegung bisher nur mit nachgestellten Eingaben, für Chrome nach dessen Quellcode. Wie Safari einen einzeln gekoppelten Joy-Con meldet, ist offen. Code: `apps/client/src/gamepad.ts`.
+
 ## Spielmodi und Rennfeeling
 
 - **Rennen:** immer 4 Runden mit 6 Fahrern, also du gegen 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
 - **Zeitfahren:** allein, beliebig viele Runden. Deine beste Runde fährt als durchsichtiger Geist mit. Beenden mit Esc.
+- **Duell:** Zwei Spieler an einem geteilten Bildschirm, 4 Runden ohne Computergegner. Links fährt man mit WASD (zurück auf die Strecke: R), rechts mit den Pfeiltasten (Enter), oder beide mit Controllern. Es gelten Auto, Tuning und Strecke aus dem Menü, für beide gleich. Bei jeder Revanche tauschen die Startplätze. Münzen, EP und Rekorde gibt es nicht, dafür braucht das Duell keinen Server. Der Knopf erscheint ab 1000 × 560 Pixeln im Querformat. Code: `apps/client/src/duel.ts`.
 - **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Über **Bestenliste** siehst du die schnellsten Fahrer je Strecke, nach Auto gefiltert, und kannst gegen ihren Geist antreten.
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
 - **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.

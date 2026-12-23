@@ -1,5 +1,8 @@
 import type { Input } from "@mini-racer/sim";
 
+/** Which keys drive: all of them, or one half of the keyboard per driver. */
+export type KeySet = "all" | "wasd" | "arrows";
+
 const GAME_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"]);
 
 export class Keyboard {
@@ -25,14 +28,15 @@ export class Keyboard {
     return codes.some((c) => this.down.has(c));
   }
 
-  read(): Input {
-    const left = this.has("ArrowLeft", "KeyA");
-    const right = this.has("ArrowRight", "KeyD");
+  read(keys: KeySet = "all"): Input {
+    const on = (arrow: string, letter: string) => (keys !== "wasd" && this.has(arrow)) || (keys !== "arrows" && this.has(letter));
+    const left = on("ArrowLeft", "KeyA");
+    const right = on("ArrowRight", "KeyD");
     return {
-      throttle: this.has("ArrowUp", "KeyW"),
-      brake: this.has("ArrowDown", "KeyS"),
+      throttle: on("ArrowUp", "KeyW"),
+      brake: on("ArrowDown", "KeyS"),
       steer: left === right ? 0 : left ? 1 : -1,
-      item: this.has("Space"),
+      item: keys === "all" && this.has("Space"),
     };
   }
 }

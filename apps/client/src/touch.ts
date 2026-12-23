@@ -110,6 +110,6 @@ export class TouchControls {
 }
 
 /** The stylesheet shows pads or keyboard help depending on this class. */
-function setTouchMode(on: boolean): void {
+export function setTouchMode(on: boolean): void {
   document.documentElement.classList.toggle("touch", on);
 }

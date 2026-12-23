@@ -5,8 +5,8 @@ import { el, formatTime, hex } from "./format";
 /** In-race overlay: position, laps, times, speed, countdown, minimap. */
 export interface HudExtra {
   timeTrial: boolean;
-  /** Personal best on this track with this car. */
-  record: number | null;
+  /** Personal best on this track with this car. Left out where records do not count. */
+  record?: number | null;
 }
 
 export interface HudActions {
@@ -14,6 +14,15 @@ export interface HudActions {
   reset: () => void;
   pause: () => void;
 }
+
+/** Which half of the screen the overlay covers in a duel. */
+export type HudSide = "left" | "right";
+
+const HELP: Record<HudSide | "full", string> = {
+  full: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause",
+  left: "<b>W</b> Gas · <b>A D</b> Drehen · <b>S</b> Handbremse · <b>R</b> zurück auf die Strecke",
+  right: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>Enter</b> zurück auf die Strecke",
+};
 
 export class Hud {
   readonly root = el("div", "hud hidden");
@@ -27,11 +36,7 @@ export class Hud {
     "hud-warn",
     `<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M34 14a14 14 0 1 0 4 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M27 6l9 8-11 3z" fill="currentColor"/></svg><span>Falsche Richtung!</span>`,
   );
-  private help = el(
-    "div",
-    "hud-help",
-    "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause",
-  );
+  private help = el("div", "hud-help", HELP.full);
   private mapCanvas = el("canvas", "hud-map");
   private viewBtn = el(
     "button",
@@ -88,6 +93,17 @@ export class Hud {
 
   show(on: boolean): void {
     this.root.classList.toggle("hidden", !on);
+  }
+
+  /** `null`: the whole screen. */
+  setSide(side: HudSide | null): void {
+    this.root.classList.toggle("half", side !== null);
+    this.root.classList.toggle("left", side === "left");
+    this.root.classList.toggle("right", side === "right");
+    this.help.innerHTML = HELP[side ?? "full"];
+    // Nothing left over from the race before.
+    this.center.innerHTML = "";
+    delete this.center.dataset.count;
   }
 
   setView(view: ViewMode): void {
@@ -187,12 +203,12 @@ export class Hud {
     }
   }
 
-  update(world: World, playerId: number, extra: HudExtra = { timeTrial: false, record: null }): void {
+  update(world: World, playerId: number, extra: HudExtra): void {
     const me = world.racers[playerId];
     const n = world.racers.length;
     const lapNow = Math.max(1, Math.min(me.lap, world.totalLaps));
     const lapTime = world.phase === "countdown" ? 0 : me.finished ? me.lapTimes[me.lapTimes.length - 1] : world.time - me.lapStart;
-    const record = `<div><span>Rekord</span>${formatTime(extra.record ?? Infinity)}</div>`;
+    const record = extra.record === undefined ? "" : `<div><span>Rekord</span>${formatTime(extra.record ?? Infinity)}</div>`;
     if (extra.timeTrial) {
       this.place.innerHTML = `${lapNow}<span>. Runde</span>`;
       this.lap.textContent = "Zeitfahren";

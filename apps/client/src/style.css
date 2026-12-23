@@ -916,6 +916,57 @@ html.touch .hud-speed {
   }
 }
 
+/* ---------- Duel: one overlay per half of the screen ---------- */
+
+.hud.left {
+  right: 50%;
+}
+
+.hud.right {
+  left: 50%;
+}
+
+.hud.right::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -3px;
+  width: 6px;
+  background: var(--ink);
+}
+
+.hud.half .hud-help {
+  max-width: calc(100% - 200px);
+}
+
+/* Two pairs of thumbs do not fit on one screen: a duel is driven with keys or controllers. */
+html.touch .hud.half .touch-pads {
+  display: none;
+}
+
+/* Half a tablet is as narrow as a phone held upright. */
+html.touch .hud.half .hud-tools {
+  right: 16px;
+  top: 134px;
+  flex-direction: column;
+}
+
+html.touch .hud.half .hud-view span {
+  display: none;
+}
+
+/* The button in the menu. */
+@media not all and (min-width: 1000px) and (min-height: 560px) and (orientation: landscape) {
+  .menu-start .duel-btn {
+    display: none;
+  }
+}
+
+.pad-list {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Phones held sideways: little height, so the box with the times gets smaller. */
 @media (orientation: landscape) and (max-height: 480px) {
   html.touch .hud-tl {

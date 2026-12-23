@@ -260,4 +260,6 @@ if (import.meta.env.DEV) {
   // Handy for poking at the game from the browser console. The server checks results, so this cheats nobody.
   Object.assign(window, { game, setProfile });
   void import("./debug").then((m) => m.setupDebug());
+  // New photos for the track cards.
+  void import("./trackShots").then((m) => Object.assign(window, { trackShots: (only?: string) => m.trackShots(game, only) }));
 }

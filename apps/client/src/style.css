@@ -268,10 +268,10 @@ button {
   outline-offset: 2px;
 }
 
-.track-map {
+.track-photo {
   width: 100%;
   height: auto;
-  aspect-ratio: 160 / 110;
+  aspect-ratio: 440 / 280;
   border-radius: 8px;
   display: block;
 }
@@ -1473,10 +1473,6 @@ html.touch .hud.half .hud-view span {
   transform: none;
 }
 
-.track.locked .track-map {
-  filter: grayscale(1) opacity(0.55);
-}
-
 .track.locked .track-desc {
   display: none;
 }
@@ -2036,12 +2032,8 @@ html.touch .hud.half .hud-view span {
   width: 200px;
 }
 
-.rail.tracks .track-map {
-  aspect-ratio: 440 / 280;
-}
-
-.track.locked .track-map {
-  filter: grayscale(0.7) brightness(0.8);
+.track.locked .track-photo {
+  filter: grayscale(0.3) brightness(0.92);
 }
 
 @media (max-width: 640px) {

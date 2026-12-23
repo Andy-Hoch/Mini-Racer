@@ -1,9 +1,9 @@
-import { CARS, TRACKS, trackUnlockXp } from "@mini-racer/sim";
+import { CARS, isChristmas, TRACKS, trackUnlockXp } from "@mini-racer/sim";
 import { ACCOUNTS } from "../features";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { connectedPads } from "../gamepad";
 import { hasKeyboard } from "../input";
-import { getProfile, onProfileChange, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
+import { canDrive, getProfile, onProfileChange, owns, paintOf, trackUnlocked, tuningOf } from "../profile";
 import { getTrackRecord } from "../records";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
 import { getTrack } from "../tracks";
@@ -140,6 +140,11 @@ export function showMenu(
     el("div", "controls touch-only", "Links lenken · rechts <b>Gas</b> und <b>Bremse</b> · Daumen in die Mitte: beides zugleich, für lange Drifts"),
   ];
 
+  // ---------- Christmas ----------
+
+  const gift = el("p", "gift", "🎁 <b>Frohe Weihnachten!</b> Bis zum 26. Dezember sind alle Strecken frei, und du kannst jedes Auto fahren.");
+  const giftHint = el("p", "hint", "🎁 Autos, die dir noch nicht gehören, fährst du ohne Tuning. Zum Tunen musst du sie erst kaufen.");
+
   // ---------- Step 1: what to drive ----------
 
   const kindCard = (k: LocalKind, title: string, text: string) => {
@@ -248,11 +253,12 @@ export function showMenu(
   const carRail = rail("cars");
   const renderCars = () => {
     carRail.row.innerHTML = "";
-    const requests = CARS.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: owns(c.id) }));
+    const requests = CARS.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: canDrive(c.id) }));
     const imgs: HTMLImageElement[] = [];
     CARS.forEach((c, i) => {
       const mine = owns(c.id);
-      const card = el("div", `car-card${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
+      const open = canDrive(c.id);
+      const card = el("div", `car-card${c.id === s.carId ? " active" : ""}${open ? "" : " locked"}`);
       const pick = el("button", "car-pick");
       pick.type = "button";
       pick.setAttribute("aria-pressed", String(c.id === s.carId));
@@ -265,7 +271,7 @@ export function showMenu(
       imgs.push(img);
       pick.append(img, el("b", "car-name", c.name));
       pick.onclick = () => {
-        if (!mine) {
+        if (!open) {
           openGarage(c.id);
           return;
         }
@@ -324,7 +330,7 @@ export function showMenu(
     stepLine.textContent = home ? "" : `Schritt ${STEPS.indexOf(step)} von ${STEPS.length - 1} · ${STEP_NAMES[step]}`;
     foot.classList.toggle("pair", home);
     if (step === "home") {
-      body.replaceChildren(shortcuts, ...controls);
+      body.replaceChildren(...(isChristmas() ? [gift] : []), shortcuts, ...controls);
       foot.replaceChildren(local, online);
     } else if (step === "kind") {
       body.replaceChildren(kinds);
@@ -340,6 +346,7 @@ export function showMenu(
       body.replaceChildren(
         el("div", "field-label spaced", "Auto"),
         carRail.wrap,
+        ...(isChristmas() && CARS.some((c) => !owns(c.id)) ? [giftHint] : []),
         ...(kind === "duel" ? [duelHint] : kind === "timeTrial" ? [ttHint] : []),
       );
       foot.replaceChildren(backButton, start);

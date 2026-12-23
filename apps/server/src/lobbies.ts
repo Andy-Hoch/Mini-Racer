@@ -3,7 +3,7 @@ import {
   CODE_LENGTH, decodeInputs, encodeFrame, LOBBY_SIZE,
   type ClientMessage, type LobbyState, type PublicLobby, type RaceEntrant, type RaceStart, type ServerMessage, type Standing,
 } from "@mini-racer/protocol";
-import { encodeGhost, isTrackUnlocked, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
+import { encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
 import { randomCode, type Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -126,14 +126,14 @@ export class Lobbies {
       return conn.send({ t: "out", message: null });
     }
     if (m.t === "car") {
-      if (!this.garage.car(userId, m.carId)) throw new AppError("invalid", "Dieses Auto gehört dir nicht.");
+      if (!this.garage.drivable(userId, m.carId)) throw new AppError("invalid", "Dieses Auto gehört dir nicht.");
       me.carId = m.carId;
     } else if (m.t === "ready") me.ready = m.ready;
     else {
       if (lobby.hostId !== userId) throw new AppError("invalid", "Das darf nur, wer die Lobby leitet.");
       if (m.t === "public") lobby.isPublic = m.on;
       else if (m.t === "track") {
-        if (!TRACKS.some((t) => t.id === m.trackId) || !this.unlocked(userId, m.trackId)) throw new AppError("invalid", "Diese Strecke ist bei dir noch gesperrt.");
+        if (!TRACKS.some((t) => t.id === m.trackId) || !this.accounts.trackOpen(userId, m.trackId)) throw new AppError("invalid", "Diese Strecke ist bei dir noch gesperrt.");
         lobby.trackId = m.trackId;
       } else if (m.t === "kick") {
         const other = lobby.members.get(m.id);
@@ -154,14 +154,10 @@ export class Lobbies {
       .map((l) => ({ code: l.code, host: this.accounts.profile(l.hostId).name, trackId: l.trackId, players: l.members.size, racing: l.running !== null }));
   }
 
-  private unlocked(userId: number, trackId: string): boolean {
-    return isTrackUnlocked(trackId, this.accounts.profile(userId).xp);
-  }
-
   private newMember(userId: number, conn: Connection): Member {
     const { owned, preferences } = this.accounts.profile(userId);
     const last = String(preferences.settings?.carId);
-    return { id: userId, carId: owned.includes(last) ? last : owned[0], ready: false, conn, lostAt: 0 };
+    return { id: userId, carId: this.garage.drivable(userId, last) ? last : owned[0], ready: false, conn, lostAt: 0 };
   }
 
   private create(userId: number, conn: Connection): void {
@@ -219,7 +215,6 @@ export class Lobbies {
     if (lobby.hostId === userId) {
       const next = [...lobby.members.values()].find((m) => m.conn) ?? lobby.members.values().next().value!;
       lobby.hostId = next.id;
-      if (!this.unlocked(next.id, lobby.trackId)) lobby.trackId = TRACKS[0].id;
     }
     this.broadcast(lobby);
   }
@@ -228,8 +223,28 @@ export class Lobbies {
     return lobby.running && lobby.members.has(userId) ? lobby.running.entrants.findIndex((e) => e.userId === userId) : -1;
   }
 
+  /** Replaces a track or cars that may not be raced (any more): a new host has fewer tracks, or Christmas is over. */
+  private tidy(lobby: Lobby): boolean {
+    let changed = false;
+    if (!this.accounts.trackOpen(lobby.hostId, lobby.trackId)) {
+      lobby.trackId = TRACKS[0].id;
+      changed = true;
+    }
+    for (const m of lobby.members.values()) {
+      if (this.garage.drivable(m.id, m.carId)) continue;
+      m.carId = this.accounts.profile(m.id).owned[0];
+      m.ready = false;
+      changed = true;
+    }
+    return changed;
+  }
+
   private start(lobby: Lobby): void {
     if (lobby.running) throw new AppError("invalid", "Das Rennen läuft schon.");
+    if (this.tidy(lobby)) {
+      this.broadcast(lobby);
+      throw new AppError("invalid", "Weihnachten ist vorbei. Schaut noch einmal nach Strecke und Autos.");
+    }
     const drivers = [...lobby.members.values()].filter((m) => m.conn);
     if (drivers.length < 2) throw new AppError("invalid", "Für ein Rennen braucht es mindestens zwei Fahrer.");
     if (drivers.some((m) => !m.ready && m.id !== lobby.hostId)) throw new AppError("invalid", "Es sind noch nicht alle bereit.");
@@ -240,7 +255,7 @@ export class Lobbies {
       [drivers[i], drivers[j]] = [drivers[j], drivers[i]];
     }
     const entrants = drivers.map((m): RaceEntrant => {
-      const car = this.garage.car(m.id, m.carId)!;
+      const car = this.garage.drivable(m.id, m.carId)!;
       return { userId: m.id, name: this.accounts.profile(m.id).name, carId: m.carId, color: car.paint, tuning: car.tuning };
     });
     const seed = randomInt(1, 2 ** 31);
@@ -261,6 +276,7 @@ export class Lobbies {
   }
 
   private broadcast(lobby: Lobby): void {
+    this.tidy(lobby);
     const state: LobbyState = {
       code: lobby.code,
       hostId: lobby.hostId,
@@ -268,7 +284,7 @@ export class Lobbies {
       isPublic: lobby.isPublic,
       racing: lobby.running !== null,
       members: [...lobby.members.values()].map((m) => {
-        const car = this.garage.car(m.id, m.carId)!;
+        const car = this.garage.drivable(m.id, m.carId)!;
         return {
           id: m.id,
           name: this.accounts.profile(m.id).name,

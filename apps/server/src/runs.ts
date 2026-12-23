@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { FinishedRun, StartedRun, StartRunRequest } from "@mini-racer/protocol";
-import { DIFFICULTY, isTrackUnlocked, TICK_RATE, trackKey, TRACKS, type RunSetup } from "@mini-racer/sim";
+import { DIFFICULTY, TICK_RATE, trackKey, TRACKS, type RunSetup } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
 import { VERSION } from "./config";
 import { tx, type Db } from "./db";
@@ -38,9 +38,9 @@ export class Runs {
   start(userId: number, req: StartRunRequest): StartedRun {
     const def = TRACKS.find((t) => t.id === req.trackId);
     if (!def || (req.mode !== "race" && req.mode !== "timeTrial") || !Object.hasOwn(DIFFICULTY, req.difficulty)) throw new AppError("invalid", "Dieses Rennen gibt es nicht.");
-    const car = this.garage.car(userId, String(req.carId));
+    const car = this.garage.drivable(userId, String(req.carId));
     if (!car) throw new AppError("invalid", "Dieses Auto gehört dir nicht.");
-    if (!isTrackUnlocked(def.id, this.accounts.profile(userId).xp)) throw new AppError("invalid", "Diese Strecke ist noch gesperrt.");
+    if (!this.accounts.trackOpen(userId, def.id)) throw new AppError("invalid", "Diese Strecke ist noch gesperrt.");
     const setup: RunSetup = {
       mode: req.mode,
       trackId: def.id,

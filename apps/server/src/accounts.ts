@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile } from "@mini-racer/protocol";
-import { CARS, NO_TUNING, randomPaint, START_COINS, type CarTuning } from "@mini-racer/sim";
+import { CARS, isChristmas, isTrackUnlocked, NO_TUNING, randomPaint, START_COINS, type CarTuning } from "@mini-racer/sim";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
 
@@ -175,6 +175,11 @@ export class Accounts {
       paint: Object.fromEntries(cars.map((c) => [c.car, c.paint])),
       records: Object.fromEntries(records.map((r) => [`${r.track}:${r.car}`, r.time])),
     };
+  }
+
+  /** Whether the player may race on this track: by EP, at Christmas on all of them. */
+  trackOpen(userId: number, trackId: string): boolean {
+    return isChristmas() || isTrackUnlocked(trackId, this.profile(userId).xp);
   }
 
   /** Comfort settings: the client checks them when it reads them, here only shape and size matter. */

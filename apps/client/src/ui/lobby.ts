@@ -1,7 +1,7 @@
 import { CODE_LENGTH, LOBBY_SIZE, type ClientMessage, type LobbyState, type PublicLobby } from "@mini-racer/protocol";
 import { CARS, carById, MAX_TUNING_LEVEL, TRACKS, TUNING_PARTS } from "@mini-racer/sim";
 import { api } from "../net/api";
-import { getProfile, owns, trackUnlocked } from "../profile";
+import { canDrive, getProfile, owns, trackUnlocked } from "../profile";
 import { button, dialog, form, type Dialog } from "./dialog";
 import { el, esc, hex } from "./format";
 
@@ -107,7 +107,7 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
     box.append(el("span", "field-label", label), select);
     return { box, select };
   };
-  const car = picker("Dein Auto", CARS.filter((c) => owns(c.id)).map((c) => [c.id, c.name, false]), (carId) => send({ t: "car", carId }));
+  const car = picker("Dein Auto", CARS.filter((c) => canDrive(c.id)).map((c) => [c.id, owns(c.id) ? c.name : `🎁 ${c.name}`, false]), (carId) => send({ t: "car", carId }));
   const track = picker("Strecke", TRACKS.map((t) => [t.id, trackUnlocked(t.id) ? t.name : `🔒 ${t.name}`, !trackUnlocked(t.id)]), (trackId) =>
     send({ t: "track", trackId }),
   );

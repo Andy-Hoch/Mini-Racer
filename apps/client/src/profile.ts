@@ -2,6 +2,7 @@ import type { Me, Preferences, Profile, RecoveredAccount, SecuredAccount, Signed
 import {
   CARS,
   carById,
+  isChristmas,
   isTrackUnlocked,
   NO_TUNING,
   PAINT_COST,
@@ -133,6 +134,11 @@ export function owns(carId: string): boolean {
   return profile.owned.includes(carId);
 }
 
+/** Cars you may race with: your own, at Christmas also all others without tuning. */
+export function canDrive(carId: string): boolean {
+  return owns(carId) || isChristmas();
+}
+
 /** The tuning fitted right now: what the car races with. */
 export function tuningOf(carId: string): CarTuning {
   return { ...NO_TUNING, ...profile.tuning[carId] };
@@ -144,7 +150,7 @@ export function maxTuningOf(carId: string): CarTuning {
 }
 
 export function trackUnlocked(trackId: string): boolean {
-  return isTrackUnlocked(trackId, profile.xp);
+  return isChristmas() || isTrackUnlocked(trackId, profile.xp);
 }
 
 /** The car's paint (owned cars), or its factory colour. */

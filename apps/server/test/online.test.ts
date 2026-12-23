@@ -1,9 +1,9 @@
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { encodeInputs, tokenProtocol, WS_PROTOCOL, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
-import { START_COINS, TICK_RATE, type Command, type World } from "@mini-racer/sim";
+import { carById, NO_TUNING, START_COINS, TICK_RATE, type Command, type World } from "@mini-racer/sim";
 import { OnlineRace } from "../../client/src/net/onlineRace";
 import { botDriver } from "../../../packages/sim/test/bot";
 import { buildApp } from "../src/app";
@@ -22,6 +22,8 @@ let db: Db;
 let url: string;
 const browsers: Browser[] = [];
 beforeEach(async () => {
+  // Not at Christmas, when everything is open.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
   db = openDb(":memory:");
   app = await buildApp({ db, replay: async (j) => replay(j), lobbies: { now: clock }, maxRate: 5000 });
   await app.listen({ port: 0, host: "127.0.0.1" });
@@ -30,6 +32,7 @@ beforeEach(async () => {
 afterEach(async () => {
   for (const b of browsers.splice(0)) b.close();
   await app.close();
+  vi.useRealTimers();
 });
 
 /** A whole client without a screen: lobby messages, look-ahead, a bot at the keys. `delay`: one way, in race time. */
@@ -207,6 +210,31 @@ it("ein ganzes Rennen mit Verzögerung: Vorhersage passt, Belohnung wird gebucht
   expect(db.prepare("SELECT COUNT(*) AS n FROM race_results").get()).toEqual({ n: 3 });
   expect(host.lobby).toMatchObject({ racing: false });
 }, 70_000);
+
+it("Weihnachten: jeder fährt alles, danach gilt wieder nur das Eigene", async () => {
+  vi.setSystemTime(new Date("2026-12-26T20:00:00+01:00"));
+  const a = new Browser("Anna");
+  const [host] = await lobbyOf(a);
+  host.say({ t: "track", trackId: "waldpark" });
+  a.say({ t: "car", carId: "rakete" });
+  await host.until(() => host.lobby!.trackId === "waldpark" && host.lobby!.members[1].carId === "rakete");
+  await go(host, a);
+  const { trackId, entrants } = a.race!.start;
+  expect(trackId).toBe("waldpark");
+  expect(entrants.find((e) => e.carId === "rakete")).toMatchObject({ tuning: NO_TUNING, color: carById("rakete").defaultColor });
+
+  // Christmas ends while two others are waiting in their lobby.
+  const c = new Browser("Cleo");
+  const [host2] = await lobbyOf(c);
+  host2.say({ t: "track", trackId: "waldpark" });
+  c.say({ t: "car", carId: "rakete" }).say({ t: "ready", ready: true });
+  await host2.until(() => host2.lobby!.trackId === "waldpark" && host2.lobby!.members[1].ready);
+  vi.setSystemTime(new Date("2026-12-27T00:00:00+01:00"));
+  host2.say({ t: "start" });
+  expect(await host2.error()).toContain("Weihnachten ist vorbei");
+  expect(host2.lobby).toMatchObject({ trackId: "kinderzimmer", racing: false });
+  expect(host2.lobby!.members[1]).toMatchObject({ carId: "flitzer", ready: false });
+});
 
 it("wer die Verbindung verliert, kommt ins laufende Rennen zurück; wer wegbleibt, hält niemanden auf", async () => {
   const a = new Browser("Anna");

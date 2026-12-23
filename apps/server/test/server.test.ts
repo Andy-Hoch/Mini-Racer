@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { CommandLog, START_COINS, trackKey, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
+import { CommandLog, NO_TUNING, START_COINS, trackKey, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
 import { openDb, type Db } from "../src/db";
 import { driveRun, Player, testApp } from "./helpers";
 
@@ -11,7 +11,8 @@ let app: FastifyInstance;
 let db: Db;
 let p: Player;
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ["Date"] });
+  // Not at Christmas, when everything is open.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
   ({ app, db } = await testApp());
   p = new Player(app);
 });
@@ -160,6 +161,43 @@ describe("Werkstatt", () => {
     const { coins } = (await p.call("GET", "/me")).body.profile;
     expect(coins).toBe(200);
     expect(db.prepare("SELECT SUM(coins) AS s FROM ledger WHERE user_id = ?").get(id)).toEqual({ s: coins });
+  });
+});
+
+describe("Weihnachten", () => {
+  it("öffnet alle Strecken und Autos, ungekaufte nur ohne Tuning", async () => {
+    const { id } = await p.join();
+    db.prepare("UPDATE users SET coins = 10000 WHERE id = ?").run(id);
+    const gift = { ...RACE, carId: "rakete", trackId: "waldpark" };
+    expect((await p.call("POST", "/runs", gift)).status).toBe(400);
+
+    vi.setSystemTime(new Date("2026-12-24T12:00:00+01:00"));
+    const started = await p.call("POST", "/runs", gift);
+    expect(started.body.setup).toMatchObject({ carId: "rakete", trackId: "waldpark", tuning: NO_TUNING, color: carById("rakete").defaultColor });
+    expect((await p.call("POST", "/runs", { ...gift, carId: "mond" })).status).toBe(400);
+    // Racing it does not make it yours: no tuning, no paint.
+    expect((await p.call("POST", "/cars/rakete/workshop", { tuning: { engine: 1 } })).status).toBe(400);
+    expect((await p.call("POST", "/cars/rakete/workshop", { paint: 0 })).status).toBe(400);
+    expect((await p.call("GET", "/me")).body.profile).toMatchObject({ owned: ["flitzer"], coins: 10000 });
+    // Bought, it can be tuned as always.
+    await p.call("POST", "/cars", { carId: "rakete" });
+    expect((await p.call("POST", "/cars/rakete/workshop", { tuning: { engine: 1 } })).status).toBe(200);
+    expect((await p.call("POST", "/runs", gift)).body.setup.tuning).toMatchObject({ engine: 1 });
+
+    vi.setSystemTime(new Date("2026-12-27T00:00:00+01:00"));
+    expect((await p.call("POST", "/runs", { ...RACE, carId: "brummi" })).status).toBe(400);
+    expect((await p.call("POST", "/runs", { ...RACE, trackId: "waldpark" })).status).toBe(400);
+  });
+
+  it("wertet ein Rennen, das vor Mitternacht begonnen hat", async () => {
+    await p.join();
+    vi.setSystemTime(new Date("2026-12-26T23:59:30+01:00"));
+    const { id, setup } = (await p.call("POST", "/runs", { ...RACE, carId: "rakete", trackId: "kueche" })).body;
+    const { log, ticks, run } = driveRun(setup);
+    pass((ticks / 60) * 1000);
+    const done = await p.call("POST", `/runs/${id}/finish`, { log });
+    expect(done.status).toBe(200);
+    expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);
   });
 });
 

@@ -179,6 +179,8 @@ Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du 
 - **Anzeige:** Die Startseite zeigt deinen Titel mit einem schmalen Balken bis zum nächsten, gesperrte Strecken tragen ein Schloss. Nach dem Rennen siehst du die EP, und eine neu freie Strecke lässt sich direkt anwählen.
 - Die Schwellen stehen in `packages/sim/src/progression.ts`.
 
+**Weihnachtsgeschenk:** Jedes Jahr am 24., 25. und 26. Dezember (deutsche Zeit) sind alle Strecken frei, und jedes Auto ist fahrbar, allein, im Duell und online. Autos, die du nicht gekauft hast, fahren dabei ohne Tuning und im Werkslack. Tunen und umlackieren geht erst nach dem Kauf. Münzen, EP und Rekorde aus diesen Tagen bleiben. Ein Rennen, das vor Mitternacht begonnen hat, zählt noch. Die Tage stehen in `packages/sim/src/christmas.ts`.
+
 ## Balancing-Rechner
 
 ```bash

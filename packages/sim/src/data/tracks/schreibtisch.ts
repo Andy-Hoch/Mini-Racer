@@ -65,6 +65,7 @@ export const SCHREIBTISCH: TrackDef = {
         [18, 22],
       ],
       halfWidth: 2.6,
+      cutCorners: 3,
     },
   ],
   zones: [{ surface: "slick", look: "coffee", x: 0, y: 25, rx: 7, ry: 5, rot: 0.2 }],

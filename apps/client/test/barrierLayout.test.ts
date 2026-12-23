@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildTrack, corridorClearance, mulberry32, TRACKS, type WallRun } from "@mini-racer/sim";
-import { BARRIER_GAPS, barrierLayout, MAX_OFFSET, overhang, type BarrierLook } from "../src/render/barrierLayout";
+import { BARRIER_GAPS, barrierLayout, MAX_OFFSET, overhang, type BarrierItem, type BarrierLook } from "../src/render/barrierLayout";
 
 const straight: WallRun = {
   points: Array.from({ length: 101 }, (_, i) => ({ x: i * 2, y: 0 })),
@@ -65,6 +65,25 @@ describe("barrier pieces", () => {
       expect(items.every((i) => Number.isFinite(i.x) && Number.isFinite(i.y)), def.id).toBe(true);
     }
   });
+
+  /** Distance from a point to the footprint of a piece. */
+  const away = (i: BarrierItem, x: number, y: number) => {
+    const [c, s, dx, dy] = [Math.cos(i.angle), Math.sin(i.angle), x - i.x, y - i.y];
+    return Math.hypot(Math.max(0, Math.abs(dx * c + dy * s) - i.len / 2), Math.max(0, Math.abs(dy * c - dx * s) - i.depth / 2));
+  };
+
+  for (const def of TRACKS.filter((d) => BARRIER_GAPS[d.theme.barrierStyle ?? "kerb"]))
+    it(`${def.name}: the invisible wall never sticks out where no piece stands`, () => {
+      const t = buildTrack(def);
+      // Both sides of the way in and the way out of every shortcut.
+      expect(t.wallRuns.filter((r) => r.corner).length).toBe(4 * t.shortcuts.length);
+      // The same dice as in the game (render/trackView.ts).
+      const items = barrierLayout(t.wallRuns, def.theme.barrierStyle!, def.theme.barrierColors!.length, mulberry32(def.id.length * 97 + 3), (x, y) => corridorClearance(t, x, y));
+      for (const w of t.walls) {
+        const [x, y] = [(w.ax + w.bx) / 2, (w.ay + w.by) / 2];
+        expect(Math.min(...items.map((i) => away(i, x, y))), `wall at ${x.toFixed(0)}/${y.toFixed(0)}`).toBeLessThan(2.6);
+      }
+    });
 
   it("no separate piece reaches over the collision line, so cars never drive into one", () => {
     for (const def of TRACKS) {

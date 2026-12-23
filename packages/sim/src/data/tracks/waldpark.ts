@@ -66,6 +66,7 @@ export const WALDPARK: TrackDef = {
       halfWidth: 2.8,
       runoff: 0.6,
       surface: "dirt",
+      cutCorners: 3,
     },
   ],
   props: [

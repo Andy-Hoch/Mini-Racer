@@ -198,7 +198,7 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 | Unterm Weihnachtsbaum | weit und glitzernd | lange Kurve unter halbtransparenten Tannenzweigen, enge Geschenke-Lücke, Geschenke-Gasse als Abkürzung |
 | Waldpark | weit und schnell | breite Kurven, Eiche mitten im Weg, Waldweg als Abkürzung, schmale Holzbrücke über den Bach |
 
-Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
+Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). `cutCorners` schrägt dort die Bande an den Gabelungen ab, damit sie nicht über die Klötze hinausragt. Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
 
 Der Boden mit den weichen Übergängen neben der Fahrbahn entsteht je Thema in `apps/client/src/render/groundShader.ts`. Was sich neben der Strecke bewegt, steht in `ambientView.ts`, stehende Szenen in `scenes.ts`. Beides ist reine Deko ohne Kollision. Wie groß Hindernisse sind, regelt `PROP_SIZE` in `packages/sim/src/props.ts`, für Aussehen und Kollision gemeinsam.
 

@@ -77,6 +77,7 @@ export const WEIHNACHTEN: TrackDef = {
         [-96, -22],
       ],
       halfWidth: 2.6,
+      cutCorners: 3,
     },
   ],
   props: [

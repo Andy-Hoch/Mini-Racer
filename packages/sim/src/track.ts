@@ -46,6 +46,13 @@ export interface ShortcutDef {
   runoff?: number;
   /** What the side road is made of (default: road). */
   surface?: SurfaceId;
+  /**
+   * Metres to cut off the barrier corners where the side road forks off and
+   * rejoins. Separate pieces (blocks, books…) do not fit into the pointed
+   * corners, so without it the invisible wall sticks out there. Very pointed
+   * corners lose more, until the blunt end is BLUNT_END wide.
+   */
+  cutCorners?: number;
 }
 
 export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour";
@@ -210,6 +217,8 @@ export interface WallRun {
   outwardLeft: boolean;
   /** Part of the barrier around the outside of the loop. */
   outer: boolean;
+  /** Short piece across a cut-off corner at a fork (see ShortcutDef.cutCorners). */
+  corner?: boolean;
 }
 
 export interface Track extends Path {
@@ -224,6 +233,8 @@ export interface Track extends Path {
   /** Which barrier runs around the outside of the loop. */
   outerWall: "left" | "right";
   shortcuts: Shortcut[];
+  /** Outlines of the cut-off corners: drivable, though outside every corridor. */
+  cutCorners: Vec2[][];
   props: PlacedProp[];
   /** Per main sample: lateral ranges [min, max] taken by islands (null if free). */
   blocked: ([number, number][] | null)[];
@@ -510,6 +521,78 @@ function cutLine(line: Vec2[], closed: boolean, cut: (p: Vec2) => boolean): Vec2
   return runs.filter((r) => r.length >= 2);
 }
 
+/** A cut-off corner is at least this wide, so a barrier piece fits right behind it. */
+const BLUNT_END = 3.2;
+
+/** Takes `d` metres off the end of a run. Returns the piece taken off, from the new end to the old one. */
+function trimEnd(points: Vec2[], d: number): Vec2[] {
+  const off = [points[points.length - 1]];
+  let left = d;
+  while (points.length > 1) {
+    const a = points[points.length - 2];
+    const b = points.pop()!;
+    const l = dhypot(b.x - a.x, b.y - a.y);
+    if (l > left) {
+      const p = { x: b.x + ((a.x - b.x) * left) / l, y: b.y + ((a.y - b.y) * left) / l };
+      points.push(p);
+      off.unshift(p);
+      break;
+    }
+    left -= l;
+    off.unshift(a);
+  }
+  return off;
+}
+
+/** Cuts off the corner where barrier runs `a` and `b` meet, if they do. Returns the piece across and the outline cut off. */
+function cutCorner(a: WallRun, b: WallRun, d: number): { across: WallRun; outline: Vec2[] } | null {
+  for (const aStart of [false, true])
+    for (const bStart of [false, true]) {
+      const tip = a.points[aStart ? 0 : a.points.length - 1];
+      const other = b.points[bStart ? 0 : b.points.length - 1];
+      if (dhypot(tip.x - other.x, tip.y - other.y) > 0.5) continue;
+      const trim = (run: WallRun, start: boolean, metres = d) => {
+        if (start) run.points.reverse();
+        const off = trimEnd(run.points, metres);
+        if (start) run.points.reverse();
+        return off;
+      };
+      let offA = trim(a, aStart);
+      let offB = trim(b, bStart);
+      let p = offA[0];
+      let q = offB[0];
+      while (dhypot(p.x - q.x, p.y - q.y) < BLUNT_END && a.points.length > 2 && b.points.length > 2) {
+        const moreA = trim(a, aStart, 0.25);
+        const moreB = trim(b, bStart, 0.25);
+        offA = [...moreA, ...offA.slice(1)];
+        offB = [...moreB, ...offB.slice(1)];
+        p = offA[0];
+        q = offB[0];
+      }
+      const outline = [...offA, ...offB.reverse()];
+      // The road is where the tip was: always to the right of the new piece.
+      if ((q.x - p.x) * (tip.y - p.y) - (q.y - p.y) * (tip.x - p.x) > 0) [p, q] = [q, p];
+      return { across: { points: [p, q], closed: false, outwardLeft: true, outer: false, corner: true }, outline };
+    }
+  return null;
+}
+
+/** Distance from a point to the outline of a polygon, negative inside it. */
+function polygonClearance(poly: Vec2[], x: number, y: number): number {
+  let best = Infinity;
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[j];
+    const b = poly[i];
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const u = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, dhypot(x - a.x - dx * u, y - a.y - dy * u));
+    if (a.y > y !== b.y > y && x < a.x + (dx * (y - a.y)) / dy) inside = !inside;
+  }
+  return inside ? -best : best;
+}
+
 function offsetLine(p: Path, side: 1 | -1): Vec2[] {
   const out: Vec2[] = [];
   for (let i = 0; i < p.count; i++) {
@@ -588,6 +671,8 @@ export function buildTrack(def: TrackDef): Track {
       wallRuns.push({ points: pts, closed: !cutAny, outwardLeft: left, outer });
     }
   }
+  const mainRuns = wallRuns.slice();
+  const cutCorners: Vec2[][] = [];
   for (const sc of shortcuts) {
     const inMain = (p: Vec2) => insideCorridor(main, p.x, p.y, -0.05);
     const others = (p: Vec2) => shortcuts.some((o) => o !== sc && insideCorridor(o, p.x, p.y));
@@ -596,7 +681,18 @@ export function buildTrack(def: TrackDef): Track {
       [offsetLine(sc, -1), false],
     ] as const) {
       for (const pts of cutLine(line, false, (p) => inMain(p) || others(p))) {
-        wallRuns.push({ points: pts, closed: false, outwardLeft: left, outer: false });
+        const run: WallRun = { points: pts, closed: false, outwardLeft: left, outer: false };
+        wallRuns.push(run);
+        if (!sc.def.cutCorners) continue;
+        for (const m of mainRuns) {
+          // One corner at each end of the side road.
+          for (let k = 0; k < 2 && !m.closed; k++) {
+            const c = cutCorner(m, run, sc.def.cutCorners);
+            if (!c) break;
+            wallRuns.push(c.across);
+            cutCorners.push(c.outline);
+          }
+        }
       }
     }
   }
@@ -649,6 +745,7 @@ export function buildTrack(def: TrackDef): Track {
     rightWall,
     outerWall,
     shortcuts,
+    cutCorners,
     props: [],
     blocked: new Array(count).fill(null),
     islands: [],
@@ -728,7 +825,7 @@ export function distanceToCentreline(t: Track, x: number, y: number): number {
 
 /**
  * How far a point is from the drivable area (road + runoff of the main loop
- * and all side roads). Negative = inside it.
+ * and all side roads, cut-off corners included). Negative = inside it.
  */
 export function corridorClearance(t: Track, x: number, y: number): number {
   let best = Infinity;
@@ -736,6 +833,7 @@ export function corridorClearance(t: Track, x: number, y: number): number {
     const q = projectOnPath(p, x, y);
     best = Math.min(best, q.d - (p.hw[q.i] + p.ro[q.i]));
   }
+  for (const c of t.cutCorners) best = Math.min(best, polygonClearance(c, x, y));
   return best;
 }
 

@@ -295,13 +295,6 @@ button {
   margin-top: 3px;
 }
 
-.tt-hint {
-  flex-basis: 100%;
-  font-size: 13px;
-  color: var(--muted);
-  align-self: end;
-}
-
 .tt-summary {
   margin: 0 0 12px;
   line-height: 1.5;
@@ -321,23 +314,6 @@ button {
 }
 
 /* Mode and difficulty side by side; wraps only when there is no room. */
-.options {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 0 24px;
-}
-
-/* Phones: slimmer buttons so both still fit in one row. */
-@media (max-width: 420px) {
-  .options {
-    gap: 0 12px;
-  }
-  .options .seg button {
-    padding: 7px 9px;
-  }
-}
-
 .paints {
   display: flex;
   gap: 6px;
@@ -954,33 +930,33 @@ html.touch .hud.half .hud-view span {
   display: none;
 }
 
-/* The button in the menu. */
+/* The card in the menu. */
+.duel-box {
+  position: relative;
+  display: flex;
+}
+
 @media not all and (min-width: 1000px) and (min-height: 560px) and (orientation: landscape) {
-  .menu-start .duel-box {
+  .duel-box {
     display: none;
   }
 }
 
-.duel-box {
-  position: relative;
-  display: flex;
-  /* Starts from the padding and border of a button, so it ends up as wide as "Online". */
-  flex: 1 1 34px;
-}
-
-.duel-box.off .duel-btn {
+.duel-box.off .kind-card {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
-.duel-box.off .duel-btn:active {
+.duel-box.off .kind-card:active {
   transform: none;
   box-shadow: 0 4px 0 var(--ink);
 }
 
-/* Why the button is greyed out. */
+/* Why the card is greyed out. */
 .duel-tip {
   position: absolute;
+  /* Above the sticky header. */
+  z-index: 4;
   left: 50%;
   bottom: calc(100% + 12px);
   width: 250px;
@@ -1007,7 +983,7 @@ html.touch .hud.half .hud-view span {
 }
 
 .duel-box.off.show .duel-tip,
-.duel-box.off .duel-btn:focus-visible + .duel-tip {
+.duel-box.off .kind-card:focus-visible + .duel-tip {
   visibility: visible;
 }
 
@@ -1802,6 +1778,11 @@ html.touch .hud.half .hud-view span {
   margin: 6px 0 10px;
 }
 
+.menu-step {
+  margin: 6px 0 10px;
+  font-weight: 800;
+}
+
 .menu-head .xp-meter {
   gap: 10px;
 }
@@ -1843,7 +1824,9 @@ html.touch .hud.half .hud-view span {
   position: sticky;
   bottom: 0;
   z-index: 3;
-  margin: 12px -24px 0;
+  display: flex;
+  gap: 10px;
+  margin: 16px -24px 0;
   padding: 12px 24px 16px;
   background: rgba(255, 250, 240, 0.86);
   backdrop-filter: blur(10px);
@@ -1852,7 +1835,84 @@ html.touch .hud.half .hud-view span {
 }
 
 .menu-start .btn.big {
+  flex: 1;
   margin-top: 0;
+}
+
+/* The next step gets more room than the way back. */
+.menu-start .btn.primary {
+  flex: 2;
+}
+
+/* "Lokales Rennen" and "Online" are the same size. */
+.menu-start.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 600px) {
+  .menu-start.pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+.menu-shortcuts {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+/* What to drive: one card each, side by side or below each other. */
+.kinds {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.kind-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 14px;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 0 var(--ink);
+  text-align: left;
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
+}
+
+.kind-card:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.kind-card:focus-visible {
+  outline: 3px solid #2d6cdf;
+  outline-offset: 2px;
+}
+
+.kind-card b {
+  font-size: 19px;
+  font-style: italic;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.kind-card span {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+@media (max-width: 520px) {
+  .kinds {
+    grid-auto-flow: row;
+  }
 }
 
 /* Rows of cards that scroll sideways. */
@@ -2046,6 +2106,10 @@ html.touch .hud.half .hud-view span {
   }
   html.touch .menu-head .xp-meter {
     margin-top: 8px;
+  }
+  /* In the steps the cards need the room more than the title. */
+  html.touch .menu-step:not(.hidden) + .xp-meter {
+    display: none;
   }
   html.touch .menu-start {
     padding-block: 8px 10px;
@@ -2252,19 +2316,6 @@ html.touch .hud.half .hud-view span {
 }
 
 /* ---------- Online ---------- */
-
-.menu-start {
-  display: flex;
-  gap: 10px;
-}
-
-.menu-start .btn.big {
-  flex: 1;
-}
-
-.menu-start .btn.primary {
-  flex: 3;
-}
 
 .join-form {
   grid-template-columns: 1fr auto;

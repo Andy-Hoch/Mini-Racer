@@ -1,5 +1,6 @@
 import { connectedPads } from "../gamepad";
-import { DEFAULT_PREFS, getPrefs, VIEW_LABELS, ZOOM_RANGE, zoomOf } from "../prefs";
+import { DEFAULT_PREFS, getPrefs, VIEW_LABELS, ZOOM_RANGE, zoomOf, type ViewMode } from "../prefs";
+import { segmented } from "./dialog";
 import { el } from "./format";
 
 /** One line per controller: its name, pressed buttons and stick positions. */
@@ -35,25 +36,22 @@ function padGuide(): HTMLElement {
 
 /**
  * Small settings page over the menu. The camera of the race running behind
- * the menu follows the slider live, so you see the effect right away.
+ * the menu follows view and slider live, so you see the effect right away.
  */
-export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void, onClose: () => void): void {
+export function showSettings(root: HTMLElement, setView: (view: ViewMode) => void, setZoom: (zoom: number) => void, onClose: () => void): void {
   const screen = el("div", "screen settings");
   const panel = el("div", "panel narrow");
   panel.append(el("h2", "", "Einstellungen"));
 
   // Each view has its own distance; the one you see is the one you change.
-  const { view } = getPrefs();
+  let { view } = getPrefs();
   const field = el("div", "field");
-  const label = el("label", "field-label", `Kamera-Abstand (${VIEW_LABELS[view]})`);
+  const label = el("label", "field-label");
   label.htmlFor = "set-zoom";
   const slider = el("input", "range");
   slider.type = "range";
   slider.id = "set-zoom";
-  slider.min = String(ZOOM_RANGE[view].min);
-  slider.max = String(ZOOM_RANGE[view].max);
   slider.step = "0.01";
-  slider.value = String(zoomOf(view));
   const ends = el("div", "range-ends", "<span>Nah</span><span>Weit</span>");
   const value = el("span");
   const hint = el("div", "hint");
@@ -71,7 +69,19 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
     setZoom(Number(slider.value));
     show();
   };
-  show();
+  const showView = () => {
+    label.textContent = `Kamera-Abstand (${VIEW_LABELS[view]})`;
+    slider.min = String(ZOOM_RANGE[view].min);
+    slider.max = String(ZOOM_RANGE[view].max);
+    slider.value = String(zoomOf(view));
+    show();
+  };
+  showView();
+  const views = segmented<ViewMode>("Ansicht", (Object.keys(VIEW_LABELS) as ViewMode[]).map((v) => [v, VIEW_LABELS[v]] as [ViewMode, string]), view, (v) => {
+    view = v;
+    setView(v);
+    showView();
+  });
   field.append(label, slider, ends, hint);
 
   const row = el("div", "btn-row");
@@ -120,7 +130,7 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
     watching = requestAnimationFrame(watch);
   };
   watch();
-  panel.append(field, pads, row);
+  panel.append(views, field, pads, row);
   screen.append(panel);
   root.append(screen);
   slider.focus();

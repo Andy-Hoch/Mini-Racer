@@ -61,7 +61,7 @@ export function showLeaderboard(root: HTMLElement, startTrack: string, onRace: (
       hint.textContent = !entries.length
         ? "Hier ist noch niemand eine Runde gefahren."
         : trackUnlocked(trackId)
-          ? "„Geist“ startet ein Zeitfahren gegen diese Runde, mit deinem gewählten Auto."
+          ? "„Geist“ startet ein Zeitfahren gegen diese Runde, mit deinem zuletzt gewählten Auto."
           : "Diese Strecke ist bei dir noch gesperrt.";
     } catch (e) {
       if (turn !== asked) return;

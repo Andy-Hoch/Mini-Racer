@@ -62,7 +62,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 | ← → | Auto drehen (Zusammenstöße drehen nur leicht mit) |
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
-| C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und auf der Startseite) |
+| C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und ⚙ auf der Startseite) |
 | Esc | Pause (online: Menü, das Rennen läuft weiter) |
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren (nur mit `npm run dev`) |
@@ -101,9 +101,11 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 
 ## Spielmodi und Rennfeeling
 
+Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
+
 - **Rennen:** immer 4 Runden mit 6 Fahrern, also du gegen 5 Computergegner. Die Gegner überholen innen oder außen, verteidigen ihre Linie vor Kurven und verbremsen sich ab und zu.
 - **Zeitfahren:** allein, beliebig viele Runden. Deine beste Runde fährt als durchsichtiger Geist mit. Beenden mit Esc.
-- **Duell:** Zwei Spieler an einem geteilten Bildschirm, 4 Runden ohne Computergegner. Links fährt man mit WASD (zurück auf die Strecke: R), rechts mit den Pfeiltasten (Enter), oder beide mit Controllern. Es gelten Auto, Tuning und Strecke aus dem Menü, für beide gleich. Bei jeder Revanche tauschen die Startplätze. Münzen, EP und Rekorde gibt es nicht, dafür braucht das Duell keinen Server. Der Knopf erscheint ab 1000 × 560 Pixeln im Querformat. Ohne Controller und Tastatur, zum Beispiel am iPad, ist er ausgegraut und sagt beim Darüberfahren oder Antippen, was fehlt. Browser melden beides erst nach dem ersten Tastendruck. Code: `apps/client/src/duel.ts`.
+- **Duell:** Zwei Spieler an einem geteilten Bildschirm, 4 Runden ohne Computergegner. Links fährt man mit WASD (zurück auf die Strecke: R), rechts mit den Pfeiltasten (Enter), oder beide mit Controllern. Auto, Tuning und Strecke sind für beide gleich. Bei jeder Revanche tauschen die Startplätze. Münzen, EP und Rekorde gibt es nicht, dafür braucht das Duell keinen Server. Die Auswahl erscheint ab 1000 × 560 Pixeln im Querformat. Ohne Controller und Tastatur, zum Beispiel am iPad, ist sie ausgegraut und sagt beim Darüberfahren oder Antippen, was fehlt. Browser melden beides erst nach dem ersten Tastendruck. Code: `apps/client/src/duel.ts`.
 - **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Über **Bestenliste** siehst du die schnellsten Fahrer je Strecke, nach Auto gefiltert, und kannst gegen ihren Geist antreten.
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
 - **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.

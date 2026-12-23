@@ -1,20 +1,12 @@
-import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
+import { CARS, TRACKS, type Reward, type World } from "@mini-racer/sim";
 import { DUEL_SIDES, type Duel } from "../duel";
-import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
-import { connectedPads } from "../gamepad";
-import { hasKeyboard } from "../input";
-import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
-import { getTrackRecord } from "../records";
-import { ACCOUNTS } from "../features";
+import { DIFFICULTY, type RaceSettings } from "../game";
 import { OfflineError } from "../net/api";
-import { getProfile, onProfileChange, owns, paintOf, SETTINGS_KEY, syncPreferences, trackUnlocked, tuningOf } from "../profile";
+import { getProfile, owns, SETTINGS_KEY, syncPreferences, trackUnlocked } from "../profile";
 import { coinChip, formatCoins } from "./garage";
-import { getTrack } from "../tracks";
 import { button } from "./dialog";
 import { el, esc, formatTime, hex } from "./format";
-import { drawTrackPreview } from "./trackPreview";
-import { cachedThumb, renderThumbs } from "../render/carThumbs";
-import { xpBlock, xpMeter, type XpGain } from "./progress";
+import { xpBlock, type XpGain } from "./progress";
 
 export function loadSettings(): RaceSettings {
   const fallback: RaceSettings = {
@@ -46,333 +38,6 @@ export function saveSettings(s: RaceSettings): void {
     /* private mode etc. */
   }
   syncPreferences();
-}
-
-function segmented<T extends string | number>(
-  label: string,
-  options: [T, string][],
-  value: T,
-  onChange: (v: T) => void,
-): HTMLElement {
-  const wrap = el("div", "field");
-  wrap.append(el("div", "field-label", label));
-  const row = el("div", "seg");
-  for (const [v, text] of options) {
-    const b = el("button", v === value ? "active" : "", text);
-    b.type = "button";
-    b.onclick = () => {
-      row.querySelectorAll("button").forEach((x) => x.classList.remove("active"));
-      b.classList.add("active");
-      onChange(v);
-    };
-    row.append(b);
-  }
-  wrap.append(row);
-  return wrap;
-}
-
-/** A horizontal row of cards that scrolls sideways, with arrow buttons on desktop. */
-function rail(className: string): { wrap: HTMLElement; row: HTMLElement } {
-  const wrap = el("div", "rail-wrap");
-  const row = el("div", `rail ${className}`);
-  const arrow = (dir: -1 | 1) => {
-    const b = el("button", `rail-arrow ${dir < 0 ? "prev" : "next"}`, dir < 0 ? "‹" : "›");
-    b.type = "button";
-    b.tabIndex = -1;
-    b.setAttribute("aria-hidden", "true");
-    b.onclick = () => row.scrollBy({ left: dir * row.clientWidth * 0.8, behavior: "smooth" });
-    return b;
-  };
-  wrap.append(arrow(-1), row, arrow(1));
-  return { wrap, row };
-}
-
-/** Scrolls a rail so the chosen card is in view (without moving the page). */
-function revealIn(row: HTMLElement, card: HTMLElement | null): void {
-  if (!card) return;
-  const left = card.offsetLeft - (row.clientWidth - card.offsetWidth) / 2;
-  row.scrollLeft = Math.max(0, left);
-}
-
-export interface MenuActions {
-  /** False when the race could not start: the menu stays. */
-  onStart: (s: RaceSettings) => Promise<boolean>;
-  onGarage: (carId: string) => void;
-  onSettings: () => void;
-  onView: (view: ViewMode) => void;
-  onAccount: () => void;
-  onOnline: () => void;
-  /** Two drivers at this screen, with the car and track picked in the menu. */
-  onDuel: (s: RaceSettings) => void;
-  onLeaderboard: (trackId: string, carId: string) => void;
-}
-
-/** The start page. Returns a function that closes it. */
-export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onOnline, onDuel, onLeaderboard }: MenuActions): () => void {
-  const s = loadSettings();
-  const screen = el("div", "screen menu");
-  const panel = el("div", "panel menu-panel");
-
-  // Header, stays at the top while scrolling.
-  const head = el("header", "menu-head");
-  const top = el("div", "menu-top");
-  const gear = el("button", "icon-btn", "⚙");
-  gear.type = "button";
-  gear.title = "Einstellungen";
-  gear.setAttribute("aria-label", "Einstellungen");
-  gear.onclick = () => onSettings();
-  const status = el("div", "menu-status");
-  const coins = el("div");
-  const account = el("button", "account-btn");
-  account.type = "button";
-  account.title = ACCOUNTS ? "Dein Konto" : "Name ändern";
-  account.onclick = () => onAccount();
-  status.append(coins, account, gear);
-  top.append(el("h1", "logo", "Mini<span>-</span>Racer"), status);
-  head.append(top, el("p", "tagline", "Driften, rempeln, gewinnen: von oben oder direkt hinter deinem Auto."));
-  let meter: HTMLElement = el("div");
-  head.append(meter);
-  const renderHead = () => {
-    const p = getProfile();
-    coins.innerHTML = coinChip(p.coins, "big");
-    account.innerHTML = `<span>${esc(p.name)}</span>${p.username || !ACCOUNTS ? "" : "<small>Gast</small>"}`;
-    const next = xpMeter(p.xp);
-    meter.replaceWith(next);
-    meter = next;
-  };
-  renderHead();
-  panel.append(head);
-
-  const openGarage = (carId: string) => {
-    saveSettings(s);
-    close();
-    onGarage(carId);
-  };
-
-  // Cars: one row, the car itself as a picture, "Tuning" or "Kaufen" below.
-  panel.append(el("div", "field-label spaced", "Auto"));
-  const carRail = rail("cars");
-  const renderCars = () => {
-    carRail.row.innerHTML = "";
-    const requests = CARS.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: owns(c.id) }));
-    const imgs: HTMLImageElement[] = [];
-    CARS.forEach((c, i) => {
-      const mine = owns(c.id);
-      const card = el("div", `car-card${c.id === s.carId ? " active" : ""}${mine ? "" : " locked"}`);
-      const pick = el("button", "car-pick");
-      pick.type = "button";
-      pick.setAttribute("aria-pressed", String(c.id === s.carId));
-      const img = el("img", "car-thumb");
-      img.alt = c.name;
-      img.width = 160;
-      img.height = 100;
-      const ready = cachedThumb(requests[i]);
-      if (ready) img.src = ready;
-      imgs.push(img);
-      pick.append(img, el("b", "car-name", c.name));
-      pick.onclick = () => {
-        if (!mine) {
-          openGarage(c.id);
-          return;
-        }
-        s.carId = c.id;
-        carRail.row.querySelectorAll(".car-card").forEach((x, k) => {
-          x.classList.toggle("active", CARS[k].id === c.id);
-          x.querySelector(".car-pick")?.setAttribute("aria-pressed", String(CARS[k].id === c.id));
-        });
-      };
-      const action = el("button", `btn small${mine ? "" : " primary"}`, mine ? "Tuning" : `Kaufen · ${coinChip(c.price, "inline")}`);
-      action.type = "button";
-      action.onclick = () => openGarage(c.id);
-      card.append(pick, action);
-      carRail.row.append(card);
-    });
-    void renderThumbs(requests).then((urls) => {
-      urls.forEach((u, i) => {
-        if (u && !imgs[i].src) imgs[i].src = u;
-      });
-    });
-  };
-  panel.append(carRail.wrap);
-
-  // Tracks: one row of little maps, each in the style of its track.
-  const trackHead = el("div", "track-head", '<div class="field-label">Strecke</div>');
-  const board = el("button", "btn small", "🏆 Bestenliste");
-  board.type = "button";
-  board.onclick = () => onLeaderboard(s.trackId, s.carId);
-  trackHead.append(board);
-  panel.append(trackHead);
-  const trackRail = rail("tracks");
-  const renderTracks = () => {
-    trackRail.row.innerHTML = "";
-    for (const def of TRACKS) {
-      const open = trackUnlocked(def.id);
-      const card = el("button", `track${def.id === s.trackId ? " active" : ""}${open ? "" : " locked"}`);
-      card.type = "button";
-      card.setAttribute("aria-pressed", String(def.id === s.trackId));
-      if (!open) card.setAttribute("aria-disabled", "true");
-      const t = getTrack(def.id);
-      const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
-      const cv = el("canvas", "track-map");
-      cv.width = 440;
-      cv.height = 280;
-      drawTrackPreview(cv, t);
-      const rec = getTrackRecord(def.id);
-      const recText = !open
-        ? `<div class="track-lock">🔒 Frei ab ${formatCoins(trackUnlockXp(def.id))} EP</div>`
-        : rec
-          ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
-          : `<div class="track-record">Noch kein Rekord</div>`;
-      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${recText}`);
-      card.title = def.description;
-      card.append(cv, info);
-      card.onclick = () => {
-        if (!open) {
-          card.classList.remove("nope");
-          void card.offsetWidth;
-          card.classList.add("nope");
-          return;
-        }
-        s.trackId = def.id;
-        trackRail.row.querySelectorAll(".track").forEach((x, k) => {
-          x.classList.toggle("active", TRACKS[k].id === def.id);
-          x.setAttribute("aria-pressed", String(TRACKS[k].id === def.id));
-        });
-      };
-      trackRail.row.append(card);
-    }
-  };
-  renderTracks();
-  panel.append(trackRail.wrap);
-
-  const start = el("button", "btn primary big", "Rennen starten");
-  start.type = "button";
-  const raceOnly = [
-    segmented<Difficulty>(
-      "Schwierigkeit",
-      (Object.keys(DIFFICULTY) as Difficulty[]).map((d) => [d, DIFFICULTY[d].label] as [Difficulty, string]),
-      s.difficulty,
-      (v) => (s.difficulty = v),
-    ),
-  ];
-  const ttHint = el(
-    "div",
-    "field tt-hint",
-    "Allein auf der Strecke, so viele Runden du willst. Deine beste Runde fährt als Geist mit. Beenden mit <b class='keys-only'>Esc</b><b class='touch-only'>Pause</b>.",
-  );
-  const applyMode = () => {
-    const tt = s.mode === "timeTrial";
-    for (const f of raceOnly) f.classList.toggle("hidden", tt);
-    ttHint.classList.toggle("hidden", !tt);
-    start.textContent = tt ? "Zeitfahren starten" : "Rennen starten";
-  };
-  const opts = el("div", "options");
-  opts.append(
-    segmented<GameMode>(
-      "Modus",
-      [
-        ["race", "Rennen"],
-        ["timeTrial", "Zeitfahren"],
-      ],
-      s.mode,
-      (v) => {
-        s.mode = v;
-        applyMode();
-      },
-    ),
-    ...raceOnly,
-    segmented<ViewMode>("Ansicht", (Object.keys(VIEW_LABELS) as ViewMode[]).map((v) => [v, VIEW_LABELS[v]] as [ViewMode, string]), getPrefs().view, onView),
-    ttHint,
-  );
-  panel.append(opts);
-  applyMode();
-  const go = async () => {
-    if (start.disabled) return;
-    saveSettings(s);
-    start.disabled = true;
-    if (await onStart({ ...s })) close();
-    else start.disabled = false;
-  };
-  start.onclick = () => void go();
-  panel.append(
-    el(
-      "div",
-      "controls keys-only",
-      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause · Mausrad: Zoom",
-    ),
-  );
-  panel.append(
-    el("div", "controls touch-only", "Links lenken · rechts <b>Gas</b> und <b>Bremse</b> · Daumen in die Mitte: beides zugleich, für lange Drifts"),
-  );
-  // Start button, stays at the bottom while scrolling.
-  const foot = el("div", "menu-start");
-  const online = el("button", "btn big", "Online");
-  online.type = "button";
-  online.title = "Mit Freunden fahren";
-  online.onclick = () => {
-    saveSettings(s);
-    onOnline();
-  };
-  // The stylesheet hides it where half a screen would be too small.
-  const duel = el("button", "btn big duel-btn", "Duell");
-  duel.type = "button";
-  // Greyed out it still takes hover, focus and taps, so everybody finds out why.
-  const duelTip = el("div", "duel-tip", "Fürs Duell brauchst du einen Controller oder eine Tastatur. Schon verbunden? Dann drücke darauf eine Taste.");
-  duelTip.id = "duel-tip";
-  duelTip.setAttribute("role", "tooltip");
-  const duelBox = el("div", "duel-box");
-  duelBox.append(duel, duelTip);
-  const canDuel = () => hasKeyboard() || connectedPads().length > 0;
-  const updateDuel = () => {
-    const ready = canDuel();
-    duelBox.classList.toggle("off", !ready);
-    if (ready) duelBox.classList.remove("show");
-    duel.title = ready ? "Zu zweit an diesem Bildschirm" : "";
-    duel.setAttribute("aria-disabled", String(!ready));
-    if (ready) duel.removeAttribute("aria-describedby");
-    else duel.setAttribute("aria-describedby", duelTip.id);
-  };
-  updateDuel();
-  const DUEL_EVENTS = ["gamepadconnected", "gamepaddisconnected", "keydown"];
-  for (const e of DUEL_EVENTS) window.addEventListener(e, updateDuel);
-  duel.onblur = () => duelBox.classList.remove("show");
-  duel.onclick = () => {
-    updateDuel();
-    if (!canDuel()) {
-      // Fingers cannot hover.
-      duelBox.classList.toggle("show");
-      return;
-    }
-    saveSettings(s);
-    onDuel({ ...s });
-  };
-  foot.append(start, duelBox, online);
-  panel.append(foot);
-
-  renderCars();
-  screen.append(panel);
-  root.append(screen);
-  revealIn(carRail.row, carRail.row.querySelector(".car-card.active"));
-  revealIn(trackRail.row, trackRail.row.querySelector(".track.active"));
-  const onKey = (e: KeyboardEvent) => {
-    // Enter starts, unless a dialog (settings) is open on top of the menu.
-    if (e.code === "Enter" && !root.querySelector(".screen.settings") && !(e.target instanceof HTMLButtonElement)) void go();
-  };
-  window.addEventListener("keydown", onKey);
-  // A late answer of the server (a run sent afterwards) or a new name.
-  const unsubscribe = onProfileChange(() => {
-    renderHead();
-    renderCars();
-    renderTracks();
-  });
-  function close() {
-    unsubscribe();
-    for (const e of DUEL_EVENTS) window.removeEventListener(e, updateDuel);
-    window.removeEventListener("keydown", onKey);
-    screen.remove();
-  }
-  start.focus({ preventScroll: true });
-  return close;
 }
 
 /** Focus for the Enter key. On phones without scrolling down to the button: the result comes first. */
@@ -439,6 +104,8 @@ export function showResults(
   onAgain: () => void,
   onMenu: () => void,
   labels = { again: "Nochmal", menu: "Menü", unfinished: "noch unterwegs" },
+  /** To the newly unlocked track, which is picked by then. Without it the button leads to `onMenu`. */
+  onTrack?: () => void,
 ): () => void {
   const screen = el("div", "screen results");
   const panel = el("div", "panel narrow");
@@ -465,7 +132,9 @@ export function showResults(
     const st = loadSettings();
     st.trackId = trackId;
     saveSettings(st);
-    menu.click();
+    if (!onTrack) return menu.click();
+    close();
+    onTrack();
   });
   if (xb) panel.append(xb);
 
@@ -527,6 +196,8 @@ export function showTimeTrialResults(
   earned: Earned,
   onAgain: () => void,
   onMenu: () => void,
+  /** To the newly unlocked track, which is picked by then. */
+  onTrack?: () => void,
 ): void {
   const screen = el("div", "screen results");
   const panel = el("div", "panel narrow");
@@ -558,7 +229,9 @@ export function showTimeTrialResults(
     const st = loadSettings();
     st.trackId = trackId;
     saveSettings(st);
-    menu.click();
+    if (!onTrack) return menu.click();
+    close();
+    onTrack();
   });
   if (xb) panel.append(xb);
 

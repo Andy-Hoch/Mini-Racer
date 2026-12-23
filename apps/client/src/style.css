@@ -1852,6 +1852,15 @@ html.touch .hud.half .hud-view span {
   }
 }
 
+.gift {
+  margin-top: 14px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 2px dashed #c8102e;
+  border-radius: 10px;
+  font-size: 14px;
+  text-align: center;
+}
 .menu-shortcuts {
   display: flex;
   justify-content: center;

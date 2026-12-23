@@ -1,6 +1,7 @@
 import {
   CARS,
   carById,
+  isChristmas,
   MAX_TUNING_LEVEL,
   PAINT_COLORS,
   PAINT_NAMES,
@@ -224,6 +225,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
     );
     if (!mine) {
       detail.append(el("div", "hint", "Neue Autos kommen grundiert und werden beim Kauf in einer zufälligen Farbe lackiert."));
+      if (isChristmas()) detail.append(el("div", "hint", "🎁 Bis zum 26. Dezember kannst du dieses Auto auch ohne Kauf fahren. Tunen und lackieren geht erst, wenn es dir gehört."));
       return;
     }
     detail.append(tabs());

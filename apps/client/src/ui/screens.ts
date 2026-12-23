@@ -2,7 +2,7 @@ import { CARS, TRACKS, type Reward, type World } from "@mini-racer/sim";
 import { DUEL_SIDES, type Duel } from "../duel";
 import { DIFFICULTY, type RaceSettings } from "../game";
 import { OfflineError } from "../net/api";
-import { getProfile, owns, SETTINGS_KEY, syncPreferences, trackUnlocked } from "../profile";
+import { canDrive, getProfile, SETTINGS_KEY, syncPreferences, trackUnlocked } from "../profile";
 import { coinChip, formatCoins } from "./garage";
 import { button } from "./dialog";
 import { el, esc, formatTime, hex } from "./format";
@@ -20,7 +20,7 @@ export function loadSettings(): RaceSettings {
     if (!raw) return fallback;
     const { mode, trackId, carId, difficulty } = { ...fallback, ...(JSON.parse(raw) as Partial<RaceSettings>) };
     const s = { mode, trackId, carId, difficulty };
-    if (!CARS.some((c) => c.id === s.carId) || !owns(s.carId)) s.carId = fallback.carId;
+    if (!CARS.some((c) => c.id === s.carId) || !canDrive(s.carId)) s.carId = fallback.carId;
     if (!TRACKS.some((t) => t.id === s.trackId) || !trackUnlocked(s.trackId)) s.trackId = fallback.trackId;
     if (s.mode !== "race" && s.mode !== "timeTrial") s.mode = "race";
     // "Leicht" is gone; old saves fall back to Normal.

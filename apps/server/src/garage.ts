@@ -1,4 +1,4 @@
-import { CARS, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
+import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -32,6 +32,14 @@ export class Garage {
       | { tuning: string; max_tuning: string; paint: number }
       | undefined;
     return row ? { tuning: JSON.parse(row.tuning) as CarTuning, maxTuning: { ...NO_TUNING, ...(JSON.parse(row.max_tuning) as CarTuning) }, paint: row.paint } : null;
+  }
+
+  /** What the player may race with: their own cars, at Christmas also all others as they leave the factory. */
+  drivable(userId: number, carId: string): { tuning: CarTuning; paint: number } | null {
+    const own = this.car(userId, carId);
+    if (own || !isChristmas()) return own;
+    const car = CARS.find((c) => c.id === carId);
+    return car ? { tuning: { ...NO_TUNING }, paint: car.defaultColor } : null;
   }
 
   /** Fits the parts in `target` and an optional repaint, all or nothing. Only levels never paid for before cost something. */

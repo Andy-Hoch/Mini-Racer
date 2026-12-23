@@ -68,6 +68,7 @@ export class CarView {
   makeCutaway(): void {
     // Own copies: all cars share glass and rubber, and the player's car has to stay whole.
     const copies = new Map<THREE.Material, THREE.Material>();
+    this.swaps = [];
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
@@ -75,10 +76,17 @@ export class CarView {
       let c = copies.get(src);
       if (!c) copies.set(src, (c = src.clone()));
       m.material = c;
+      this.swaps.push({ mesh: m, whole: src, open: c });
     });
     this.ownMats.push(...copies.values());
     makeCutaway(this.group);
   }
+
+  /** Split screen: after `makeCutaway`, whether the car may open up in the picture drawn next. */
+  setCutaway(on: boolean): void {
+    for (const s of this.swaps) s.mesh.material = on ? s.open : s.whole;
+  }
+  private swaps: { mesh: THREE.Mesh; whole: THREE.Material; open: THREE.Material }[] = [];
 
   /** Materials made for this car alone, freed with it. */
   private ownMats: THREE.Material[] = [];

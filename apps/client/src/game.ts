@@ -34,9 +34,11 @@ import { Skidmarks } from "./render/skidmarks";
 import { TrackView } from "./render/trackView";
 import { WindLines } from "./render/windLines";
 import { getTrack } from "./tracks";
-import { Keyboard } from "./input";
+import { Duel, type DuelSetup } from "./duel";
+import { Gamepads } from "./gamepad";
+import { Keyboard, type KeySet } from "./input";
 import { mergeInputs, TouchControls } from "./touch";
-import { Hud } from "./ui/hud";
+import { Hud, type HudActions } from "./ui/hud";
 import type { OnlineRace } from "./net/onlineRace";
 import { NameTags } from "./render/nameTags";
 import type { Run } from "./runs";
@@ -58,24 +60,52 @@ export interface RaceSettings {
   difficulty: Difficulty;
 }
 
+/** One driver in front of the screen: whom they drive, their cameras and their display. */
+class Seat {
+  playerId = -1;
+  /** Both cameras follow all the time, so switching the view is instant. */
+  readonly cam = new FollowCamera();
+  readonly chase = new ChaseCamera();
+  readonly hud: Hud;
+  /** Wants to be put back on the track in the next tick. */
+  reset = false;
+
+  constructor(ui: HTMLElement, touchPads: HTMLElement, actions: Omit<HudActions, "reset">, canReset: () => boolean) {
+    this.requestReset = () => {
+      if (canReset()) this.reset = true;
+    };
+    this.hud = new Hud(ui, touchPads, { ...actions, reset: this.requestReset });
+  }
+
+  /** R, Enter, the controller or the button on touch screens. */
+  readonly requestReset: () => void;
+
+  bump(strength: number): void {
+    this.cam.bump(strength);
+    this.chase.bump(strength);
+  }
+}
+
 export class Game {
   readonly keyboard = new Keyboard();
   private touch = new TouchControls();
+  private pads = new Gamepads();
   /** The player crossed the finish line; the race around them goes on for a moment. */
   onFinish: (() => void) | null = null;
   onRaceEnd: (() => void) | null = null;
+  onDuelEnd: ((duel: Duel) => void) | null = null;
   onPauseRequest: (() => void) | null = null;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
-  /** Both cameras follow all the time, so switching the view is instant. */
-  private cam = new FollowCamera();
-  private chase = new ChaseCamera();
+  /** The second one is only taken in a duel. */
+  private allSeats: [Seat, Seat];
+  /** Who is driving right now, from left to right. */
+  private seats: Seat[];
   private backdrop = new Backdrop();
   private view: ViewMode = "top";
   private sun: THREE.DirectionalLight;
   private hemi = new THREE.HemisphereLight(0xeaf6ff, 0x4a6b33, 1.6);
-  private hud: Hud;
 
   private track: Track | null = null;
   private trackView: TrackView | null = null;
@@ -85,7 +115,6 @@ export class Game {
 
   private world: World | null = null;
   private views: CarView[] = [];
-  private playerId = -1;
   private mode: "attract" | "race" = "attract";
   private paused = false;
   private acc = 0;
@@ -95,10 +124,11 @@ export class Game {
   /** The single-player run being driven and what was pressed in it. */
   private run: SoloRun | null = null;
   private log = new CommandLog();
+  /** The duel being driven. */
+  private duel: Duel | null = null;
   /** The online race being driven. */
   private online: OnlineRace | null = null;
   private tags = new NameTags();
-  private resetRequested = false;
   /** Development: something else than the keyboard drives (tests). */
   driver: ((world: World, playerId: number) => Command) | null = null;
 
@@ -133,25 +163,25 @@ export class Game {
     this.scene.add(this.skid.group, this.wind.mesh, this.backdrop.mesh, this.tags.group);
     this.scene.fog = this.backdrop.fog;
 
-    this.hud = new Hud(ui, this.touch.root, {
-      toggleView: () => this.toggleView(),
-      reset: () => this.resetPlayer(),
-      pause: () => this.requestPause(),
-    });
+    const actions = { toggleView: () => this.toggleView(), pause: () => this.requestPause() };
+    const canReset = () => this.mode === "race" && !this.paused;
+    this.allSeats = [new Seat(ui, this.touch.root, actions, canReset), new Seat(ui, document.createElement("div"), actions, canReset)];
+    this.seats = [this.allSeats[0]];
 
     window.addEventListener("resize", () => this.resize());
     this.resize();
 
-    this.keyboard.on("KeyR", () => this.resetPlayer());
+    this.keyboard.on("KeyR", () => this.seats[0].requestReset());
+    this.keyboard.on("Enter", () => this.seats[1]?.requestReset());
     this.keyboard.on("Escape", () => this.requestPause());
     this.keyboard.on("KeyC", () => {
       if (this.mode === "race" && !this.ended) this.toggleView();
     });
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    this.chase.calm = calm.matches;
-    calm.addEventListener("change", () => (this.chase.calm = calm.matches));
-    this.cam.zoom = zoomOf("top");
-    this.chase.zoom = zoomOf("chase");
+    const applyCalm = () => this.allSeats.forEach((s) => (s.chase.calm = calm.matches));
+    applyCalm();
+    calm.addEventListener("change", applyCalm);
+    this.applyZoom();
     this.setView(getPrefs().view);
     window.addEventListener(
       "wheel",
@@ -168,9 +198,15 @@ export class Game {
 
   /** Camera distance of the current view; remembered for next time. */
   setCameraZoom(zoom: number): void {
-    const p = setPrefs(this.view === "chase" ? { chaseZoom: zoom } : { cameraZoom: zoom });
-    this.cam.zoom = zoomOf("top", p);
-    this.chase.zoom = zoomOf("chase", p);
+    setPrefs(this.view === "chase" ? { chaseZoom: zoom } : { cameraZoom: zoom });
+    this.applyZoom();
+  }
+
+  private applyZoom(): void {
+    for (const s of this.allSeats) {
+      s.cam.zoom = zoomOf("top");
+      s.chase.zoom = zoomOf("chase");
+    }
   }
 
   /** Switches the camera. Purely visual: the simulation never knows about it. */
@@ -185,12 +221,7 @@ export class Game {
     sc.left = sc.bottom = -half;
     sc.right = sc.top = half;
     sc.updateProjectionMatrix();
-    this.hud.setView(this.view);
-  }
-
-  /** Puts the player back on the track (R or the button on touch screens). */
-  private resetPlayer(): void {
-    if (this.mode === "race" && !this.paused) this.resetRequested = true;
+    for (const s of this.allSeats) s.hud.setView(this.view);
   }
 
   private requestPause(): void {
@@ -227,18 +258,26 @@ export class Game {
     const ticks = Math.round(seconds / DT);
     for (let i = 0; i < ticks; i++) this.tick();
     this.acc = 0;
-    const f = this.world!.racers[this.focusId()];
-    this.cam.snap(f.state.x + f.state.vx * 0.5, f.state.y + f.state.vy * 0.5);
-    this.chase.cut();
+    for (const seat of this.seats) {
+      const f = this.world!.racers[this.focusId(seat)];
+      seat.cam.snap(f.state.x + f.state.vx * 0.5, f.state.y + f.state.vy * 0.5);
+      seat.chase.cut();
+    }
   }
 
   private resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.renderer.setSize(w, h, false);
-    this.cam.resize(w, h);
-    this.chase.resize(w, h);
+    this.width = w;
+    this.height = h;
+    for (const s of this.seats) {
+      s.cam.resize(w / this.seats.length, h);
+      s.chase.resize(w / this.seats.length, h);
+    }
   }
+  private width = 1;
+  private height = 1;
 
   private loadTrack(trackId: string): Track {
     if (this.track?.def.id === trackId) return this.track;
@@ -253,7 +292,8 @@ export class Game {
     this.scene.add(this.trackView.group, this.props.group);
     makeCutaway(this.trackView.group);
     makeCutaway(this.props.group);
-    this.chase.ceilings = findCeilings(this.track, this.props.group);
+    const ceilings = findCeilings(this.track, this.props.group);
+    for (const s of this.allSeats) s.chase.ceilings = ceilings;
     this.backdrop.setTheme(this.track.def.theme);
     this.skid.setTrack(this.track);
     const th = this.track.def.theme;
@@ -276,7 +316,8 @@ export class Game {
     this.renderer.toneMappingExposure = L.exp;
   }
 
-  private setWorld(world: World, playerId: number): void {
+  /** `playerIds`: who is driven here, from left to right. None behind the menu. */
+  private setWorld(world: World, ...playerIds: number[]): void {
     for (const v of this.views) {
       this.scene.remove(v.group);
       v.dispose();
@@ -288,7 +329,9 @@ export class Game {
       return v;
     });
     // A rival right behind you must not hide your car in the chase view.
-    if (playerId >= 0) this.views.forEach((v, i) => i !== playerId && v.makeCutaway());
+    // In a duel each car is the rival in one half of the screen.
+    const split = playerIds.length > 1;
+    if (playerIds.length) this.views.forEach((v, i) => (split || i !== playerIds[0]) && v.makeCutaway());
     if (this.ghostView) {
       this.scene.remove(this.ghostView.group);
       this.ghostView.dispose();
@@ -296,21 +339,37 @@ export class Game {
     }
     this.ghost = null;
     this.run = null;
+    this.duel = null;
     this.online = null;
     this.tags.clear();
     this.log = new CommandLog();
-    this.resetRequested = false;
     this.newRecord = false;
     this.world = world;
-    this.playerId = playerId;
     this.touch.release();
+    this.pads.clear();
     this.skid.clear();
     this.acc = 0;
     this.ended = false;
-    const focus = world.racers[Math.max(0, playerId)];
-    this.cam.snap(focus.state.x, focus.state.y);
-    this.chase.cut();
+    this.seats = split ? [...this.allSeats] : [this.allSeats[0]];
+    this.seats.forEach((seat, i) => {
+      seat.playerId = playerIds[i] ?? -1;
+      seat.reset = false;
+      seat.hud.setSide(split ? (i === 0 ? "left" : "right") : null);
+      const focus = world.racers[Math.max(0, seat.playerId)];
+      seat.cam.snap(focus.state.x, focus.state.y);
+      seat.chase.cut();
+    });
+    this.resize();
     this.attractFocus = { id: -1, until: 0 };
+  }
+
+  private showHud(on: boolean): void {
+    for (const s of this.allSeats) s.hud.show(on && this.seats.includes(s));
+  }
+
+  /** The same message for everybody at this screen. */
+  private announce(html: string, ms: number): void {
+    for (const s of this.seats) s.hud.message(html, ms);
   }
 
   /** Computer-only race running behind the menu. */
@@ -329,8 +388,8 @@ export class Game {
     this.mode = "attract";
     this.lastSettings = null;
     this.paused = false;
-    this.setWorld(world, -1);
-    this.hud.show(false);
+    this.setWorld(world);
+    this.showHud(false);
   }
 
   /** Starts a single-player run. `record` and `ghost`: the best lap so far. */
@@ -345,7 +404,19 @@ export class Game {
     this.ghost = ghost;
     this.rival = ghost && rival;
     this.ensureGhostView();
-    this.hud.show(true);
+    this.showHud(true);
+  }
+
+  /** Starts a duel on a split screen. */
+  startDuel(setup: DuelSetup): void {
+    const duel = new Duel(setup, this.loadTrack(setup.trackId));
+    this.lastSettings = null;
+    this.mode = "race";
+    this.paused = false;
+    this.setWorld(duel.world, ...duel.players);
+    this.duel = duel;
+    this.record = null;
+    this.showHud(true);
   }
 
   /** Starts an online race; the server decides when it is over. */
@@ -359,7 +430,7 @@ export class Game {
     this.online = race;
     entrants.forEach((e, i) => i !== you && this.tags.add(e.name, this.views[i].group));
     this.record = record;
-    this.hud.show(true);
+    this.showHud(true);
   }
 
   get inOnlineRace(): boolean {
@@ -384,7 +455,8 @@ export class Game {
   private onPlayerLap(final: boolean): void {
     const w = this.world!;
     const s = this.lastSettings!;
-    const me = w.racers[this.playerId];
+    const { hud, playerId } = this.seats[0];
+    const me = w.racers[playerId];
     const last = me.lapTimes[me.lapTimes.length - 1];
     const before = this.record;
     const isRecord = before === null || last < before;
@@ -408,7 +480,28 @@ export class Game {
     else if (last <= me.bestLap + 1e-9 && me.lapTimes.length > 1) sub = "<small>Schnellste Runde!</small>";
     if (final) return;
     const head = tt ? formatTime(last) : me.lap === w.totalLaps ? "Letzte Runde!" : `Runde ${me.lap}`;
-    this.hud.message(`${head}${sub}`, 1800);
+    hud.message(`${head}${sub}`, 1800);
+  }
+
+  private duelTick(duel: Duel): void {
+    if (duel.ended) return stepWorld(duel.world, {}, DT);
+    duel.step(this.readKeys(0), this.readKeys(1));
+    const w = duel.world;
+    for (const e of w.events) {
+      if (e.type === "go") this.announce('<div class="count go">LOS!</div>', 900);
+      const seat = this.seats.find((s) => s.playerId === e.racer);
+      if (!seat) continue;
+      const me = w.racers[seat.playerId];
+      if (e.type === "lap") {
+        const fastest = me.lapTimes.length > 1 && me.lapTimes[me.lapTimes.length - 1] <= me.bestLap;
+        seat.hud.message(`${me.lap === w.totalLaps ? "Letzte Runde!" : `Runde ${me.lap}`}${fastest ? "<small>Schnellste Runde!</small>" : ""}`, 1800);
+      }
+      if (e.type === "finish") seat.hud.message(w.finishOrder[0] === me.id ? "Sieg!" : "Ziel!<small>Platz 2</small>", 3000);
+    }
+    if (duel.ended) {
+      this.ended = true;
+      this.onDuelEnd?.(duel);
+    }
   }
 
   /** Stops simulating and rendering while a full-screen view (the workshop) covers the game. */
@@ -423,16 +516,37 @@ export class Game {
     this.last = performance.now();
   }
 
-  private readKeys(): Command {
-    const c = this.driver?.(this.world!, this.playerId) ?? encodeCommand(mergeInputs([this.keyboard.read(), this.touch.read()]), this.resetRequested);
-    this.resetRequested = false;
+  /** What a driver presses, on whatever they are holding. */
+  private readKeys(driver = 0): Command {
+    const seat = this.seats[driver];
+    const split = this.seats.length > 1;
+    const keys: KeySet = !split ? "all" : driver === 0 ? "wasd" : "arrows";
+    const inputs = [this.keyboard.read(keys), this.pads.read(driver)];
+    if (!split) inputs.push(this.touch.read());
+    const c = this.driver?.(this.world!, seat.playerId) ?? encodeCommand(mergeInputs(inputs), seat.reset);
+    seat.reset = false;
     return c;
+  }
+
+  /** Buttons of the controllers that act once per press. */
+  private pollPads(): void {
+    if (this.mode !== "race") return;
+    this.pads.poll(this.seats.length).forEach((pressed, i) => {
+      if (pressed.reset) this.seats[i].requestReset();
+      if (pressed.pause) this.requestPause();
+    });
   }
 
   private tick(): void {
     const w = this.world!;
     if (this.online) {
       if (!this.ended) this.onlineTick(this.online);
+      return;
+    }
+    if (this.duel) {
+      this.duelTick(this.duel);
+      this.skid.update(w.racers);
+      this.shake(w);
       return;
     }
     // After the results the cars keep rolling behind them.
@@ -446,13 +560,14 @@ export class Game {
     this.shake(w);
     for (const e of w.events) {
       if (this.mode !== "race") continue;
-      if (e.type === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
-      if (e.racer !== this.playerId) continue;
-      const me = w.racers[this.playerId];
+      const { hud, playerId } = this.seats[0];
+      if (e.type === "go") hud.message('<div class="count go">LOS!</div>', 900);
+      if (e.racer !== playerId) continue;
+      const me = w.racers[playerId];
       if (e.type === "lap") this.onPlayerLap(false);
       if (e.type === "finish") {
         this.onPlayerLap(true);
-        this.hud.message(`Ziel!<small>Platz ${me.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
+        hud.message(`Ziel!<small>Platz ${me.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
         this.onFinish?.();
       }
     }
@@ -466,10 +581,8 @@ export class Game {
 
   private shake(w: World): void {
     for (const e of w.events) {
-      if (e.type !== "impact" || e.racer !== this.focusId()) continue;
-      const strength = Math.min(0.9, (e.strength ?? 0) / 25);
-      this.cam.bump(strength);
-      this.chase.bump(strength);
+      if (e.type !== "impact") continue;
+      for (const seat of this.seats) if (e.racer === this.focusId(seat)) seat.bump(Math.min(0.9, (e.strength ?? 0) / 25));
     }
   }
 
@@ -477,30 +590,30 @@ export class Game {
     if (!race.tick(this.readKeys())) {
       // Nothing new from the server: stand still instead of driving into the unknown.
       for (const r of race.world.racers) Object.assign(r.prev, { x: r.state.x, y: r.state.y, heading: r.state.heading });
-      this.hud.message("<small>Warte auf den Server …</small>", 300);
+      this.announce("<small>Warte auf den Server …</small>", 300);
       return;
     }
     this.skid.update(race.world.racers);
     this.shake(race.world);
     for (const cue of race.cues.splice(0)) {
-      if (cue === "go") this.hud.message('<div class="count go">LOS!</div>', 900);
+      if (cue === "go") this.announce('<div class="count go">LOS!</div>', 900);
       else if (cue === "lap") this.onPlayerLap(false);
       else {
         this.onPlayerLap(true);
-        this.hud.message(`Ziel!<small>Platz ${race.player.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
+        this.announce(`Ziel!<small>Platz ${race.player.place}${this.newRecord ? " · Neuer Rekord!" : ""}</small>`, 3000);
       }
     }
   }
 
-  private focusId(): number {
+  private focusId(seat: Seat): number {
     const w = this.world!;
-    if (this.playerId >= 0) return this.playerId;
+    if (seat.playerId >= 0) return seat.playerId;
     const leader = w.racers.find((r) => r.place === 1)?.id ?? 0;
     if (this.view === "top") return leader;
     // Behind the menu the leaders keep swapping places: from behind the car, stay with one for a while.
     const a = this.attractFocus;
     if (a.id < 0 || w.time > a.until) {
-      if (a.id !== leader) this.chase.cut();
+      if (a.id !== leader) seat.chase.cut();
       this.attractFocus = { id: leader, until: w.time + 15 };
     }
     return this.attractFocus.id;
@@ -516,6 +629,7 @@ export class Game {
     const w = this.world;
     if (!w) return;
 
+    this.pollPads();
     if (!this.paused) {
       this.acc += dt * (this.online?.pace ?? 1);
       while (this.acc >= DT) {
@@ -528,39 +642,47 @@ export class Game {
     w.racers.forEach((r, i) => this.views[i].update(r, alpha));
     this.tags.update(this.view);
     if (this.ghostView && this.ghost) {
-      const me = w.racers[this.playerId];
+      const me = w.racers[this.seats[0].playerId];
       const ticks = (w.time - me.lapStart) / DT - 1 + alpha;
       const pose = me.lap >= 1 && w.phase === "racing" ? ghostPose(this.ghost, ticks) : null;
       this.ghostView.group.visible = pose !== null;
       if (pose) this.ghostView.setPose(pose.x, pose.y, pose.heading);
     }
     this.wind.update(w.racers, alpha, this.paused ? 0 : dt);
-    const f = w.racers[this.focusId()];
-    const fx = f.prev.x + (f.state.x - f.prev.x) * alpha;
-    const fy = f.prev.y + (f.state.y - f.prev.y) * alpha;
-    this.cam.update(fx, fy, f.state.vx, f.state.vy, this.paused ? 0 : dt);
-
-    const heading = lerpAngle(f.prev.heading, f.state.heading, alpha);
-    this.chase.update({ x: fx, y: fy, heading, vx: f.state.vx, vy: f.state.vy }, this.paused ? 0 : dt);
-    const chase = this.view === "chase";
-    const camera = chase ? this.chase.camera : this.cam.camera;
-    this.backdrop.follow(camera.position);
-    cutaway.focus.value.set(fx, 0.9, -fy);
-
-    const t = chase ? this.chase.target : this.cam.target;
-    this.sun.position.set(t.x - 40, 120, -t.y - 50);
-    this.sun.target.position.set(t.x, 0, -t.y);
     this.props?.sync(w.props, alpha, this.paused ? 0 : dt);
     this.props?.update(
       // From behind, only what really covers the own car opens up (see cutaway).
-      chase ? [] : w.racers.map((r) => r.state),
+      this.view === "chase" ? [] : w.racers.map((r) => r.state),
       dt,
     );
     this.trackView?.animate(now / 1000);
-    if (this.mode === "race")
-      this.hud.update(w, this.playerId, { timeTrial: this.isTimeTrial, record: this.record });
     this.skid.flush(this.renderer);
-    this.renderer.render(this.scene, camera);
+    this.seats.forEach((seat, i) => this.drawSeat(seat, i, alpha, this.paused ? 0 : dt));
   };
-}
 
+  /** One driver's picture: the whole screen, or their half of it. */
+  private drawSeat(seat: Seat, index: number, alpha: number, dt: number): void {
+    const w = this.world!;
+    const f = w.racers[this.focusId(seat)];
+    const fx = f.prev.x + (f.state.x - f.prev.x) * alpha;
+    const fy = f.prev.y + (f.state.y - f.prev.y) * alpha;
+    seat.cam.update(fx, fy, f.state.vx, f.state.vy, dt);
+    const heading = lerpAngle(f.prev.heading, f.state.heading, alpha);
+    seat.chase.update({ x: fx, y: fy, heading, vx: f.state.vx, vy: f.state.vy }, dt);
+
+    const { camera, target: t } = this.view === "chase" ? seat.chase : seat.cam;
+    this.backdrop.follow(camera.position);
+    cutaway.focus.value.set(fx, 0.9, -fy);
+    this.sun.position.set(t.x - 40, 120, -t.y - 50);
+    this.sun.target.position.set(t.x, 0, -t.y);
+    if (this.mode === "race") seat.hud.update(w, seat.playerId, { timeTrial: this.isTimeTrial, record: this.duel ? undefined : this.record });
+
+    const split = this.seats.length > 1;
+    if (split) this.views.forEach((v, i) => v.setCutaway(i !== seat.playerId));
+    const width = this.width / this.seats.length;
+    this.renderer.setScissorTest(split);
+    this.renderer.setScissor(index * width, 0, width, this.height);
+    this.renderer.setViewport(index * width, 0, width, this.height);
+    this.renderer.render(this.scene, camera);
+  }
+}

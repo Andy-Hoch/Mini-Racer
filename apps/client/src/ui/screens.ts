@@ -1,4 +1,5 @@
 import { CARS, TRACKS, trackUnlockXp, type Reward, type World } from "@mini-racer/sim";
+import { DUEL_SIDES, type Duel } from "../duel";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { getPrefs, VIEW_LABELS, type ViewMode } from "../prefs";
 import { getTrackRecord } from "../records";
@@ -7,6 +8,7 @@ import { OfflineError } from "../net/api";
 import { getProfile, onProfileChange, owns, paintOf, SETTINGS_KEY, syncPreferences, trackUnlocked, tuningOf } from "../profile";
 import { coinChip, formatCoins } from "./garage";
 import { getTrack } from "../tracks";
+import { button } from "./dialog";
 import { el, esc, formatTime, hex } from "./format";
 import { drawTrackPreview } from "./trackPreview";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
@@ -98,11 +100,13 @@ export interface MenuActions {
   onView: (view: ViewMode) => void;
   onAccount: () => void;
   onOnline: () => void;
+  /** Two drivers at this screen, with the car and track picked in the menu. */
+  onDuel: (s: RaceSettings) => void;
   onLeaderboard: (trackId: string, carId: string) => void;
 }
 
 /** The start page. Returns a function that closes it. */
-export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onOnline, onLeaderboard }: MenuActions): () => void {
+export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onView, onAccount, onOnline, onDuel, onLeaderboard }: MenuActions): () => void {
   const s = loadSettings();
   const screen = el("div", "screen menu");
   const panel = el("div", "panel menu-panel");
@@ -307,7 +311,15 @@ export function showMenu(root: HTMLElement, { onStart, onGarage, onSettings, onV
     saveSettings(s);
     onOnline();
   };
-  foot.append(start, online);
+  // The stylesheet hides it where half a screen would be too small.
+  const duel = el("button", "btn big duel-btn", "Duell");
+  duel.type = "button";
+  duel.title = "Zu zweit an diesem Bildschirm";
+  duel.onclick = () => {
+    saveSettings(s);
+    onDuel({ ...s });
+  };
+  foot.append(start, duel, online);
   panel.append(foot);
 
   renderCars();
@@ -376,6 +388,20 @@ function rewardBlock(reward: Reward | null): HTMLElement | null {
   return box;
 }
 
+/** Everybody's place, car and times. `me`: the row to highlight. */
+function standings(world: World, me: number, unfinished: string): HTMLElement {
+  const table = el("table", "standings");
+  table.innerHTML = "<tr><th>#</th><th>Fahrer</th><th>Auto</th><th>Zeit</th><th>Beste Runde</th></tr>";
+  const leader = Math.min(...world.racers.filter((r) => r.finished).map((r) => r.finishTime));
+  for (const r of [...world.racers].sort((a, b) => a.place - b.place)) {
+    const tr = el("tr", r.id === me ? "me" : "");
+    const time = r.finished ? (r.finishTime === leader ? formatTime(r.finishTime) : `+${(r.finishTime - leader).toFixed(2)}s`) : unfinished;
+    tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${esc(r.name)}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
+    table.append(tr);
+  }
+  return table;
+}
+
 /** Returns a function that closes the page. */
 export function showResults(
   root: HTMLElement,
@@ -403,20 +429,7 @@ export function showResults(
   }
   panel.append(podium);
 
-  const table = el("table", "standings");
-  table.innerHTML = "<tr><th>#</th><th>Fahrer</th><th>Auto</th><th>Zeit</th><th>Beste Runde</th></tr>";
-  const leader = Math.min(...world.racers.filter((r) => r.finished).map((r) => r.finishTime));
-  for (const r of [...world.racers].sort((a, b) => a.place - b.place)) {
-    const tr = el("tr", r.id === playerId ? "me" : "");
-    const time = r.finished
-      ? r.finishTime === leader
-        ? formatTime(r.finishTime)
-        : `+${(r.finishTime - leader).toFixed(2)}s`
-      : labels.unfinished;
-    tr.innerHTML = `<td>${r.place}</td><td><span class="swatch" style="background:${hex(r.color)}"></span>${esc(r.name)}</td><td>${r.car.name}</td><td>${time}</td><td>${formatTime(r.bestLap)}</td>`;
-    table.append(tr);
-  }
-  panel.append(table);
+  panel.append(standings(world, playerId, labels.unfinished));
   const rb = rewardBlock(earned.reward);
   if (rb) panel.append(rb);
   panel.append(sentLine(earned));
@@ -454,6 +467,26 @@ export function showResults(
   root.append(screen);
   focusButton(again);
   return close;
+}
+
+/** End of a duel: who won, and straight into the rematch. */
+export function showDuelResults(root: HTMLElement, { world, players }: Duel, onAgain: () => void, onMenu: () => void): void {
+  const screen = el("div", "screen results");
+  const panel = el("div", "panel narrow");
+  const winner = players.findIndex((id) => world.racers[id].place === 1);
+  panel.append(el("h2", "", `${DUEL_SIDES[winner].name} gewinnt!`), standings(world, players[winner], "nicht im Ziel"));
+  const row = el("div", "btn-row");
+  const leave = (then: () => void) => () => {
+    screen.remove();
+    then();
+  };
+  const again = button("Revanche", "primary", leave(onAgain));
+  row.append(again, button("Menü", "", leave(onMenu)));
+  panel.append(row);
+  screen.append(panel);
+  root.append(screen);
+  // No key starts the rematch at once: both are still pressing theirs, Enter included.
+  setTimeout(() => again.focus({ preventScroll: true }), 800);
 }
 
 /** End of a time-trial session: every lap, best lap, record. */

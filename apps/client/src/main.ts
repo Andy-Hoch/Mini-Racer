@@ -1,11 +1,13 @@
 import "./style.css";
 import type { FinishedRun, LeaderboardEntry } from "@mini-racer/protocol";
 import { newlyUnlocked, runResult, type GhostLap } from "@mini-racer/sim";
+import type { DuelSetup } from "./duel";
 import { Game, type RaceSettings } from "./game";
+import { connectedPads } from "./gamepad";
 import { cleanCode } from "@mini-racer/protocol";
 import { Online } from "./online";
 import { isOnline, onConnection, ServerError } from "./net/api";
-import { connect, getProfile, isOutdated, isSignedIn, setProfile } from "./profile";
+import { connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf } from "./profile";
 import { getRecord, loadGhost } from "./records";
 import { finishRun, sendPending, startRun, type Run } from "./runs";
 import { dropOldSaves } from "./storage";
@@ -15,7 +17,7 @@ import { showLeaderboard } from "./ui/leaderboard";
 import { el } from "./ui/format";
 import { showWorkshop } from "./ui/workshop";
 import { showSettings } from "./ui/settings";
-import { loadSettings, saveSettings, showMenu, showPause, showResults, showTimeTrialResults, type Earned } from "./ui/screens";
+import { loadSettings, saveSettings, showDuelResults, showMenu, showPause, showResults, showTimeTrialResults, type Earned } from "./ui/screens";
 
 const canvas = document.getElementById("scene") as HTMLCanvasElement;
 const ui = document.getElementById("ui") as HTMLElement;
@@ -31,6 +33,7 @@ let closeMenu: (() => void) | null = null;
 let current: { run: Run; record: number | null; xp: number; sent: Promise<FinishedRun> | null; rival?: LeaderboardEntry } | null = null;
 
 function menu(): void {
+  duel = null;
   game.startAttract();
   showMenuOnly();
 }
@@ -50,6 +53,7 @@ function showMenuOnly(): void {
       if (!isSignedIn()) return void enter();
       goOnline(null);
     },
+    onDuel: ({ trackId, carId }) => startDuel({ trackId, carId, tuning: tuningOf(carId), seed: Date.now() & 0xffff, swapped: false }),
     onLeaderboard: (trackId, carId) =>
       showLeaderboard(ui, trackId, async (rival) => {
         // Against a ghost you drive the car picked in the menu.
@@ -62,6 +66,23 @@ function showMenuOnly(): void {
     onAccount: () => (isSignedIn() ? showAccount(ui, enter) : enter()),
   });
 }
+
+/** The duel on the track. It needs no server and earns nothing. */
+let duel: DuelSetup | null = null;
+
+function startDuel(setup: DuelSetup): void {
+  closeMenu?.();
+  closeMenu = null;
+  current = null;
+  duel = setup;
+  game.startDuel(setup);
+  if (document.documentElement.classList.contains("touch") && !connectedPads().length) {
+    notice(ui, "Das Duell fährt man mit Controllern oder einer Tastatur. Drücke auf jedem Controller eine Taste.");
+  }
+}
+
+game.onDuelEnd = (ended) =>
+  showDuelResults(ui, ended, () => startDuel({ ...ended.setup, seed: ended.setup.seed + 1, swapped: !ended.setup.swapped }), menu);
 
 function goOnline(code: string | null): void {
   closeMenu?.();
@@ -158,7 +179,8 @@ game.onPauseRequest = () => {
     () => {
       giveUp();
       resume();
-      void restart();
+      if (duel) startDuel(duel);
+      else void restart();
     },
     () => {
       if (!timeTrial) {

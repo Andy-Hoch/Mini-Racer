@@ -1,5 +1,15 @@
+import { connectedPads } from "../gamepad";
 import { DEFAULT_PREFS, getPrefs, VIEW_LABELS, ZOOM_RANGE, zoomOf } from "../prefs";
 import { el } from "./format";
+
+/** One line per controller: its name, pressed buttons and stick positions. */
+function padLines(): string {
+  const lines = connectedPads().map((p) => {
+    const pressed = p.buttons.flatMap((b, i) => (b.pressed ? [i] : []));
+    return `${p.id}\nTasten: ${pressed.join(", ") || "–"} · Stick: ${p.axes.map((a) => a.toFixed(1)).join(" / ") || "–"}`;
+  });
+  return lines.join("\n") || "Keiner erkannt. Verbinde ihn per Bluetooth und drücke dann eine Taste.";
+}
 
 /**
  * Small settings page over the menu. The camera of the race running behind
@@ -53,6 +63,7 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
     show();
   };
   const close = () => {
+    cancelAnimationFrame(watching);
     window.removeEventListener("keydown", onKey);
     screen.remove();
     onClose();
@@ -66,7 +77,19 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
   };
   window.addEventListener("keydown", onKey);
   row.append(reset, done);
-  panel.append(field, row);
+
+  // Shows live what arrives, so a controller can be tried out before the race.
+  const pads = el("div", "field");
+  const padList = el("div", "hint pad-list");
+  pads.append(el("div", "field-label", "Controller"), padList);
+  let watching = 0;
+  const watch = () => {
+    const text = padLines();
+    if (padList.textContent !== text) padList.textContent = text;
+    watching = requestAnimationFrame(watch);
+  };
+  watch();
+  panel.append(field, pads, row);
   screen.append(panel);
   root.append(screen);
   slider.focus();

@@ -53,7 +53,10 @@ interface Layout {
   stick: (axes: readonly number[]) => number;
 }
 
-/** Button numbers of the "standard gamepad", which Chrome and Safari use for the Joy-Cons too. */
+/**
+ * Button numbers of the "standard gamepad", which Chrome and Safari use for the Joy-Cons too.
+ * The settings page explains them to the players (PAD_GUIDE in ui/settings.ts).
+ */
 const LAYOUTS: Record<"whole" | "single" | "leftHalf" | "rightHalf", Layout> = {
   whole: { gas: [0, 1, 7], brake: [2, 4, 5, 6], reset: [3], pause: [8, 9], left: [14], right: [15], stick: (a) => a[0] },
   // Browsers already turn a single Joy-Con sideways: 0 is the lower button, 4 and 5 are SL and SR.

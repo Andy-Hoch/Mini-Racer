@@ -1017,6 +1017,36 @@ html.touch .hud.half .hud-view span {
   }
 }
 
+.pad-guide {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: left;
+}
+
+.pad-guide :is(th, td) {
+  padding: 5px 6px;
+  vertical-align: top;
+}
+
+.pad-guide thead th {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pad-guide tbody :is(th, td) {
+  border-top: 1px solid var(--line);
+}
+
+.pad-guide tbody td {
+  font-weight: 800;
+}
+
+.pad-guide tbody th {
+  font-weight: 400;
+}
+
 .pad-list {
   white-space: pre-line;
   overflow-wrap: anywhere;

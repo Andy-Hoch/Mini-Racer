@@ -11,6 +11,28 @@ function padLines(): string {
   return lines.join("\n") || "Keiner erkannt. Verbinde ihn per Bluetooth und drücke dann eine Taste.";
 }
 
+/** The arrow buttons of the left Joy-Con. The last character keeps iPads from drawing them as emoji. */
+const [LEFT, RIGHT, UP, DOWN] = ["◀", "▶", "▲", "▼"].map((c) => `${c}\uFE0E`);
+
+/** What each button does: held in both hands, or one Joy-Con per driver. Must match LAYOUTS in gamepad.ts. */
+const PAD_GUIDE = [
+  ["", "Pro Controller, Joy-Con-Paar", "Joy-Con L, quer", "Joy-Con R, quer"],
+  ["Lenken", "linker Stick, Steuerkreuz", "Stick", "Stick"],
+  ["Gas", "A, B, ZR", `${LEFT} ${DOWN}`, "A, X"],
+  ["Bremse", "Y, L, R, ZL", `${UP}, SL, SR`, "B, SL, SR"],
+  ["Zurück auf die Strecke", "X", RIGHT, "Y"],
+  ["Pause", "+, −", "−", "+"],
+];
+
+function padGuide(): HTMLElement {
+  const table = el("table", "pad-guide");
+  const [head, ...rows] = PAD_GUIDE;
+  table.innerHTML =
+    `<thead><tr>${head.map((h) => (h ? `<th scope="col">${h}</th>` : "<td></td>")).join("")}</tr></thead>` +
+    `<tbody>${rows.map(([what, ...keys]) => `<tr><th scope="row">${what}</th>${keys.map((k) => `<td>${k}</td>`).join("")}</tr>`).join("")}</tbody>`;
+  return table;
+}
+
 /**
  * Small settings page over the menu. The camera of the race running behind
  * the menu follows the slider live, so you see the effect right away.
@@ -81,7 +103,16 @@ export function showSettings(root: HTMLElement, setZoom: (zoom: number) => void,
   // Shows live what arrives, so a controller can be tried out before the race.
   const pads = el("div", "field");
   const padList = el("div", "hint pad-list");
-  pads.append(el("div", "field-label", "Controller"), padList);
+  pads.append(
+    el("div", "field-label", "Controller"),
+    padList,
+    padGuide(),
+    el(
+      "div",
+      "hint",
+      "Quer heißt: Schiene mit SL und SR nach oben. So reicht im Duell ein Paar für zwei, dann bremsen auch L/ZL und R/ZR. Zum Driften Gas und Bremse zugleich halten.",
+    ),
+  );
   let watching = 0;
   const watch = () => {
     const text = padLines();

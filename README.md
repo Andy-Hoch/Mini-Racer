@@ -95,7 +95,7 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 | Pause | + oder − | + oder − |
 
 - **Ein Paar reicht für zwei:** Browser und Apple-Geräte fassen den linken und den rechten Joy-Con zu einem Controller zusammen. Im Duell teilt das Spiel ihn wieder auf. In Safari bremsen dann L/ZL und R/ZR statt SL und SR.
-- **Etwas reagiert nicht?** ⚙ auf der Startseite zeigt unter „Controller“ live, welche Tasten und Stickwerte ankommen.
+- **Etwas reagiert nicht?** ⚙ auf der Startseite zeigt unter „Controller“ live, welche Tasten und Stickwerte ankommen. Die Belegung steht dort auch.
 - Manche Browser geben Controller nur über HTTPS oder auf `localhost` frei.
 - Getestet ist die Belegung bisher nur mit nachgestellten Eingaben, für Chrome nach dessen Quellcode. Wie Safari einen einzeln gekoppelten Joy-Con meldet, ist offen. Code: `apps/client/src/gamepad.ts`.
 

@@ -117,7 +117,7 @@ const SHOTS: Record<string, Shot> = {
       { car: "eiswagen", x: 5, y: -2.5, yaw: 3.85, drift: 0.25 },
     ],
   },
-  // Down the straight beside the beach, sails and the wind farm behind.
+  // Down the straight beside the beach, sails and the open sea behind.
   beachcity: {
     from: [-183.7, -12.1, 3.6],
     at: [-212.9, -36.8, 2.3],

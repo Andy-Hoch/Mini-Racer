@@ -185,7 +185,7 @@ const LOOKS: Record<Lighting, Look> = {
       }
     },
   },
-  // The sea in the west with a wind farm, dunes all around, the resort in the north.
+  // The sea in the west, dunes all around, the resort in the north.
   beach: {
     haze: "#d6e8f0",
     reach: [100, 300],
@@ -222,26 +222,7 @@ const LOOKS: Record<Lighting, Look> = {
       range("#b9c7a4", 52, 10, 0.4);
       range("#d3c899", 36, 9, 2.6);
       range("#b3b67c", 22, 7, 4.4);
-      // Wind turbines on the horizon, then sails and a freighter.
-      ctx.lineCap = "round";
-      for (let i = 0; i < 26; i++) {
-        const x = from + 70 + (i % 13) * 58 + (i > 12 ? 27 : 0);
-        const h = i > 12 ? 30 : 42;
-        const turn = rng() * 2;
-        both((dx) => {
-          ctx.strokeStyle = i > 12 ? "rgba(255,255,255,0.7)" : "#ffffff";
-          ctx.lineWidth = i > 12 ? 1.4 : 2;
-          ctx.beginPath();
-          ctx.moveTo(x + dx, HORIZON - 31);
-          ctx.lineTo(x + dx, HORIZON - 31 - h);
-          for (let k = 0; k < 3; k++) {
-            const a = turn + (k * Math.PI * 2) / 3;
-            ctx.moveTo(x + dx, HORIZON - 31 - h);
-            ctx.lineTo(x + dx + Math.cos(a) * h * 0.52, HORIZON - 31 - h + Math.sin(a) * h * 0.52);
-          }
-          ctx.stroke();
-        });
-      }
+      // Sails and a freighter on the horizon.
       for (let i = 0; i < 16; i++) {
         const x = from + 30 + rng() * (to - from - 60);
         const y = HORIZON - 10 - rng() * 17;

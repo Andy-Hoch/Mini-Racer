@@ -117,6 +117,17 @@ const SHOTS: Record<string, Shot> = {
       { car: "eiswagen", x: 5, y: -2.5, yaw: 3.85, drift: 0.25 },
     ],
   },
+  // Down the straight beside the beach, sails and the open sea behind.
+  beachcity: {
+    from: [-183.7, -12.1, 3.6],
+    at: [-212.9, -36.8, 2.3],
+    fov: 33,
+    roll: -0.04,
+    cars: [
+      { car: "flitzer", t: 0.9655, off: 1.4, drift: 0.6 },
+      { car: "eiswagen", t: 0.9589, off: -2.6, drift: 0.25 },
+    ],
+  },
 };
 
 /** Takes all photos (or one) and hands them to `save`; without it they land in the downloads folder. */

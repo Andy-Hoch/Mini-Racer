@@ -113,7 +113,11 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
     const lat = t.hw[i] + 0.4 + rng() * (t.ro[i] - 0.8);
     const x = t.xs[i] + t.nx[i] * side * lat;
     const y = t.ys[i] + t.ny[i] * side * lat;
-    if (t.shortcuts.some((sc) => projectOnPath(sc, x, y).d < sc.hw[0] + 1)) continue;
+    const onSideRoad = t.shortcuts.some((sc) => {
+      const q = projectOnPath(sc, x, y);
+      return q.d < sc.hw[q.i] + 1;
+    });
+    if (onSideRoad) continue;
     if (t.zones.some((z) => Math.hypot(z.x - x, z.y - y) < Math.max(z.rx, z.ry) + 0.5)) continue;
     runoff.push({ x, y, rot: rng() * Math.PI * 2, r: 0.6 + rng() * 0.8 });
   }

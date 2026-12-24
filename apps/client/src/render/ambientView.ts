@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { actorPose, type ActorSpot, type Motion, type Pose } from "./ambientLayout";
 import { bakeGeometry, Kit, type Rng } from "./kit";
-import { BOATS } from "./monacoBoats";
+import { BOATS, SAILS } from "./boats";
 
 /**
  * The life around the tracks: what moves there, per theme. Each model is one
@@ -458,6 +458,35 @@ const scooter = () => {
   return k.g;
 };
 
+/** White with grey wings; flies along x. */
+const gull = () => {
+  const k = new Kit();
+  k.box(1, 0.26, 0.3, 0xffffff, 0, 0);
+  k.ball(0.2, 0xffffff, 0.6, 0.2, 0);
+  k.box(0.24, 0.08, 0.1, 0xf2a62e, 0.85, 0, 0.12);
+  for (const s of [-1, 1]) {
+    k.box(0.5, 0.06, 1.1, 0xb9c4cc, 0, s * 0.65, 0.15);
+    k.box(0.34, 0.06, 0.4, 0x3a4048, -0.05, s * 1.3, 0.15);
+  }
+  return k.g;
+};
+
+/** Somebody on a board, the kite high in front of them. */
+const kitesurfer = () => {
+  const k = new Kit();
+  k.box(1.7, 0.1, 0.5, 0xffffff, 0, 0, 0.1);
+  k.box(0.3, 0.75, 0.4, 0x26334a, 0, 0, 0.2);
+  k.box(0.34, 0.65, 0.5, 0x2f8fc0, -0.12, 0, 0.9);
+  k.ball(0.2, 0xe6b68e, -0.16, 1.75, 0);
+  // An arched kite in five panels, two lines down to the hands.
+  for (let i = -2; i <= 2; i++) k.add(new THREE.BoxGeometry(1.1, 0.08, 0.95), i % 2 ? 0xf4f1ea : 0xffffff, 3.4, 5.8 - i * i * 0.28, i * 0.85, 0, {}, i * 0.32);
+  for (const s of [-1, 1]) {
+    const line = k.add(new THREE.CylinderGeometry(0.02, 0.02, 5.1, 3), 0xe6e8ea, 1.75, 3.2, s * 0.8);
+    line.rotation.set(s * 0.3, 0, -0.78);
+  }
+  return k.g;
+};
+
 const CLEAR: THREE.MeshStandardMaterialParameters = { transparent: true, opacity: 0.6, depthWrite: false, roughness: 0.1 };
 
 const PAPER: THREE.MeshStandardMaterialParameters = { side: THREE.DoubleSide, roughness: 0.9 };
@@ -509,6 +538,14 @@ const ACTORS: Record<string, ActorDef[]> = {
     { r: 14, count: 1, motion: { type: "wander", speed: 4, bob: 0.1 }, models: [BOATS[0]], scale: 1.3, afloat: true },
     { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: [0xe8452c, 0xf2b134, 0x2d6cdf, 0x3f9b4b, 0xf6a6c8], afloat: false },
     { r: 6, count: 1, motion: { type: "wander", speed: 5 }, models: [scooter], tints: [0xf28fa6, 0x7fd6c0, 0xf2d06a, 0xf4f1ea], afloat: false },
+  ],
+  beachcity: [
+    { r: 10, count: 6, motion: { type: "loop", speed: 8, gap: 4.4, height: 8, flap: 1.2 }, models: [gull] },
+    { r: 13, count: 1, motion: { type: "loop", speed: 4, bob: 0.1 }, models: [SAILS[0]], afloat: true },
+    { r: 9, count: 1, motion: { type: "wander", speed: 9, bob: 0.12 }, models: [kitesurfer], tints: [0xf47a1c, 0xe8452c, 0xf2d06a, 0x2fb7b0], afloat: true },
+    { r: 5, count: 1, motion: { type: "loop", speed: 4, hop: 3 }, models: [beachBall], afloat: false },
+    { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: [0xf47a1c, 0xff8f2e, 0xf47a1c, 0xe86a10], afloat: false },
+    { r: 7, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.2 }, models: [rabbit(0xb99a72), rabbit(0xd8c7a6)], afloat: false },
   ],
 };
 

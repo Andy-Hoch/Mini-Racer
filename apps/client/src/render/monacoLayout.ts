@@ -1,4 +1,5 @@
-import { closestSample, corridorClearance, mulberry32, type Track, type Vec2 } from "@mini-racer/sim";
+import { corridorClearance, mulberry32, type Track } from "@mini-racer/sim";
+import { BARRIER_SPACE, blockCircles, planRaceSite, plots, type Block, type Boat, type Circle, type RaceSite } from "./plots";
 
 /**
  * Where things stand in Monaco: the harbour, the houses, the grandstands, the
@@ -33,26 +34,6 @@ export function landDistance(x: number, y: number): number {
   return inside ? -best : best;
 }
 
-/** Circles covering the water near the track, for planners that only know circles to keep out of. */
-export function seaCircles(t: Track): Circle[] {
-  const out: Circle[] = [];
-  const step = 12;
-  for (let x = t.bounds.minX - 70; x < t.bounds.maxX + 70; x += step)
-    for (let y = t.bounds.minY - 70; y < t.bounds.maxY + 70; y += step) if (landDistance(x, y) < 5) out.push({ x, y, r: step * 0.72 });
-  return out;
-}
-
-/** A box seen from above: centre, direction of its long side, size. */
-export interface Block {
-  x: number;
-  y: number;
-  yaw: number;
-  /** Along `yaw`. */
-  w: number;
-  d: number;
-  h: number;
-}
-
 export type LandmarkKind = "casino" | "hotel" | "chapel" | "pool";
 
 export interface CityPlan {
@@ -63,8 +44,8 @@ export interface CityPlan {
   /** Garage boxes along the pit lane; the doors face it (to the left of `yaw`). */
   garages: Block[];
   palms: { x: number; y: number; s: number; rot: number }[];
-  /** Moored and anchored boats; `yaw` points to the bow. */
-  boats: { x: number; y: number; yaw: number; s: number; kind: number }[];
+  /** Moored and anchored boats. */
+  boats: Boat[];
 }
 
 const LANDMARKS: (Block & { kind: LandmarkKind })[] = [
@@ -74,122 +55,35 @@ const LANDMARKS: (Block & { kind: LandmarkKind })[] = [
   { kind: "pool", x: -87, y: -142, yaw: Math.PI / 2, w: 50, d: 26, h: 1 },
 ];
 
-/** Nothing closer to the barrier than this: the barrier pieces and fences stand there. */
-export const BARRIER_SPACE = 2.2;
+const raceSites = new WeakMap<Track, RaceSite>();
 
-function corners(b: Block, pad = 0): Vec2[] {
-  const c = Math.cos(b.yaw);
-  const s = Math.sin(b.yaw);
-  const hw = b.w / 2 + pad;
-  const hd = b.d / 2 + pad;
-  return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) => ({ x: b.x + u * hw * c - v * hd * s, y: b.y + u * hw * s + v * hd * c }));
-}
-
-/** Points along the outline and the centre: enough to test a block against curves. */
-export function outline(b: Block): Vec2[] {
-  const cs = corners(b);
-  const out: Vec2[] = [{ x: b.x, y: b.y }];
-  cs.forEach((a, i) => {
-    const e = cs[(i + 1) % 4];
-    const n = Math.max(2, Math.ceil(Math.hypot(e.x - a.x, e.y - a.y) / 4));
-    for (let k = 0; k < n; k++) out.push({ x: a.x + ((e.x - a.x) * k) / n, y: a.y + ((e.y - a.y) * k) / n });
-  });
-  return out;
-}
-
-/** Separating axes: do two boxes (the first one padded) overlap? */
-export function overlaps(a: Block, b: Block, pad: number): boolean {
-  if (Math.hypot(a.x - b.x, a.y - b.y) > (Math.hypot(a.w, a.d) + Math.hypot(b.w, b.d)) / 2 + pad * 1.5) return false;
-  const A = corners(a, pad);
-  const B = corners(b);
-  for (const yaw of [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2]) {
-    const c = Math.cos(yaw);
-    const s = Math.sin(yaw);
-    const span = (ps: Vec2[]) => {
-      const v = ps.map((p) => p.x * c + p.y * s);
-      return [Math.min(...v), Math.max(...v)];
-    };
-    const [a0, a1] = span(A);
-    const [b0, b1] = span(B);
-    if (a1 < b0 || b1 < a0) return false;
+/** What belongs to the race itself has first pick of the plots. */
+function raceSite(t: Track): RaceSite {
+  let site = raceSites.get(t);
+  if (!site) {
+    // Grandstands: start, harbour straight, swimming pool, Rascasse.
+    site = planRaceSite(t, landDistance, LANDMARKS, [
+      [[-160, -145], [-166, -60], 1],
+      [[-20, -10.5], [-105, -19.5], 1],
+      [[-122, -112], [-113.5, -160], 1],
+      [[-118, -195], [-96, -235], 1],
+    ]);
+    raceSites.set(t, site);
   }
-  return true;
-}
-
-type Circle = { x: number; y: number; r: number };
-
-/** Hands out building plots: off the corridor, off the water, off each other and off `clearings`. */
-function plots(t: Track, taken: Block[], clearings: Circle[]) {
-  const free = (b: Block, clearance: number, shore: number, gap: number) =>
-    !taken.some((o) => overlaps(b, o, gap)) &&
-    !clearings.some((c) => Math.hypot(c.x - b.x, c.y - b.y) < c.r + Math.hypot(b.w, b.d) / 2) &&
-    outline(b).every((p) => landDistance(p.x, p.y) > shore && corridorClearance(t, p.x, p.y) > clearance);
-  const add = (list: Block[], b: Block, clearance: number, shore: number, gap: number) => {
-    if (!free(b, clearance, shore, gap)) return;
-    taken.push(b);
-    list.push(b);
-  };
-  return { free, add };
-}
-
-const raceSites = new WeakMap<Track, { garages: Block[]; stands: Block[] }>();
-
-/** What belongs to the race itself has first pick: garages along the pit lane, and the grandstands. */
-function planRaceSite(t: Track): { garages: Block[]; stands: Block[] } {
-  const known = raceSites.get(t);
-  if (known) return known;
-  const { add } = plots(t, [...LANDMARKS], []);
-
-  // Garages along the pit lane, wherever there is room behind it.
-  const garages: Block[] = [];
-  const pit = t.shortcuts.find((s) => s.def.pit);
-  if (pit)
-    for (let k = 20; k < pit.count - 30; k += 3) {
-      const off = pit.hw[k] + pit.ro[k] + BARRIER_SPACE + 3;
-      add(garages, { x: pit.xs[k] - pit.nx[k] * off, y: pit.ys[k] - pit.ny[k] * off, yaw: Math.atan2(pit.ty[k], pit.tx[k]), w: 5.9, d: 6, h: 5 }, BARRIER_SPACE - 0.4, 1, -0.3);
-    }
-
-  // Grandstands: start, harbour straight, swimming pool, Rascasse.
-  const stands: Block[] = [];
-  const along = (from: [number, number], to: [number, number], side: 1 | -1) => {
-    const a = closestSample(t, ...from);
-    const span = (closestSample(t, ...to) - a + t.count) % t.count;
-    for (let k = 0; k <= span; k += 5) {
-      const i = (a + k) % t.count;
-      const off = (t.hw[i] + t.ro[i] + BARRIER_SPACE + 3.6) * side;
-      // The seats are on the left of the block, so it runs against the road on the other side.
-      const yaw = Math.atan2(t.ty[i], t.tx[i]) + (side > 0 ? Math.PI : 0);
-      add(stands, { x: t.xs[i] + t.nx[i] * off, y: t.ys[i] + t.ny[i] * off, yaw, w: 9.6, d: 6.4, h: 5 }, BARRIER_SPACE - 0.4, 1.2, -0.2);
-    }
-  };
-  along([-160, -145], [-166, -60], 1);
-  along([-20, -10.5], [-105, -19.5], 1);
-  along([-122, -112], [-113.5, -160], 1);
-  along([-118, -195], [-96, -235], 1);
-
-  const site = { garages, stands };
-  raceSites.set(t, site);
   return site;
 }
 
 /** Circles around landmarks, garages and grandstands: scenes and moving things keep out of them. */
 export function builtCircles(t: Track): Circle[] {
-  const { garages, stands } = planRaceSite(t);
-  return [...LANDMARKS, ...garages, ...stands].flatMap((b) => {
-    // A row of circles along the long side.
-    const n = Math.max(1, Math.round(b.w / b.d));
-    return Array.from({ length: n }, (_, k) => {
-      const u = ((k + 0.5) / n - 0.5) * b.w;
-      return { x: b.x + Math.cos(b.yaw) * u, y: b.y + Math.sin(b.yaw) * u, r: Math.hypot(b.w / n, b.d) / 2 + 0.5 };
-    });
-  });
+  const { garages, stands } = raceSite(t);
+  return blockCircles([...LANDMARKS, ...garages, ...stands]);
 }
 
 /** Plans the whole town around a track. `clearings`: circles already taken by scenes and moving things. */
 export function planCity(t: Track, clearings: Circle[] = []): CityPlan {
   const rng = mulberry32(1929);
-  const { garages, stands } = planRaceSite(t);
-  const { free, add } = plots(t, [...LANDMARKS, ...garages, ...stands], clearings);
+  const { garages, stands } = raceSite(t);
+  const { free, add } = plots(t, landDistance, [...LANDMARKS, ...garages, ...stands], clearings);
 
   // Houses in rows along the road, the ones behind taller, like up the hillside.
   const houses: Block[] = [];

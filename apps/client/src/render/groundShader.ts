@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { buildGroundField } from "./groundField";
-import { landDistance } from "./monacoLayout";
+import { coastOf } from "./coast";
 import { groundTexture } from "./textures";
 import { STREAM_GLSL, type GroundWater } from "./water";
 
@@ -17,6 +17,18 @@ function rgb(hex: number): string {
   const c = new THREE.Color(hex);
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 }
+
+/** Road of the race circuits: tarmac with white edge lines, and the pit lane. */
+const RACE_ROAD = `// Tarmac: long streaks and patches where the street was mended.
+    vec3 tar = ${rgb(0x54575d)} * (0.9 + 0.13 * nB.a + 0.1 * nC.a);
+    tar = mix(tar, ${rgb(0x464950)}, 0.6 * smoothstep(0.6, 0.63, nA.b + (nC.g - 0.5) * 0.04));
+    tar = mix(tar, ${rgb(0xf0efe9)}, 0.92 * stripe(dm, -0.45, 0.12) * step(0.4, ds));
+    // Pit lane: lighter concrete with a line on both sides.
+    vec3 pit = ${rgb(0x85888c)} * (0.94 + 0.1 * nC.b);
+    pit = mix(pit, ${rgb(0xf7f6f0)}, stripe(ds, -0.4, 0.11));
+    tar = mix(tar, pit, smoothstep(0.1, -0.1, ds) * smoothstep(-0.2, 0.6, dm));
+    col = mix(col, tar, smoothstep(0.08, -0.08, d));
+`;
 
 /**
  * Theme snippets. They get: `w` position in metres, `dm`/`ds`/`d` distance to
@@ -298,15 +310,61 @@ const THEMES: Record<string, string> = {
     vec3 lip = ${rgb(0xefe7d6)} * (0.93 + 0.1 * nC.g);
     col = mix(col, lip, smoothstep(1.3, 1.15, land));
     col = mix(col, water, smoothstep(0.1, -0.1, land));
-    // Tarmac: long streaks and patches where the street was mended.
-    vec3 tar = ${rgb(0x54575d)} * (0.9 + 0.13 * nB.a + 0.1 * nC.a);
-    tar = mix(tar, ${rgb(0x464950)}, 0.6 * smoothstep(0.6, 0.63, nA.b + (nC.g - 0.5) * 0.04));
-    tar = mix(tar, ${rgb(0xf0efe9)}, 0.92 * stripe(dm, -0.45, 0.12) * step(0.4, ds));
-    // Pit lane: lighter concrete with a line on both sides.
-    vec3 pit = ${rgb(0x85888c)} * (0.94 + 0.1 * nC.b);
-    pit = mix(pit, ${rgb(0xf7f6f0)}, stripe(ds, -0.4, 0.11));
-    tar = mix(tar, pit, smoothstep(0.1, -0.1, ds) * smoothstep(-0.2, 0.6, dm));
-    col = mix(col, tar, smoothstep(0.08, -0.08, d));
+    ${RACE_ROAD}
+  `,
+
+  // By the sea: dunes with marram grass, gravel beside the road, a
+  // brick promenade, the beach, and waves rolling in.
+  beachcity: `
+    float grain = texture2D(uNoise, w / 1.9).a;
+    vec3 sand = mix(${rgb(0xd9c28c)}, ${rgb(0xead8ab)}, clamp(nB.g * 0.7 + (grain - 0.5) * 0.5 + 0.15, 0.0, 1.0));
+    // Dunes: grass in drifts, moss in the hollows.
+    vec3 marram = mix(${rgb(0x8b9a55)}, ${rgb(0xb5b878)}, clamp(grain * 0.9 + (nC.r - 0.5) * 0.6, 0.0, 1.0));
+    float fuzz = (nB.b - 0.5) * 0.3 + (grain - 0.5) * 0.3;
+    vec3 dune = mix(sand, marram, smoothstep(0.46, 0.6, nA.g + fuzz) * 0.85);
+    dune = mix(dune, mix(${rgb(0x71824a)}, ${rgb(0x8d9a5c)}, grain), smoothstep(0.6, 0.72, nA.r + fuzz) * 0.8);
+    // Beach: ripples from the wind, footprints, a line of shells where the tide turned.
+    vec3 beach = mix(${rgb(0xe9d6a6)}, ${rgb(0xf3e5bf)}, clamp(nB.r * 0.6 + (grain - 0.5) * 0.4 + 0.2, 0.0, 1.0));
+    beach *= 0.97 + 0.05 * smoothstep(0.2, 0.8, 0.5 + 0.5 * sin(land * 3.1 + nB.g * 14.0 + nC.r * 5.0)) * smoothstep(8.0, 14.0, land);
+    vec2 step1 = floor(w * 1.4);
+    beach *= 1.0 - 0.09 * smoothstep(0.34, 0.24, length(fract(w * 1.4) - 0.5)) * step(0.62, hash(step1)) * smoothstep(0.42, 0.6, nB.a);
+    float tide = land + (nB.b - 0.5) * 3.0 + (nC.g - 0.5) * 1.2;
+    beach = mix(beach, ${rgb(0xb79f73)}, 0.4 * (1.0 - smoothstep(0.0, 0.35, abs(tide - 6.6))) * step(0.35, grain));
+    beach = mix(${rgb(0xb79a68)}, beach, smoothstep(1.6, 5.2, tide));
+    vec3 town = mix(beach, dune, smoothstep(29.0, 33.0, land + (nB.g - 0.5) * 2.0));
+    // Promenade: clinker in a herringbone, a pale kerb on both sides.
+    vec2 pv = mat2(0.3846, 0.9231, -0.9231, 0.3846) * w;
+    vec2 pb = vec2(pv.x / 0.9 + 0.5 * mod(floor(pv.y / 0.45), 2.0), pv.y / 0.45);
+    vec2 pq = abs(fract(pb) - 0.5);
+    vec3 brick = mix(${rgb(0xb9765a)}, ${rgb(0xcf9070)}, hash(floor(pb)));
+    brick = mix(brick, ${rgb(0x9c6a54)}, 0.6 * smoothstep(0.42, 0.48, max(pq.x, pq.y)) * (1.0 - smoothstep(0.25, 0.6, fwidth(pb.y))));
+    float walk = smoothstep(27.4, 27.6, land) * smoothstep(31.1, 30.9, land);
+    brick = mix(brick, ${rgb(0xf1eadb)}, stripe(land, 27.75, 0.2) + stripe(land, 30.75, 0.2));
+    town = mix(town, brick, walk);
+    // Between road and barrier: raked gravel, sand blown across it.
+    vec3 gravel = mix(${rgb(0xb9ab8c)}, ${rgb(0xd8ccae)}, smoothstep(0.15, 0.7, cells(w * 2.1)));
+    gravel *= 0.94 + 0.09 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(d * 5.2 + nC.b * 1.5));
+    gravel = mix(gravel, sand, smoothstep(0.5, 0.75, nB.a + fuzz) * 0.8);
+    gravel = mix(gravel, marram, smoothstep(1.4, 0.2, d + (nB.g - 0.5) * 2.0) * 0.55);
+    col = mix(gravel, town, smoothstep(0.2, 0.9, wl));
+    // The sea: shallow and green at the beach, then blue; two rows of breakers and a hem of foam.
+    float swell = 0.5 * sin(uTime * 0.55 + nA.r * 9.0);
+    float edge = land + 0.6 + swell + (nB.r - 0.5) * 1.6 + (nC.r - 0.5) * 0.5;
+    vec2 flow = vec2(uTime * 0.02, uTime * 0.012);
+    float r1 = texture2D(uNoise, w / 17.0 + flow).r;
+    float r2 = texture2D(uNoise, w / 13.0 - flow.yx + 0.4).g;
+    float glint = pow(1.0 - min(abs(r1 - r2) * 4.2, 1.0), 7.0);
+    vec3 water = mix(${rgb(0x8fcdc4)}, ${rgb(0x3a9ab5)}, smoothstep(-0.5, -13.0, edge));
+    water = mix(water, ${rgb(0x1f6f9c)}, smoothstep(-12.0, -42.0, edge));
+    water *= 0.93 + 0.14 * nB.a;
+    water += ${rgb(0xe6fbff)} * glint * 0.18;
+    float roll = fract((land + (nB.g - 0.5) * 5.0) / 9.0 - uTime * 0.09);
+    float crest = smoothstep(0.0, 0.05, roll) * smoothstep(0.3, 0.06, roll) * smoothstep(0.36, 0.56, r1 + (nC.a - 0.5) * 0.3) * smoothstep(-25.0, -7.0, land) * smoothstep(-0.5, -4.0, land);
+    water = mix(water, ${rgb(0xf6fdff)}, crest * 0.85);
+    water = mix(water, ${rgb(0xfbffff)}, 0.85 * (1.0 - smoothstep(0.15, 0.7, abs(edge + 0.5))));
+    col = mix(col, ${rgb(0x9f8760)}, 0.55 * smoothstep(2.4, 0.0, edge));
+    col = mix(col, water, smoothstep(0.1, -0.1, edge));
+    ${RACE_ROAD}
   `,
 };
 
@@ -328,11 +386,15 @@ const COMMON = `
   uniform float uTime;
   uniform vec4 uPond;
   uniform vec2 uBridge;
+  uniform vec2 uSlope;
   varying vec2 vSim;
 
   vec3 field(vec2 p) { return texture2D(uField, (p - uFieldRect.xy) * uFieldRect.zw).xyz; }
   /** Metres from the sea, negative on it. */
-  float shore(vec2 p) { return texture2D(uField, (p - uFieldRect.xy) * uFieldRect.zw).w; }
+  float shore(vec2 p) {
+    vec2 u = (p - uFieldRect.xy) * uFieldRect.zw;
+    return texture2D(uField, u).w + dot((u - clamp(u, 0.0, 1.0)) / uFieldRect.zw, uSlope);
+  }
   /** Random number per cell. */
   float hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -426,10 +488,10 @@ function noiseTexture(): THREE.DataTexture {
 function fieldTexture(t: Track): { tex: THREE.DataTexture; rect: THREE.Vector4 } {
   const f = buildGroundField(t);
   const half = new Uint16Array(f.w * f.h * 4);
-  const coast = t.def.id === "monaco";
+  const coast = coastOf(t);
   for (let i = 0; i < f.w * f.h; i++) {
     for (let c = 0; c < 3; c++) half[i * 4 + c] = THREE.DataUtils.toHalfFloat(f.data[i * 3 + c]);
-    half[i * 4 + 3] = THREE.DataUtils.toHalfFloat(coast ? landDistance(f.x0 + (i % f.w) * f.cell, f.y0 + Math.floor(i / f.w) * f.cell) : 99);
+    half[i * 4 + 3] = THREE.DataUtils.toHalfFloat(coast ? coast.land(f.x0 + (i % f.w) * f.cell, f.y0 + Math.floor(i / f.w) * f.cell) : 99);
   }
   const tex = new THREE.DataTexture(half, f.w, f.h, THREE.RGBAFormat, THREE.HalfFloatType);
   tex.magFilter = tex.minFilter = THREE.LinearFilter;
@@ -456,6 +518,7 @@ export function buildGround(t: Track, water: GroundWater | null): Ground {
     uNoise: { value: noiseTexture() },
     uTime: { value: 0 },
     uPond: { value: water ? new THREE.Vector4(water.pond.x, water.pond.y, water.pond.r, 0) : new THREE.Vector4() },
+    uSlope: { value: new THREE.Vector2(...(coastOf(t)?.slope ?? [0, 0])) },
     uBridge: { value: water ? new THREE.Vector2(water.bridge.x, water.bridge.y) : new THREE.Vector2() },
   };
   const floor = groundTexture(th.groundStyle ?? "grass", th.ground ?? [th.grass, th.grassPatch]);

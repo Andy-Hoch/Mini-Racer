@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Kit } from "./kit";
 
-/** Boats in the harbour of Monaco, 8 m long (x towards the bow). */
+/** Boats for the harbour and the sea, 8 m long (x towards the bow). */
 const PI = Math.PI;
 
 /** A hull 8 m long with a pointed bow (x forward). */
@@ -48,3 +48,22 @@ export const BOATS: (() => THREE.Group)[] = [
     return k.g;
   },
 ];
+
+/** A sailing boat under sail. */
+const sailing = (hullColor: number, sail: number, jib: number) => () => {
+  const k = new Kit();
+  hull(k, hullColor, 0.8);
+  k.box(5.6, 0.08, 1.6, 0xc9a06a, -0.4, 0, 0.8);
+  k.box(1.8, 0.4, 1, 0xf7f9fb, 0.2, 0, 0.85);
+  k.cyl(0.07, 9, 0xe6e8ea, 0.7, 0, 0.8, {}, 6);
+  const cloth = (points: [number, number][], color: number, turn: number) => {
+    const s = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+    k.add(new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }), color, 0.65, 0, 0, turn);
+  };
+  cloth([[0, 1.9], [-3.7, 1.9], [0, 9.5]], sail, 0.28);
+  cloth([[0.2, 1.5], [3.1, 1.2], [0.2, 8]], jib, -0.2);
+  return k.g;
+};
+
+/** Boats under sail, for the open sea. */
+export const SAILS = [sailing(0xffffff, 0xffffff, 0xf47a1c), sailing(0x2456a6, 0xfdf6e8, 0xfdf6e8), sailing(0xf4f1ea, 0xf47a1c, 0xffffff)];

@@ -67,6 +67,12 @@ export interface TunnelDef {
   to: [number, number];
 }
 
+/** A banked corner of the main road, between the road points nearest to `from` and `to`. */
+export interface BankDef {
+  from: [number, number];
+  to: [number, number];
+}
+
 export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour";
 
 export interface ZoneDef extends Placement {
@@ -90,7 +96,7 @@ export interface Zone {
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
 export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
-export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach";
 
 export interface TrackTheme {
   grass: number;
@@ -140,6 +146,8 @@ export interface TrackDef {
   shortcuts?: ShortcutDef[];
   /** Covered stretches. Only the look: the barriers hold the cars. */
   tunnels?: TunnelDef[];
+  /** Banked corners. Only the look: cars drive on the flat. */
+  banks?: BankDef[];
   /** Procedural decoration. */
   scatter?: {
     seed: number;

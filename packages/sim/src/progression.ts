@@ -19,11 +19,13 @@ export const TRACK_UNLOCK_XP: Record<string, number> = {
   weihnachten: 2100,
   waldpark: 4000,
   monaco: 4000,
+  beachcity: 4000,
 };
 
 /** Premium tracks: once the EP are there, they also have to be bought with coins. */
 export const TRACK_PRICE: Record<string, number> = {
   monaco: 6000,
+  beachcity: 6000,
 };
 
 /** Coins a track costs; 0 for all that open by EP alone. */

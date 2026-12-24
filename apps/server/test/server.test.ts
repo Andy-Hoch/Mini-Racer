@@ -189,13 +189,18 @@ describe("Premium-Strecke", () => {
     have(price, 4000);
     expect((await buy()).status).toBe(409);
     expect((await p.call("GET", "/me")).body.profile.coins).toBe(price);
+
+    // The other premium track is bought on its own.
+    expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(400);
+    expect((await buy("beachcity")).body).toMatchObject({ coins: 0, tracks: ["beachcity", "monaco"] });
+    expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(200);
   });
 
-  it("wertet eine Runde, die durch die Boxengasse geht", async () => {
+  it.each(["monaco", "beachcity"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
     const { id: user } = await p.join();
-    db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, 'monaco')").run(user);
-    const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId: "monaco" })).body;
-    const run = new SoloRun(setup, getTrack("monaco"));
+    db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
+    const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId })).body;
+    const run = new SoloRun(setup, getTrack(trackId));
     const bot = botDriver();
     const log = new CommandLog();
     const pit = run.world.track.shortcuts[0];
@@ -217,7 +222,7 @@ describe("Premium-Strecke", () => {
     pass((log.length / 60) * 1000);
     const done = await p.call("POST", `/runs/${id}/finish`, { log: log.encode() });
     expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);
-    expect(done.body.profile.records["monaco@1:flitzer"]).toBe(run.player.bestLap);
+    expect(done.body.profile.records[`${trackId}@1:flitzer`]).toBe(run.player.bestLap);
   });
 
   it("ist an Weihnachten für alle offen, danach wieder zu", async () => {

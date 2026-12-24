@@ -307,6 +307,7 @@ export class Game {
       outdoor: { sky: 0xeaf6ff, floor: 0x4a6b33, hemi: 1.6, sun: 0xfff4e0, sunI: 2.6, exp: 1.05 },
       indoor: { sky: 0xfff8ee, floor: 0x8a7a66, hemi: 1.9, sun: 0xfff1dc, sunI: 2.0, exp: 1.0 },
       riviera: { sky: 0xe6f3ff, floor: 0xa8977c, hemi: 1.75, sun: 0xfff0d2, sunI: 2.9, exp: 1.0 },
+      beach: { sky: 0xe4f4ff, floor: 0xcdb98a, hemi: 1.6, sun: 0xfff3dc, sunI: 2.8, exp: 0.98 },
       cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
     }[mode];
     this.hemi.color.setHex(L.sky);

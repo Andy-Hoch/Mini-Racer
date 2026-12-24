@@ -22,198 +22,208 @@ import {
 
 const FULL: CarTuning = { engine: 5, gearbox: 5, tires: 5, steering: 5, armor: 5 };
 const LIMIT = 60 / 3.6;
-const track = buildTrack(TRACKS.find((t) => t.id === "monaco")!);
-const pit = track.shortcuts[0];
 const GAS: Input = { ...NO_INPUT, throttle: true };
 const speed = (r: Racer) => Math.hypot(r.state.vx, r.state.vy);
 
-function worldWith(carId = "flitzer", totalLaps = 3, tuning = FULL): World {
-  return createWorld({ track, totalLaps, skipCountdown: true, racers: [{ name: "P", isPlayer: true, car: carById(carId), color: 0, tuning }] });
-}
+/** The tracks with a pit lane. */
+const PITS = TRACKS.filter((d) => d.shortcuts?.some((s) => s.pit));
 
-/** Puts a car into the pit lane, `u` = 0..1 along it. */
-function putInPit(r: Racer, u: number, v: number): void {
-  const k = Math.round(u * (pit.count - 1));
-  Object.assign(r.state, { x: pit.xs[k], y: pit.ys[k], heading: Math.atan2(pit.ty[k], pit.tx[k]), vx: pit.tx[k] * v, vy: pit.ty[k] * v });
-  r.shortcut = pit.index;
-  r.nearest = (pit.from + Math.round(u * pit.span)) % track.count;
-}
-
-/** Steers along the pit lane and, after it, along the road, always at full throttle. */
-function drivePit(r: Racer): Input {
-  const q = projectOnPath(pit, r.state.x, r.state.y);
-  const inPit = r.shortcut >= 0 && q.along < pit.length - 8;
-  const k = Math.min(pit.count - 1, q.i + 4);
-  const i = (r.nearest + 6) % track.count;
-  const [x, y] = inPit ? [pit.xs[k], pit.ys[k]] : [track.xs[i], track.ys[i]];
-  const want = Math.atan2(y - r.state.y, x - r.state.x) - r.state.heading;
-  const err = Math.atan2(Math.sin(want), Math.cos(want));
-  return { ...GAS, steer: err > 0.05 ? 1 : err < -0.05 ? -1 : 0 };
-}
-
-describe("Monaco", () => {
-  it("two normal cars fit side by side everywhere, two trucks nearly everywhere", () => {
-    const width = (id: string) => 2 * carHitbox(carById(id).shape, FULL).halfW;
-    const normal = Math.max(...CARS.filter((c) => c.id !== "brummi" && c.id !== "rakete").map((c) => width(c.id)));
-    const road = Array.from(track.hw, (h) => 2 * h);
-    expect(Math.min(...road)).toBeGreaterThan(2 * normal + 2);
-    expect(road.filter((w) => w >= 2 * width("brummi")).length / road.length).toBeGreaterThan(0.9);
-    // One of any kind fits through the pit lane.
-    expect(2 * Math.min(...pit.hw)).toBeGreaterThan(width("brummi") + 1);
-  });
-
-  it("six fully tuned trucks get round without a jam", () => {
-    const truck = carById("brummi");
-    const world = createWorld({ track, totalLaps: 2, seed: 5, racers: Array.from({ length: 6 }, (_, i) => ({ name: `B${i}`, isPlayer: false, car: truck, color: 0, aiSkill: 0.9, tuning: FULL })) });
-    while (world.phase !== "done" && world.tick < 60 * 60 * 4) stepWorld(world, {}, DT);
-    expect(world.phase).toBe("done");
-  }, 30_000);
+it("Monaco and Beach-City have a pit lane", () => {
+  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity"]);
 });
 
-describe("pit lane", () => {
-  it("runs beside the start line, whose gate reaches across it", () => {
-    const g = track.gates[0];
-    expect(g.sample).toBe(0);
-    expect((track.count - pit.from) % track.count).toBeLessThan(pit.span);
-    const q = projectOnPath(pit, g.b.x, g.b.y);
-    expect(q.d).toBeGreaterThan(pit.hw[q.i] + pit.ro[q.i]);
-    expect(q.d).toBeLessThan(pit.hw[q.i] + pit.ro[q.i] + 2);
+describe.each(PITS.map((def) => ({ name: def.name, def })))("$name", ({ def }) => {
+  const track = buildTrack(def);
+  const pit = track.shortcuts.find((s) => s.def.pit)!;
+
+  function worldWith(carId = "flitzer", totalLaps = 3, tuning = FULL): World {
+    return createWorld({ track, totalLaps, skipCountdown: true, racers: [{ name: "P", isPlayer: true, car: carById(carId), color: 0, tuning }] });
+  }
+
+  /** Puts a car into the pit lane, `u` = 0..1 along it. */
+  function putInPit(r: Racer, u: number, v: number): void {
+    const k = Math.round(u * (pit.count - 1));
+    Object.assign(r.state, { x: pit.xs[k], y: pit.ys[k], heading: Math.atan2(pit.ty[k], pit.tx[k]), vx: pit.tx[k] * v, vy: pit.ty[k] * v });
+    r.shortcut = pit.index;
+    r.nearest = (pit.from + Math.round(u * pit.span)) % track.count;
+  }
+
+  /** Steers along the pit lane and, after it, along the road, always at full throttle. */
+  function drivePit(r: Racer): Input {
+    const q = projectOnPath(pit, r.state.x, r.state.y);
+    const inPit = r.shortcut >= 0 && q.along < pit.length - 8;
+    const k = Math.min(pit.count - 1, q.i + 4);
+    const i = (r.nearest + 6) % track.count;
+    const [x, y] = inPit ? [pit.xs[k], pit.ys[k]] : [track.xs[i], track.ys[i]];
+    const want = Math.atan2(y - r.state.y, x - r.state.x) - r.state.heading;
+    const err = Math.atan2(Math.sin(want), Math.cos(want));
+    return { ...GAS, steer: err > 0.05 ? 1 : err < -0.05 ? -1 : 0 };
+  }
+
+  describe("room", () => {
+    it("two normal cars fit side by side everywhere, two trucks nearly everywhere", () => {
+      const width = (id: string) => 2 * carHitbox(carById(id).shape, FULL).halfW;
+      const normal = Math.max(...CARS.filter((c) => c.id !== "brummi" && c.id !== "rakete").map((c) => width(c.id)));
+      const road = Array.from(track.hw, (h) => 2 * h);
+      expect(Math.min(...road)).toBeGreaterThan(2 * normal + 2);
+      expect(road.filter((w) => w >= 2 * width("brummi")).length / road.length).toBeGreaterThan(0.9);
+      // One of any kind fits through the pit lane.
+      expect(2 * Math.min(...pit.hw)).toBeGreaterThan(width("brummi") + 1);
+    });
+
+    it("six fully tuned trucks get round without a jam", () => {
+      const truck = carById("brummi");
+      const world = createWorld({ track, totalLaps: 2, seed: 5, racers: Array.from({ length: 6 }, (_, i) => ({ name: `B${i}`, isPlayer: false, car: truck, color: 0, aiSkill: 0.9, tuning: FULL })) });
+      while (world.phase !== "done" && world.tick < 60 * 60 * 4) stepWorld(world, {}, DT);
+      expect(world.phase).toBe("done");
+    }, 30_000);
   });
 
-  it("the way in is wide enough to take it at 90 km/h", () => {
-    for (const id of ["flitzer", "seifenkiste", "brummi", "eiswagen"]) {
-      const world = worldWith(id, 3, NO_TUNING);
-      const r = world.racers[0];
-      // From La Rascasse on, aiming along the pit lane.
-      const i = pit.from;
-      Object.assign(r.state, { x: track.xs[i], y: track.ys[i], heading: Math.atan2(track.ty[i], track.tx[i]), vx: track.tx[i] * 25, vy: track.ty[i] * 25 });
-      r.nearest = i;
-      let entry = 0;
-      for (let k = 0; k < 60 * 4 && r.shortcut < 0; k++) {
-        const q = projectOnPath(pit, r.state.x, r.state.y);
-        const n = Math.min(pit.count - 1, q.i + 5);
-        const want = Math.atan2(pit.ys[n] - r.state.y, pit.xs[n] - r.state.x) - r.state.heading;
-        const err = Math.atan2(Math.sin(want), Math.cos(want));
-        stepWorld(world, { 0: { ...GAS, throttle: speed(r) < 25, steer: err > 0.05 ? 1 : err < -0.05 ? -1 : 0 } }, DT);
-        entry = speed(r);
+  describe("pit lane", () => {
+    it("runs beside the start line, whose gate reaches across it", () => {
+      const g = track.gates[0];
+      expect(g.sample).toBe(0);
+      expect((track.count - pit.from) % track.count).toBeLessThan(pit.span);
+      const q = projectOnPath(pit, g.b.x, g.b.y);
+      expect(q.d).toBeGreaterThan(pit.hw[q.i] + pit.ro[q.i]);
+      expect(q.d).toBeLessThan(pit.hw[q.i] + pit.ro[q.i] + 2);
+    });
+
+    it("the way in is wide enough to take it at 90 km/h", () => {
+      for (const id of ["flitzer", "seifenkiste", "brummi", "eiswagen"]) {
+        const world = worldWith(id, 3, NO_TUNING);
+        const r = world.racers[0];
+        // From the last corner on, aiming along the pit lane.
+        const i = pit.from;
+        Object.assign(r.state, { x: track.xs[i], y: track.ys[i], heading: Math.atan2(track.ty[i], track.tx[i]), vx: track.tx[i] * 25, vy: track.ty[i] * 25 });
+        r.nearest = i;
+        let entry = 0;
+        for (let k = 0; k < 60 * 4 && r.shortcut < 0; k++) {
+          const q = projectOnPath(pit, r.state.x, r.state.y);
+          const n = Math.min(pit.count - 1, q.i + 5);
+          const want = Math.atan2(pit.ys[n] - r.state.y, pit.xs[n] - r.state.x) - r.state.heading;
+          const err = Math.atan2(Math.sin(want), Math.cos(want));
+          stepWorld(world, { 0: { ...GAS, throttle: speed(r) < 25, steer: err > 0.05 ? 1 : err < -0.05 ? -1 : 0 } }, DT);
+          entry = speed(r);
+        }
+        expect(r.shortcut, id).toBe(pit.index);
+        expect(entry, id).toBeGreaterThan(LIMIT + 3);
       }
-      expect(r.shortcut, id).toBe(pit.index);
-      expect(entry, id).toBeGreaterThan(LIMIT + 3);
-    }
-  });
+    });
 
-  it("brakes every car to 60 km/h within about a second and holds it there at full throttle", () => {
-    for (const car of CARS) {
-      const world = worldWith(car.id);
-      const r = world.racers[0];
-      putInPit(r, 0.3, 46);
-      for (let k = 0; k < 66; k++) stepWorld(world, { 0: drivePit(r) }, DT);
-      expect(speed(r), car.id).toBeLessThanOrEqual(LIMIT + 0.01);
-      for (let k = 0; k < 120; k++) {
-        stepWorld(world, { 0: drivePit(r) }, DT);
+    it("brakes every car to 60 km/h within about a second and holds it there at full throttle", () => {
+      for (const car of CARS) {
+        const world = worldWith(car.id);
+        const r = world.racers[0];
+        putInPit(r, 0.3, 46);
+        for (let k = 0; k < 66; k++) stepWorld(world, { 0: drivePit(r) }, DT);
         expect(speed(r), car.id).toBeLessThanOrEqual(LIMIT + 0.01);
+        for (let k = 0; k < 120; k++) {
+          stepWorld(world, { 0: drivePit(r) }, DT);
+          expect(speed(r), car.id).toBeLessThanOrEqual(LIMIT + 0.01);
+        }
+        expect(r.shortcut, car.id).toBe(pit.index);
+        expect(speed(r), car.id).toBeGreaterThan(LIMIT * 0.9);
       }
-      expect(r.shortcut, car.id).toBe(pit.index);
-      expect(speed(r), car.id).toBeGreaterThan(LIMIT * 0.9);
-    }
-  });
+    });
 
-  it("sliding sideways or with the handbrake on is limited, too", () => {
-    const world = worldWith("rakete");
-    const r = world.racers[0];
-    putInPit(r, 0.4, 0);
-    r.state.heading += 0.9;
-    Object.assign(r.state, { vx: pit.tx[60] * 40, vy: pit.ty[60] * 40 });
-    for (let k = 0; k < 60; k++) stepWorld(world, { 0: { ...GAS, brake: true } }, DT);
-    expect(speed(r)).toBeLessThanOrEqual(LIMIT + 0.01);
-  });
+    it("sliding sideways or with the handbrake on is limited, too", () => {
+      const world = worldWith("rakete");
+      const r = world.racers[0];
+      putInPit(r, 0.4, 0);
+      r.state.heading += 0.9;
+      Object.assign(r.state, { vx: pit.tx[60] * 40, vy: pit.ty[60] * 40 });
+      for (let k = 0; k < 60; k++) stepWorld(world, { 0: { ...GAS, brake: true } }, DT);
+      expect(speed(r)).toBeLessThanOrEqual(LIMIT + 0.01);
+    });
 
-  it("the main road next to it has no limit", () => {
-    const world = worldWith("rakete");
-    const r = world.racers[0];
-    for (let k = 0; k < 150; k++) stepWorld(world, { 0: drivePit(r) }, DT);
-    expect(r.shortcut).toBe(-1);
-    expect(speed(r)).toBeGreaterThan(LIMIT * 1.5);
-  });
+    it("the main road next to it has no limit", () => {
+      const world = worldWith("rakete");
+      const r = world.racers[0];
+      for (let k = 0; k < 150; k++) stepWorld(world, { 0: drivePit(r) }, DT);
+      expect(r.shortcut).toBe(-1);
+      expect(speed(r)).toBeGreaterThan(LIMIT * 1.5);
+    });
 
-  it("counts the lap in it, keeps progress moving and comes out on the road", () => {
-    const world = worldWith();
-    const r = world.racers[0];
-    putInPit(r, 0.15, LIMIT);
-    let last = r.nearest;
-    let back = 0;
-    let lapIn = false;
-    for (let k = 0; k < 60 * 30 && (r.lap < 1 || r.shortcut >= 0); k++) {
-      stepWorld(world, { 0: drivePit(r) }, DT);
-      if (r.lap === 1 && r.shortcut >= 0) lapIn = true;
-      const step = (r.nearest - last + track.count) % track.count;
-      if (step > track.count / 2 && step < track.count - 2) back++;
-      last = r.nearest;
-      expect(r.wrongWay).toBe(false);
-    }
-    expect(lapIn).toBe(true);
-    expect(back).toBe(0);
-    expect(r.shortcut).toBe(-1);
-  });
+    it("counts the lap in it, keeps progress moving and comes out on the road", () => {
+      const world = worldWith();
+      const r = world.racers[0];
+      putInPit(r, 0.15, LIMIT);
+      let last = r.nearest;
+      let back = 0;
+      let lapIn = false;
+      for (let k = 0; k < 60 * 30 && (r.lap < 1 || r.shortcut >= 0); k++) {
+        stepWorld(world, { 0: drivePit(r) }, DT);
+        if (r.lap === 1 && r.shortcut >= 0) lapIn = true;
+        const step = (r.nearest - last + track.count) % track.count;
+        if (step > track.count / 2 && step < track.count - 2) back++;
+        last = r.nearest;
+        expect(r.wrongWay).toBe(false);
+      }
+      expect(lapIn).toBe(true);
+      expect(back).toBe(0);
+      expect(r.shortcut).toBe(-1);
+    });
 
-  it("is slower than staying on the road", () => {
-    const seconds = pit.length / LIMIT;
-    const world = createWorld({ track, totalLaps: 2, skipCountdown: true, seed: 2, racers: [{ name: "S", isPlayer: false, car: carById("seifenkiste"), color: 0, aiSkill: 0.6 }] });
-    const r = world.racers[0];
-    let start = -1;
-    let took = Infinity;
-    while (world.tick < 60 * 200 && took === Infinity) {
-      stepWorld(world, {}, DT);
-      if (start < 0 && r.nearest >= pit.from) start = world.time;
-      if (start >= 0 && r.nearest >= pit.to && r.nearest < pit.to + 50) took = world.time - start;
-    }
-    // Even for the slowest car.
-    expect(took).toBeLessThan(seconds - 2);
-  });
+    it("is slower than staying on the road", () => {
+      const seconds = pit.length / LIMIT;
+      const world = createWorld({ track, totalLaps: 2, skipCountdown: true, seed: 2, racers: [{ name: "S", isPlayer: false, car: carById("seifenkiste"), color: 0, aiSkill: 0.6 }] });
+      const r = world.racers[0];
+      let start = -1;
+      let took = Infinity;
+      while (world.tick < 60 * 200 && took === Infinity) {
+        stepWorld(world, {}, DT);
+        if (start < 0 && r.nearest >= pit.from) start = world.time;
+        if (start >= 0 && r.nearest >= pit.to && r.nearest < pit.to + 50) took = world.time - start;
+      }
+      // Even for the slowest car.
+      expect(took).toBeLessThan(seconds - 2);
+    });
 
-  it("finishing in it works, and the autopilot drives out", () => {
-    const world = worldWith("flitzer", 1);
-    const r = world.racers[0];
-    putInPit(r, 0.2, LIMIT);
-    r.lap = 1;
-    r.gatesPassed = 1;
-    for (let k = 0; k < 60 * 25 && !(r.finished && r.shortcut < 0); k++) stepWorld(world, { 0: drivePit(r) }, DT);
-    expect(r.finished).toBe(true);
-    expect(r.shortcut).toBe(-1);
-  });
+    it("finishing in it works, and the autopilot drives out", () => {
+      const world = worldWith("flitzer", 1);
+      const r = world.racers[0];
+      putInPit(r, 0.2, LIMIT);
+      r.lap = 1;
+      r.gatesPassed = 1;
+      for (let k = 0; k < 60 * 25 && !(r.finished && r.shortcut < 0); k++) stepWorld(world, { 0: drivePit(r) }, DT);
+      expect(r.finished).toBe(true);
+      expect(r.shortcut).toBe(-1);
+    });
 
-  it("computer drivers never choose it, but find their way out", () => {
-    const racers = CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 1 }));
-    const race = createWorld({ track, totalLaps: 2, seed: 11, racers });
-    let inside = 0;
-    while (race.phase !== "done" && race.tick < 60 * 60 * 4) {
-      stepWorld(race, {}, DT);
-      inside += race.racers.filter((r) => r.shortcut >= 0 && !r.finished).length;
-    }
-    expect(race.phase).toBe("done");
-    expect(inside).toBe(0);
+    it("computer drivers never choose it, but find their way out", () => {
+      const racers = CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 1 }));
+      const race = createWorld({ track, totalLaps: 2, seed: 11, racers });
+      let inside = 0;
+      while (race.phase !== "done" && race.tick < 60 * 60 * 4) {
+        stepWorld(race, {}, DT);
+        inside += race.racers.filter((r) => r.shortcut >= 0 && !r.finished).length;
+      }
+      expect(race.phase).toBe("done");
+      expect(inside).toBe(0);
 
-    const world = createWorld({ track, totalLaps: 3, skipCountdown: true, seed: 4, racers: racers.slice(0, 1) });
-    const r = world.racers[0];
-    putInPit(r, 0.25, 0);
-    for (let k = 0; k < 60 * 30 && (k < 60 || r.shortcut >= 0); k++) stepWorld(world, {}, DT);
-    expect(r.shortcut).toBe(-1);
-    expect(corridorClearance(track, r.state.x, r.state.y)).toBeLessThan(0);
-  }, 30_000);
+      const world = createWorld({ track, totalLaps: 3, skipCountdown: true, seed: 4, racers: racers.slice(0, 1) });
+      const r = world.racers[0];
+      putInPit(r, 0.25, 0);
+      for (let k = 0; k < 60 * 30 && (k < 60 || r.shortcut >= 0); k++) stepWorld(world, {}, DT);
+      expect(r.shortcut).toBe(-1);
+      expect(corridorClearance(track, r.state.x, r.state.y)).toBeLessThan(0);
+    }, 30_000);
 
-  it("an online client predicts the braking from a snapshot", () => {
-    const server = worldWith("rakete");
-    const client = worldWith("rakete");
-    client.predicted = true;
-    putInPit(server.racers[0], 0.35, 40);
-    stepWorld(server, { 0: GAS }, DT);
-    applySnapshot(client, writeSnapshot(server));
-    for (let k = 0; k < 30; k++) {
+    it("an online client predicts the braking from a snapshot", () => {
+      const server = worldWith("rakete");
+      const client = worldWith("rakete");
+      client.predicted = true;
+      putInPit(server.racers[0], 0.35, 40);
       stepWorld(server, { 0: GAS }, DT);
-      stepWorld(client, { 0: GAS }, DT);
-    }
-    expect(speed(server.racers[0])).toBeLessThan(35);
-    expect(client.racers[0].state.x).toBeCloseTo(server.racers[0].state.x, 2);
-    expect(client.racers[0].state.y).toBeCloseTo(server.racers[0].state.y, 2);
+      applySnapshot(client, writeSnapshot(server));
+      for (let k = 0; k < 30; k++) {
+        stepWorld(server, { 0: GAS }, DT);
+        stepWorld(client, { 0: GAS }, DT);
+      }
+      expect(speed(server.racers[0])).toBeLessThan(35);
+      expect(client.racers[0].state.x).toBeCloseTo(server.racers[0].state.x, 2);
+      expect(client.racers[0].state.y).toBeCloseTo(server.racers[0].state.y, 2);
+    });
   });
 });

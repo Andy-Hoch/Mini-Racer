@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { planDecor, type DecorPlan, type Spot } from "./decorLayout";
 import { ambientAfloat, ambientRadii, buildAmbient, TREE_TRAIN, type Ambient } from "./ambientView";
-import { builtCircles, landDistance, seaCircles } from "./monacoLayout";
+import { coastOf } from "./coast";
+import { seaCircles } from "./plots";
 import { planAmbient, type ActorSpot } from "./ambientLayout";
 import { bakeStill, Kit, pickOf, TOY, type Rng } from "./kit";
 import { MORE_SCENES } from "./scenes";
@@ -504,6 +505,68 @@ const fruitStall = (rng: Rng): THREE.Group => {
   return k.g;
 };
 
+// ---------- Beach-City ----------
+
+const sandcastle = (rng: Rng): THREE.Group => {
+  const k = new Kit();
+  const sand = 0xdcbf84;
+  k.cyl(2.6, 0.25, 0xcdb078, 0, 0, 0, {}, 14);
+  k.box(2.4, 1, 2.4, sand, 0, 0, 0.2);
+  for (const x of [-1.2, 1.2])
+    for (const z of [-1.2, 1.2]) {
+      k.cyl(0.5, 1.6, sand, x, z, 0.2, {}, 9);
+      k.cone(0.6, 0.8, 0xcfae72, x, z, 1.8, 9);
+    }
+  k.cyl(0.65, 2.3, sand, 0, 0, 0.6, {}, 9);
+  k.cyl(0.04, 1, 0xf4f1ea, 0, 0, 2.9, {}, 4);
+  k.box(0.6, 0.36, 0.04, 0xf47a1c, 0.32, 0, 3.5);
+  // Bucket and spade.
+  k.add(new THREE.CylinderGeometry(0.42, 0.3, 0.6, 9), pickOf(rng, [0xe8452c, 0x2f8fc0, 0xf2c94c]), 2.9, 0.3, 0.8);
+  k.box(1, 0.06, 0.12, 0x2fb7b0, 2.6, -1, 0.05, 0.6);
+  k.box(0.4, 0.06, 0.34, 0x2fb7b0, 3.1, -1.35, 0.05, 0.6);
+  return k.g;
+};
+
+const beachPicnic = (rng: Rng): THREE.Group => {
+  const k = new Kit();
+  for (let i = 0; i < 3; i++) {
+    const c = pickOf(rng, [0xf47a1c, 0x2f8fc0, 0xe8452c, 0x2fb7b0]);
+    const z = -1.7 + i * 1.7;
+    k.box(2.8, 0.05, 1.2, 0xf4f1ea, 0, z, 0, (rng() - 0.5) * 0.3);
+    for (const x of [-0.9, 0, 0.9]) k.box(0.4, 0.06, 1.2, c, x, z, 0.005);
+  }
+  k.cyl(0.06, 2.7, 0xf4f1ea, -0.4, -0.8, 0, {}, 5);
+  k.cone(1.9, 0.7, pickOf(rng, [0xf47a1c, 0xf2c94c, 0x2fb7b0]), -0.4, -0.8, 2.4, 9);
+  k.box(0.9, 0.55, 0.6, 0x2f6f9f, 2.1, 0.2);
+  k.box(0.95, 0.14, 0.65, 0xf4f1ea, 2.1, 0.2, 0.55);
+  k.ball(0.36, 0xf47a1c, 1.6, 0.36, 2.1);
+  return k.g;
+};
+
+const surfboards = (): THREE.Group => {
+  const k = new Kit();
+  for (const y of [0.7, 1.5]) k.box(4.4, 0.12, 0.12, 0xa57a4c, 0, 0.3, y);
+  for (const x of [-2.1, 2.1]) k.box(0.14, 1.8, 0.14, 0xa57a4c, x, 0.3);
+  [0xf47a1c, 0xf4f1ea, 0x2fb7b0, 0xf2c94c, 0xe8452c].forEach((c, i) => {
+    const m = k.add(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 12), c, -1.7 + i * 0.85, 1.4, 0, 0, {}, PI / 2 - 0.15);
+    m.scale.set(1, 1, 3.9);
+  });
+  return k.g;
+};
+
+const iceCart = (): THREE.Group => {
+  const k = new Kit();
+  k.box(2.2, 1.1, 1.2, 0xfdf6e8, 0, 0, 0.35);
+  k.box(2.24, 0.3, 1.24, 0xf6a6c8, 0, 0, 0.7);
+  for (const x of [-0.6, 0.6]) for (const s of [-1, 1]) k.add(new THREE.CylinderGeometry(0.36, 0.36, 0.12, 10), 0x4a4f57, x, 0.36, s * 0.64, 0, {}, PI / 2);
+  for (const x of [-0.95, 0.95]) k.cyl(0.04, 1.3, 0xf4f1ea, x, 0, 1.45, {}, 5);
+  for (let i = 0; i < 5; i++) k.box(0.5, 0.12, 1.7, i % 2 ? 0xf4f1ea : 0xf47a1c, -1 + i * 0.5, 0, 2.7);
+  k.cone(0.3, 0.8, 0xd9a35b, 1.6, 0, 1.3, 8).rotation.x = PI;
+  k.ball(0.32, 0xf6a6c8, 1.6, 2.25, 0);
+  k.ball(0.27, 0xfdf6e8, 1.6, 2.6, 0);
+  return k.g;
+};
+
 interface Recipe {
   details: Detail[];
   scenes: ((rng: Rng) => THREE.Group)[];
@@ -593,6 +656,17 @@ const RECIPES: Record<string, Recipe> = {
     scenesIn: 4,
     scenesOut: 8,
   },
+  beachcity: {
+    details: [
+      { geo: GEO.crumb, colors: [0xf6efe0, 0xe8d3b0, 0xd9b8a0], y: 0.06, where: "both" },
+      { geo: GEO.flower, colors: [0xf6d04a, 0xffffff, 0xc9a0dc], y: 0.016, where: "floor" },
+    ],
+    scenes: [sandcastle, beachPicnic, surfboards, iceCart],
+    runoff: 120,
+    floor: 260,
+    scenesIn: 6,
+    scenesOut: 14,
+  },
 };
 
 function motifMesh(m: Motif, spot: Spot, rng: Rng): THREE.Mesh {
@@ -640,20 +714,29 @@ export function decorPlan(t: Track): ThemePlan {
     // The stream needs to know the pond first; scenes then keep out of both.
     const water = waterFor(t, planDecor(t, { runoff: 0, floor: 0, scenesIn: 0, scenesOut: 0 }, mulberry32(seed), centre).motif);
     const taken = water ? waterCircles(water, t.bounds.minX - 66) : [];
-    const coast = t.def.id === "monaco";
-    const built = coast ? builtCircles(t) : [];
+    const coast = coastOf(t);
+    const built = coast ? coast.built(t) : [];
     // Scenes stay ashore; boats get their own say below.
-    const sea = coast ? seaCircles(t) : [];
+    const sea = coast ? seaCircles(t, coast.land) : [];
     // The toy train's ring around the Christmas tree stays free, too.
     const ringR = 21 / 0.8;
     if (tree) taken.push({ x: tree.x, y: tree.y, r: ringR });
     const base = planDecor(t, recipe, mulberry32(seed), centre, [...taken, ...sea, ...built]);
     const rng = mulberry32(seed + 5);
     const allowed = (kind: number, x: number, y: number, r: number) => {
-      const afloat = coast ? ambientAfloat(t.def.id, kind) : undefined;
-      return afloat === undefined || (afloat ? landDistance(x, y) < -r - 9 : landDistance(x, y) > r + 1);
+      const afloat = ambientAfloat(t.def.id, kind);
+      if (!coast || afloat === undefined) return true;
+      return afloat ? coast.land(x, y) < -r - 9 : coast.land(x, y) > r + 1;
     };
     const actors = planAmbient(t, ambientRadii(t.def.id), [...base.clearings, ...taken, ...built], rng, 12, allowed);
+    if (coast?.offshore) {
+      const radii = ambientRadii(t.def.id);
+      const floats = radii.flatMap((r, kind) => (ambientAfloat(t.def.id, kind) ? [{ r, kind }] : [])).sort((a, b) => a.r - b.r);
+      coast.offshore.forEach(([x, y], i) => {
+        const { r, kind } = floats[i % floats.length];
+        actors.push({ x, y, r, kind, phase: rng(), rot: rng() * PI * 2, dir: i % 2 ? 1 : -1 });
+      });
+    }
     // Two regulars with a fixed place: the train around the Christmas tree, ducks on the pond.
     if (tree) actors.push({ x: tree.x, y: tree.y, r: ringR, kind: TREE_TRAIN, phase: 0, rot: 0, dir: 1 });
     if (water) actors.push({ x: water.pond.x, y: water.pond.y, r: water.pond.r * 0.85, kind: ambientRadii(t.def.id).length, phase: 0, rot: 0, dir: -1 });

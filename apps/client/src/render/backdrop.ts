@@ -47,6 +47,22 @@ function wrapped(x: number, width: number, draw: (x: number) => void): void {
   if (x + width > W) draw(x - W);
 }
 
+/** Flat little fair-weather clouds. */
+function clouds(ctx: CanvasRenderingContext2D, rng: () => number, count: number): void {
+  ctx.fillStyle = "rgba(255,255,255,0.8)";
+  for (let i = 0; i < count; i++) {
+    const x = rng() * W;
+    const y = HORIZON - 230 - rng() * 180;
+    const s = 10 + rng() * 14;
+    wrapped(x, s * 7, (x0) => {
+      ctx.beginPath();
+      ctx.ellipse(x0 + s * 3, y, s * 3.4, s * 0.8, 0, 0, Math.PI * 2);
+      ctx.ellipse(x0 + s * 3.6, y - s * 0.6, s * 1.8, s * 0.8, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+}
+
 const wall = (haze: string, top: string, stripe: string, skirting: string, pane: string, frame: string): Look => ({
   haze,
   top,
@@ -111,18 +127,7 @@ const LOOKS: Record<Lighting, Look> = {
     reach: [95, 290],
     top: "#4fa3e0",
     paint(ctx, rng) {
-      ctx.fillStyle = "rgba(255,255,255,0.8)";
-      for (let i = 0; i < 9; i++) {
-        const x = rng() * W;
-        const y = HORIZON - 230 - rng() * 180;
-        const s = 10 + rng() * 14;
-        wrapped(x, s * 7, (x0) => {
-          ctx.beginPath();
-          ctx.ellipse(x0 + s * 3, y, s * 3.4, s * 0.8, 0, 0, Math.PI * 2);
-          ctx.ellipse(x0 + s * 3.6, y - s * 0.6, s * 1.8, s * 0.8, 0, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      }
+      clouds(ctx, rng, 9);
       // How high the land is around the horizon: nothing towards the sea (0..0.32), highest in the north-west.
       const land = (x: number) => {
         const u = (((x / W) % 1) + 1) % 1;
@@ -178,6 +183,86 @@ const LOOKS: Record<Lighting, Look> = {
         ctx.lineTo(x + s, y);
         ctx.fill();
       }
+    },
+  },
+  // The sea in the west with a wind farm, dunes all around, the resort in the north.
+  beach: {
+    haze: "#d6e8f0",
+    reach: [100, 300],
+    top: "#58ace8",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 14);
+      // From the south-south-west to the north-north-east (see onCoast): the panorama starts in the south and turns east.
+      const from = 0.565 * W;
+      const to = 1.065 * W;
+      const both = (draw: (dx: number) => void) => [0, -W].forEach(draw);
+      const land = (x: number) => {
+        const u = (((x / W - 0.065) % 1) + 1) % 1;
+        return u > 0.5 ? 0 : Math.min(1, Math.min(u, 0.5 - u) * 14);
+      };
+      const range = (colour: string, height: number, rough: number, phase: number) => {
+        ctx.fillStyle = colour;
+        ctx.beginPath();
+        ctx.moveTo(0, HORIZON + 2);
+        for (let x = 0; x <= W; x += 4) {
+          const a = (x / W) * Math.PI * 2;
+          ctx.lineTo(x, HORIZON - land(x) * (height + Math.sin(a * 13 + phase) * rough + Math.sin(a * 31 + phase * 2) * rough * 0.5));
+        }
+        ctx.lineTo(W, HORIZON + 2);
+        ctx.fill();
+      };
+      const sea = ctx.createLinearGradient(0, HORIZON - 32, 0, HORIZON);
+      sea.addColorStop(0, "#5fa6c9");
+      sea.addColorStop(1, "#9fd0dc");
+      both((dx) => {
+        ctx.fillStyle = sea;
+        // It runs on behind the first dunes.
+        ctx.fillRect(from - 110 + dx, HORIZON - 32, to - from + 220, 34);
+      });
+      range("#b9c7a4", 52, 10, 0.4);
+      range("#d3c899", 36, 9, 2.6);
+      range("#b3b67c", 22, 7, 4.4);
+      // Wind turbines on the horizon, then sails and a freighter.
+      ctx.lineCap = "round";
+      for (let i = 0; i < 26; i++) {
+        const x = from + 70 + (i % 13) * 58 + (i > 12 ? 27 : 0);
+        const h = i > 12 ? 30 : 42;
+        const turn = rng() * 2;
+        both((dx) => {
+          ctx.strokeStyle = i > 12 ? "rgba(255,255,255,0.7)" : "#ffffff";
+          ctx.lineWidth = i > 12 ? 1.4 : 2;
+          ctx.beginPath();
+          ctx.moveTo(x + dx, HORIZON - 31);
+          ctx.lineTo(x + dx, HORIZON - 31 - h);
+          for (let k = 0; k < 3; k++) {
+            const a = turn + (k * Math.PI * 2) / 3;
+            ctx.moveTo(x + dx, HORIZON - 31 - h);
+            ctx.lineTo(x + dx + Math.cos(a) * h * 0.52, HORIZON - 31 - h + Math.sin(a) * h * 0.52);
+          }
+          ctx.stroke();
+        });
+      }
+      for (let i = 0; i < 16; i++) {
+        const x = from + 30 + rng() * (to - from - 60);
+        const y = HORIZON - 10 - rng() * 17;
+        const s = 3 + rng() * 3;
+        ctx.fillStyle = i % 4 ? "#ffffff" : "#f47a1c";
+        both((dx) => {
+          ctx.beginPath();
+          ctx.moveTo(x + dx, y);
+          ctx.lineTo(x + dx, y - s * 2);
+          ctx.lineTo(x + dx + s, y);
+          ctx.fill();
+        });
+      }
+      both((dx) => {
+        ctx.fillStyle = "#6a4f4a";
+        ctx.fillRect(from + 610 + dx, HORIZON - 35, 62, 6);
+        ctx.fillStyle = "#f4f1ea";
+        ctx.fillRect(from + 612 + dx, HORIZON - 45, 9, 10);
+        ctx.fillStyle = "#c9603a";
+        for (let k = 0; k < 6; k++) ctx.fillRect(from + 625 + k * 7.5 + dx, HORIZON - 40 - (k % 3) * 2, 6.5, 6);
+      });
     },
   },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),

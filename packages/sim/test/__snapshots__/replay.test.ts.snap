@@ -2,6 +2,8 @@
 
 exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"582d4f0f"`;
 
+exports[`Replay > Beach-City: die Nachrechnung trifft jedes Bit 1`] = `"6ad26f6e"`;
+
 exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"a0b6e8fb"`;
 
 exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"7d3bceab"`;

@@ -66,6 +66,11 @@ describe("track unlocks", () => {
     expect(trackAccess("monaco", 3999, [])).toBe("locked");
     expect(trackAccess("monaco", 4000, [])).toBe("buyable");
     expect(trackAccess("monaco", 4000, ["monaco"])).toBe("open");
+    // Each one is bought on its own.
+    expect(trackPrice("beachcity")).toBe(trackPrice("monaco"));
+    expect(trackAccess("beachcity", 3999, [])).toBe("locked");
+    expect(trackAccess("beachcity", 4000, ["monaco"])).toBe("buyable");
+    expect(trackAccess("beachcity", 4000, ["beachcity"])).toBe("open");
     expect(trackAccess("waldpark", 4000, [])).toBe("open");
     expect(trackAccess("waldpark", 3999, [])).toBe("locked");
     // The banner after a race announces only what is really open.

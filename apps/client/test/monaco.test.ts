@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildTrack, corridorClearance, TRACKS } from "@mini-racer/sim";
-import { BARRIER_SPACE, landDistance, outline, overlaps, planCity } from "../src/render/monacoLayout";
+import { landDistance, planCity } from "../src/render/monacoLayout";
+import { BARRIER_SPACE, outline, overlaps } from "../src/render/plots";
 import { decorPlan } from "../src/render/themeDecor";
 import { tunnelSamples } from "../src/render/tunnel";
 import { ambientAfloat } from "../src/render/ambientView";

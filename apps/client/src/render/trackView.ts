@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { barrierLayout, type BarrierItem } from "./barrierLayout";
 import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
+import { buildBanks } from "./banking";
+import { buildBeach } from "./beach";
 import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
@@ -379,6 +381,9 @@ function kerbSamples(t: Track, side: number): boolean[] {
   return bend.map((_, i) => !mouth(i) && [-3, -2, -1, 0, 1, 2, 3].some((k) => bend[(i + k + n) % n]));
 }
 
+/** Tracks with a whole place built around them. */
+const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = { monaco: buildMonaco, beachcity: buildBeach };
+
 export class TrackView {
   readonly group = new THREE.Group();
   private readonly ground: Ground;
@@ -436,7 +441,9 @@ export class TrackView {
     for (const sc of t.shortcuts) if (sc.def.pit) group.add(buildPitMarks(t, sc, sc.def.pit.speedLimit));
     this.tunnels = t.def.tunnels ? new Tunnels(t) : null;
     if (this.tunnels) group.add(this.tunnels.group);
-    if (t.def.id === "monaco") group.add(buildMonaco(t));
+    if (t.def.banks) group.add(buildBanks(t, H.line - 0.012));
+    const surroundings = SURROUNDINGS[t.def.id];
+    if (surroundings) group.add(surroundings(t));
 
     group.add(buildBarriers(t, th, rng));
     group.add(buildZones(t));

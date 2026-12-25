@@ -1,5 +1,6 @@
 import GUI from "lil-gui";
 import { aiTuning, collisionTuning, physicsTuning, raceTuning } from "@mini-racer/sim";
+import { swayTuning } from "./render/bodySway";
 import { debugView } from "./render/carView";
 import { markTuning } from "./render/skidmarks";
 
@@ -32,11 +33,17 @@ export function setupDebug(): void {
   r.add(raceTuning, "coatSlickTime", 0, 5, 0.1).name("Schmierreifen: Dauer s");
   r.add(aiTuning, "mistakeChance", 0, 1, 0.01).name("KI-Fehler pro Kurve");
   r.add(aiTuning, "passGap", 2, 8, 0.1).name("KI-Überholabstand");
+  const b = gui.addFolder("Optik: Wippen");
+  b.add(swayTuning, "lean", 0, 25, 0.5).name("Neigung in Kurven °");
+  b.add(swayTuning, "limit", 0, 30, 0.5).name("Neigung höchstens °");
+  b.add(swayTuning, "frequency", 0.5, 4, 0.1).name("Wipp-Tempo (pro s)");
+  b.add(swayTuning, "damping", 0.05, 1, 0.05).name("Dämpfung (weniger = wippt länger)");
   const m = gui.addFolder("Reifenspuren");
   m.add(markTuning, "rubberAlpha", 0, 0.1, 0.001).name("Abrieb pro Überfahrt");
   m.add(markTuning, "rubberWidth", 0.2, 2, 0.05).name("Abrieb-Breite");
   m.add(markTuning, "skidAlpha", 0, 1, 0.01).name("Driftspur-Deckkraft");
   r.close();
+  b.close();
   m.close();
   window.addEventListener("keydown", (e) => {
     if (e.code === "KeyG" && !e.repeat) gui.show(gui._hidden);

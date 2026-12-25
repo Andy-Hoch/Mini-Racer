@@ -13,7 +13,7 @@ export type Detail = "race" | "showroom";
 
 export interface CarModel {
   readonly group: THREE.Group;
-  /** Rolls with the slide (race) or wobbles on the turntable. */
+  /** Tips and bounces in corners (race) or wobbles on the turntable. */
   readonly body: THREE.Group;
   readonly frontWheels: THREE.Object3D[];
   readonly flames: THREE.Mesh[];
@@ -381,13 +381,19 @@ export function buildCarModel(shape: CarShape, color: number, tuning: CarTuning,
   const group = new THREE.Group();
   const body = new THREE.Group();
   // Bigger rear tyres tilt the body nose-down around the front axle.
-  const pivot = new THREE.Group();
-  pivot.position.x = A.axle;
-  pivot.rotation.z = -Math.atan2(look.rearLift, 2 * A.axle);
-  const inner = new THREE.Group();
-  inner.position.x = -A.axle;
-  pivot.add(inner);
-  body.add(pivot);
+  const lifted = (parent: THREE.Group): THREE.Group => {
+    const pivot = new THREE.Group();
+    pivot.position.x = A.axle;
+    pivot.rotation.z = -Math.atan2(look.rearLift, 2 * A.axle);
+    const inner = new THREE.Group();
+    inner.position.x = -A.axle;
+    pivot.add(inner);
+    parent.add(pivot);
+    return inner;
+  };
+  const inner = lifted(body);
+  // Mud flaps hang next to the wheels: they stay put when the body tips, or they would dip into the ground.
+  const chassis = lifted(group);
 
   if (detail === "showroom") showroomBody(shape, A, bodyMat, inner);
   else raceBody(shape, A, bodyMat, inner);
@@ -397,7 +403,7 @@ export function buildCarModel(shape: CarShape, color: number, tuning: CarTuning,
   for (const p of look.parts) {
     if (p.showroom && detail !== "showroom") continue;
     const m = buildPart(p, detail, bodyMat);
-    inner.add(m);
+    (p.id.startsWith("flap") ? chassis : inner).add(m);
     parts.set(p.id, m);
     if (p.flame) flames.push(m);
   }

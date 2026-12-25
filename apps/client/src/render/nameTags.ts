@@ -38,6 +38,16 @@ export class NameTags {
     this.tags.push({ sprite, car, aspect: canvas.width / canvas.height });
   }
 
+  /** For a camera that comes close and goes far: names always look the same size. */
+  updateFor(camera: THREE.PerspectiveCamera): void {
+    const perMetre = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    for (const { sprite, car, aspect } of this.tags) {
+      const h = camera.position.distanceTo(car.position) * perMetre * 0.034;
+      sprite.scale.set(h * aspect, h, 1);
+      sprite.position.set(car.position.x, 2.9 + h / 2, car.position.z);
+    }
+  }
+
   update(view: ViewMode): void {
     const top = view === "top";
     const h = top ? 1.7 : 0.75;

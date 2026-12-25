@@ -12,7 +12,7 @@ import { Lobbies, type LobbiesOptions } from "./lobbies";
 import { Records } from "./records";
 import type { Replayer } from "./replay";
 import { Runs } from "./runs";
-import { serveSocket } from "./socket";
+import { serveSocket, serveTv } from "./socket";
 
 /** Players used to be recognised by this cookie. It is only read to hand them their token, see GET /me. */
 const OLD_COOKIE = "mini-racer";
@@ -117,6 +117,9 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
         return me(id);
       });
 
+      // A TV needs no account, the code is enough. The limit is there against trying out codes.
+      api.get<{ Querystring: { v?: string } }>("/tv", { websocket: true, ...limit(60, "1 minute") }, (ws, req) => serveTv(ws, req.query.v, lobbies));
+
       await api.register(async (own) => {
         own.addHook("onRequest", async (req) => {
           const id = accounts.authenticate(tokenFrom(req.headers));
@@ -187,6 +190,9 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     });
     // Invitation links (/l/CODE) are pages of the client.
     app.get("/l/:code", (_req, reply) => reply.sendFile("index.html"));
+    // So is the TV mode.
+    app.get("/tv", (_req, reply) => reply.sendFile("index.html"));
+    app.get("/tv/:code", (_req, reply) => reply.sendFile("index.html"));
   }
 
   const daily = setInterval(() => accounts.cleanUp(), 86_400_000);

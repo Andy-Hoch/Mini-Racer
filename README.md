@@ -126,6 +126,16 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Belohnung:** wie im Einzelrennen auf „Normal“, aber nur wer ankommt, bekommt etwas. Als geschlagen zählt nur, wer mindestens eine Runde gefahren ist. Das Rennen endet spätestens 60 Sekunden nach dem Sieger.
 - **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite.
 
+### Auf dem Fernseher zuschauen
+
+Ein weiteres Gerät kann das Rennen auf dem großen Bildschirm zeigen, zum Beispiel ein Laptop per HDMI oder ein Tablet per AirPlay. Es braucht weder Namen noch Konto und belegt keinen Fahrerplatz.
+
+- **Dazukommen:** Auf dem Gerät `/tv` öffnen und den Lobby-Code eingeben, oder direkt `/tv/CODE`. Bis zu 4 Fernseher schauen einer Lobby zu, alle in der Lobby sehen das.
+- **Lobby am Fernseher öffnen:** Er zeigt den Code und einen QR-Code, die Fahrer kommen mit dem Handy dazu. Der erste leitet die Lobby. Sie bleibt offen, solange der Fernseher verbunden ist, auch wenn zwischendurch niemand da ist.
+- **Regie:** Der Fernseher schneidet selbst zu dem, was gerade spannend ist: enge Duelle, Überholmanöver, Unfälle, die letzten Meter und der Sieger, danach der Zieleinlauf in Zeitlupe. Eine Einstellung dauert mindestens 4 Sekunden, nur der Zieleinlauf darf früher dazwischen. Die Regeln stehen in `apps/client/src/tv/director.ts`, die Kameras in `apps/client/src/render/tvCamera.ts`.
+- **Live:** Das Bild liegt etwa eine Zehntelsekunde hinter dem Server und gleitet von Schnappschuss zu Schnappschuss (`watchRace.ts`). Bei schlechter Verbindung wird der Abstand von selbst größer.
+- **Bildschirm:** „Vollbild“ steht unten rechts, sobald sich die Maus bewegt. Über HTTPS schaltet sich der Bildschirm nicht ab. Nach einem Update lädt sich die Seite selbst neu.
+
 ## Konto und Spielstand
 
 - Zum Spielen reicht ein Name, er lässt sich im Menü jederzeit ändern. Der Server erkennt den Spieler an einem Token im Local Storage des Browsers (`mini-racer.token`): Sind die Browserdaten gelöscht, ist der Spielstand weg. Wer noch das frühere Cookie hat, bekommt seinen Token beim nächsten Besuch automatisch.

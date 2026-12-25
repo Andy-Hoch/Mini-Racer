@@ -1,6 +1,7 @@
-import type { Track, World } from "@mini-racer/sim";
+import type { World } from "@mini-racer/sim";
 import { VIEW_LABELS, type ViewMode } from "../prefs";
-import { el, formatTime, hex } from "./format";
+import { el, formatTime } from "./format";
+import { TrackMap } from "./trackMap";
 
 /** In-race overlay: position, laps, times, speed, countdown, minimap. */
 export interface HudExtra {
@@ -38,7 +39,7 @@ export class Hud {
   );
   private pit = el("div", "hud-pit");
   private help = el("div", "hud-help", HELP.full);
-  private mapCanvas = el("canvas", "hud-map");
+  private map = new TrackMap("hud-map");
   private viewBtn = el(
     "button",
     "hud-view",
@@ -46,12 +47,6 @@ export class Hud {
   );
   private view: ViewMode = "top";
   private messageUntil = 0;
-  private mapTrack: Track | null = null;
-  private mapPath: Path2D | null = null;
-  private mapShortcuts: Path2D | null = null;
-  private mapScale = 1;
-  private mapOffX = 0;
-  private mapOffY = 0;
 
   constructor(parent: HTMLElement, touchPads: HTMLElement, actions: HudActions) {
     const tl = el("div", "hud-tl");
@@ -85,12 +80,10 @@ export class Hud {
       ),
       button(this.viewBtn, actions.toggleView),
     );
-    this.root.append(touchPads, tl, this.mapCanvas, tools, this.speed, this.center, this.warn, this.pit, this.help);
+    this.root.append(touchPads, tl, this.map.canvas, tools, this.speed, this.center, this.warn, this.pit, this.help);
     this.pit.setAttribute("role", "status");
     this.warn.setAttribute("role", "alert");
     parent.append(this.root);
-    this.mapCanvas.width = 360;
-    this.mapCanvas.height = 360;
   }
 
   show(on: boolean): void {
@@ -121,87 +114,6 @@ export class Hud {
     void this.center.offsetWidth;
     this.center.classList.add("pop");
     this.messageUntil = performance.now() + ms;
-  }
-
-  private buildMap(t: Track): void {
-    const b = t.bounds;
-    const size = this.mapCanvas.width;
-    const pad = 22;
-    this.mapScale = (size - pad * 2) / Math.max(b.maxX - b.minX, b.maxY - b.minY);
-    this.mapOffX = pad + ((size - pad * 2) - (b.maxX - b.minX) * this.mapScale) / 2 - b.minX * this.mapScale;
-    this.mapOffY = pad + ((size - pad * 2) - (b.maxY - b.minY) * this.mapScale) / 2 + b.maxY * this.mapScale;
-    const p = new Path2D();
-    for (let i = 0; i <= t.count; i++) {
-      const k = i % t.count;
-      const [x, y] = this.toMap(t.xs[k], t.ys[k]);
-      if (i === 0) p.moveTo(x, y);
-      else p.lineTo(x, y);
-    }
-    this.mapPath = p;
-    const sc = new Path2D();
-    for (const s of t.shortcuts) {
-      for (let i = 0; i < s.count; i++) {
-        const [x, y] = this.toMap(s.xs[i], s.ys[i]);
-        if (i === 0) sc.moveTo(x, y);
-        else sc.lineTo(x, y);
-      }
-    }
-    this.mapShortcuts = sc;
-    this.mapTrack = t;
-  }
-
-  private toMap(x: number, y: number): [number, number] {
-    return [this.mapOffX + x * this.mapScale, this.mapOffY - y * this.mapScale];
-  }
-
-  private drawMap(world: World, playerId: number): void {
-    const t = world.track;
-    if (this.mapTrack !== t) this.buildMap(t);
-    const ctx = this.mapCanvas.getContext("2d")!;
-    const size = this.mapCanvas.width;
-    ctx.clearRect(0, 0, size, size);
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = "rgba(20,24,30,0.55)";
-    ctx.lineWidth = 26;
-    ctx.stroke(this.mapPath!);
-    ctx.strokeStyle = "#f4f1ea";
-    ctx.lineWidth = 12;
-    ctx.stroke(this.mapPath!);
-    if (t.shortcuts.length) {
-      ctx.strokeStyle = "rgba(244,241,234,0.85)";
-      ctx.lineWidth = 5;
-      ctx.setLineDash([9, 7]);
-      ctx.stroke(this.mapShortcuts!);
-      ctx.setLineDash([]);
-    }
-    // Start line, just across the drawn road (the gate itself may reach across a pit lane, too).
-    const i0 = t.gates[0].sample;
-    const [sx, sy] = this.toMap(t.xs[i0], t.ys[i0]);
-    ctx.strokeStyle = "#222";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(sx + t.nx[i0] * 9, sy - t.ny[i0] * 9);
-    ctx.lineTo(sx - t.nx[i0] * 9, sy + t.ny[i0] * 9);
-    ctx.stroke();
-    // Cars, player last so it's on top.
-    const order = [...world.racers].sort((a, b) => (a.id === playerId ? 1 : 0) - (b.id === playerId ? 1 : 0));
-    for (const r of order) {
-      const [x, y] = this.toMap(r.state.x, r.state.y);
-      const me = r.id === playerId;
-      ctx.beginPath();
-      if (me && this.view === "chase") {
-        // The map stays north-up while the world turns: an arrow shows which way you are facing.
-        const c = Math.cos(r.state.heading);
-        const s = -Math.sin(r.state.heading);
-        for (const [f, l] of [[20, 0], [-14, 14], [-7, 0], [-14, -14]]) ctx.lineTo(x + c * f - s * l, y + s * f + c * l);
-        ctx.closePath();
-      } else ctx.arc(x, y, me ? 13 : 9, 0, Math.PI * 2);
-      ctx.fillStyle = hex(r.color);
-      ctx.fill();
-      ctx.lineWidth = me ? 5 : 3;
-      ctx.strokeStyle = me ? "#fff" : "rgba(0,0,0,0.6)";
-      ctx.stroke();
-    }
   }
 
   update(world: World, playerId: number, extra: HudExtra): void {
@@ -246,6 +158,7 @@ export class Hud {
     }
     if (performance.now() > this.messageUntil) this.center.innerHTML = "";
     this.warn.classList.toggle("on", me.wrongWay && !me.finished && world.phase === "racing");
-    this.drawMap(world, playerId);
+    // Cars turn into arrows where the world turns around them.
+    this.map.draw(world, [playerId], this.view === "chase");
   }
 }

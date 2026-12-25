@@ -2,9 +2,10 @@ import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { encodeInputs, tokenProtocol, WS_PROTOCOL, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
+import { encodeInputs, MAX_TVS, tokenProtocol, WS_PROTOCOL, type LobbyState, type RaceResultMessage, type RaceStart, type ServerMessage } from "@mini-racer/protocol";
 import { carById, NO_TUNING, START_COINS, TICK_RATE, type Command, type World } from "@mini-racer/sim";
 import { OnlineRace } from "../../client/src/net/onlineRace";
+import { WatchRace, type Highlight } from "../../client/src/net/watchRace";
 import { botDriver } from "../../../packages/sim/test/bot";
 import { buildApp } from "../src/app";
 import { openDb, type Db } from "../src/db";
@@ -20,7 +21,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let app: FastifyInstance;
 let db: Db;
 let url: string;
-const browsers: Browser[] = [];
+const browsers: { close(): void }[] = [];
 beforeEach(async () => {
   // Not at Christmas, when everything is open.
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-06-15T12:00:00Z") });
@@ -113,6 +114,63 @@ class Browser {
     throw new Error(`${this.name}: ${what} – zuletzt ${JSON.stringify(this.seen.at(-1))}`);
   }
 
+  error = () => this.until(() => this.seen.findLast((m) => m.t === "error")?.message);
+
+  close(): void {
+    clearInterval(this.timer);
+    this.ws?.close();
+  }
+}
+
+/** A screen without a driver. It says nothing of who it is. */
+class Tv {
+  ws!: WebSocket;
+  seen: ServerMessage[] = [];
+  lobby: LobbyState | null = null;
+  race: WatchRace | null = null;
+  highlights: Highlight[] = [];
+  /** Distance between two shown positions of a car beyond what it drove. */
+  jumps: number[] = [];
+  private timer?: NodeJS.Timeout;
+  private at = 0;
+
+  constructor() {
+    browsers.push(this);
+  }
+
+  async open(address = url.replace("/ws", "/tv")): Promise<this> {
+    this.ws = new WebSocket(address, [WS_PROTOCOL]);
+    this.ws.on("message", (d: Buffer, binary: boolean) => {
+      if (binary) return this.race?.receive(new Uint8Array(d));
+      const m = JSON.parse(d.toString()) as ServerMessage;
+      this.seen.push(m);
+      if (m.t === "lobby") this.lobby = m.lobby;
+      if (m.t === "standings") this.race!.over = true;
+      if (m.t === "race" && this.race?.start.id !== m.race.id) this.watch(new WatchRace(m.race, getTrack(m.race.trackId)));
+    });
+    await new Promise((resolve, reject) => {
+      this.ws.once("open", resolve);
+      this.ws.once("error", reject);
+    });
+    return this;
+  }
+
+  private watch(race: WatchRace): void {
+    this.race = race;
+    this.at = clock();
+    clearInterval(this.timer);
+    this.timer = setInterval(() => {
+      while (this.at < clock()) {
+        this.at += 1000 / TICK_RATE / race.pace;
+        if (!race.tick()) continue;
+        this.highlights.push(...race.highlights.splice(0));
+        for (const { state: s, prev: p } of race.world.racers) this.jumps.push(Math.hypot(s.x - p.x, s.y - p.y) - Math.hypot(s.vx, s.vy) / TICK_RATE);
+      }
+    }, 2);
+  }
+
+  say = Browser.prototype.say;
+  until = Browser.prototype.until;
   error = () => this.until(() => this.seen.findLast((m) => m.t === "error")?.message);
 
   close(): void {
@@ -268,3 +326,98 @@ it("wer die Verbindung verliert, kommt ins laufende Rennen zurück; wer wegbleib
   await host.until(() => host.result, 40_000);
   expect(host.result!.result.finished).toBe(true);
 }, 60_000);
+
+it("TV: sieht ohne Konto ein ganzes Rennen, zählt aber nicht als Fahrer", async () => {
+  const a = new Browser("Anna");
+  const [host, code] = await lobbyOf(a);
+  const tv = await new Tv().open();
+  await tv.say({ t: "watch", code: code.toLowerCase() }).until(() => tv.lobby);
+  await host.until(() => host.lobby!.tvs === 1);
+  expect(host.lobby!.members).toHaveLength(2);
+  // It cannot touch the lobby.
+  for (const m of [{ t: "start" }, { t: "track", trackId: "bad" }, { t: "kick", id: host.lobby!.hostId }, { t: "ready", ready: true }]) {
+    tv.seen.length = 0;
+    expect(await tv.say(m).error()).toContain("versteht der Server nicht");
+  }
+  tv.ws.send(encodeInputs(1, [1]));
+
+  await go(host, a);
+  await tv.until(() => tv.race);
+  expect(tv.race!.start.you).toBe(-1);
+  // Another one tunes in halfway.
+  await host.until(() => host.race!.player.lap >= 2, 30_000);
+  const late = await new Tv().open();
+  await late.say({ t: "watch", code }).until(() => late.race);
+  await host.until(() => host.result, 60_000);
+  for (const t of [tv, late]) {
+    const m = await t.until(() => t.seen.find((x) => x.t === "standings"));
+    expect(m.t === "standings" && m.standings).toEqual(host.result!.standings);
+    await t.until(() => t.race!.done);
+    expect(t.race!.world.racers.map((r) => r.finished)).toEqual([true, true]);
+    expect(t.highlights.filter((h) => h.type === "finish")).toHaveLength(2);
+    // Nothing guessed, nothing corrected: no car ever jumps.
+    expect(Math.max(...t.jumps.map(Math.abs))).toBeLessThan(0.6);
+    t.race!.takePhoto();
+    const photo = t.race!.photo!;
+    const line = photo.findIndex((f) => f.racers.some((r) => r.finished));
+    expect(line).toBeGreaterThan(20);
+  }
+  expect(tv.highlights.filter((h) => h.type === "go")).toHaveLength(1);
+  // Nobody but the drivers earned anything.
+  expect(db.prepare("SELECT COUNT(*) AS n FROM race_results").get()).toEqual({ n: 2 });
+  expect(db.prepare("SELECT COUNT(*) AS n FROM users").get()).toEqual({ n: 2 });
+}, 70_000);
+
+it("TV: öffnet selbst eine Lobby, der erste Fahrer leitet sie, und sie bleibt für den nächsten offen", async () => {
+  const tv = await new Tv().open();
+  const { code, members, hostId } = await tv.say({ t: "open" }).until(() => tv.lobby);
+  expect([members, hostId]).toEqual([[], null]);
+  // Pressed twice: still the same one.
+  await tv.say({ t: "open" }).until(() => tv.seen.length === 2);
+  expect(tv.lobby!.code).toBe(code);
+
+  const a = await new Browser("Anna").open();
+  expect((await a.player.call("GET", "/lobbies")).body).toEqual([]);
+  await a.say({ t: "join", code }).until(() => a.lobby);
+  expect(a.lobby!.hostId).toBe(a.lobby!.members[0].id);
+  await a.say({ t: "public", on: true }).until(() => a.lobby!.isPublic);
+  a.say({ t: "leave" });
+  await tv.until(() => !tv.lobby!.members.length);
+  expect(tv.lobby).toMatchObject({ code, hostId: null, isPublic: false });
+
+  const b = await new Browser("Ben").open();
+  await b.say({ t: "join", code }).until(() => b.lobby);
+  expect(b.lobby!.hostId).toBe(b.lobby!.members[0].id);
+  b.say({ t: "leave" });
+  await tv.until(() => !tv.lobby!.members.length);
+
+  // The line breaks: back within seconds, and gone if it stays away.
+  tv.close();
+  const again = await new Tv().open();
+  await again.say({ t: "watch", code }).until(() => again.lobby);
+  again.close();
+  await sleep(16_000 / SPEED);
+  const late = await new Tv().open();
+  expect(await late.say({ t: "watch", code }).error()).toContain("gibt es nicht");
+});
+
+it("TV: falscher Code, zu viele, alte Version, fremde Seite", async () => {
+  const [host, code] = await lobbyOf();
+  const tvs = await Promise.all(Array.from({ length: MAX_TVS + 1 }, () => new Tv().open()));
+  for (const tv of tvs.slice(0, MAX_TVS)) await tv.say({ t: "watch", code }).until(() => tv.lobby);
+  expect(await tvs[MAX_TVS].say({ t: "watch", code }).error()).toContain("genug Fernseher");
+  await host.until(() => host.lobby!.tvs === MAX_TVS);
+  tvs[0].close();
+  await host.until(() => host.lobby!.tvs === MAX_TVS - 1);
+  await tvs[MAX_TVS].say({ t: "watch", code }).until(() => tvs[MAX_TVS].lobby);
+  // The lobby goes on without them.
+  for (const tv of tvs) tv.close();
+  await host.until(() => host.lobby!.tvs === 0);
+  await sleep(16_000 / SPEED);
+  expect(host.ws.readyState).toBe(WebSocket.OPEN);
+  expect(await host.say({ t: "start" }).error()).toContain("mindestens zwei");
+
+  const old = await new Tv().open(url.replace("/ws?v=dev", "/tv?v=alt"));
+  expect(await old.until(() => old.seen.find((m) => m.t === "bye"))).toMatchObject({ error: "version" });
+  await expect(new Promise((_, no) => new WebSocket(url.replace("/ws", "/tv"), [WS_PROTOCOL], { origin: "https://boese.example" }).once("error", no))).rejects.toThrow();
+});

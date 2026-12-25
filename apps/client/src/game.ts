@@ -22,6 +22,7 @@ import {
   type Track,
   type World,
 } from "@mini-racer/sim";
+import { swayMode } from "./render/bodySway";
 import { CarView } from "./render/carView";
 import { Backdrop } from "./render/backdrop";
 import { findCeilings } from "./render/ceilings";
@@ -178,7 +179,10 @@ export class Game {
       if (this.mode === "race" && !this.ended) this.toggleView();
     });
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const applyCalm = () => this.allSeats.forEach((s) => (s.chase.calm = calm.matches));
+    const applyCalm = () => {
+      swayMode.calm = calm.matches;
+      this.allSeats.forEach((s) => (s.chase.calm = calm.matches));
+    };
     applyCalm();
     calm.addEventListener("change", applyCalm);
     this.applyZoom();
@@ -327,7 +331,7 @@ export class Game {
     this.views = world.racers.map((r) => {
       const v = new CarView(r.car.shape, r.color, r.tuning);
       this.scene.add(v.group);
-      v.update(r, 1);
+      v.update(r, 1, 0);
       return v;
     });
     // A rival right behind you must not hide your car in the chase view.
@@ -641,7 +645,7 @@ export class Game {
     }
     const alpha = this.paused ? 1 : this.acc / DT;
 
-    w.racers.forEach((r, i) => this.views[i].update(r, alpha));
+    w.racers.forEach((r, i) => this.views[i].update(r, alpha, this.paused ? 0 : dt));
     this.tags.update(this.view);
     if (this.ghostView && this.ghost) {
       const me = w.racers[this.seats[0].playerId];

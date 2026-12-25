@@ -116,6 +116,7 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Ansichten:** „Draufsicht“ (Standard) und „Verfolger“ zeigen dasselbe Rennen, Physik, Gegner und Zeiten sind gleich. Die Wahl und der Kamera-Abstand jeder Ansicht werden gespeichert.
 - **Kamera Verfolger:** Sie folgt schräg von hinten, taucht unter Tischen und Tunneln ab und schneidet ein gerastertes Loch in alles, was dein Auto verdeckt. Dunst und ein gemalter Hintergrund verbergen den Rand der Welt. Code: `chaseCamera.ts`, `ceilings.ts`, `cutaway.ts` und `backdrop.ts` in `apps/client/src/render`.
 - **Kamera Draufsicht:** Sie schaut senkrecht von oben aus (92 + Tempo) × Zoom Metern Höhe. Standard ist Zoom 0,75; das sind im Stand etwa 45 m Strecke von oben nach unten.
+- **Wippen:** Beim Lenken neigt sich der Aufbau nach außen und federt nach. Das ist nur Optik: Räder, Hitbox und Fahrverhalten bleiben gleich. Mit „Bewegung reduzieren“ im Betriebssystem fällt es kleiner aus und schwingt nicht nach. Zum Ausprobieren: **G** → „Optik: Wippen“. Code: `apps/client/src/render/bodySway.ts`.
 - **Ideallinie:** Reifenspuren bleiben das ganze Rennen liegen. Wo alle fahren, wird der Boden Runde für Runde dunkler. Das ist nur Optik und ändert den Grip nicht.
 
 ## Online fahren

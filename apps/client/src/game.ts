@@ -26,6 +26,7 @@ import { swayMode } from "./render/bodySway";
 import { CarView } from "./render/carView";
 import { Backdrop } from "./render/backdrop";
 import { findCeilings } from "./render/ceilings";
+import type { CeilingPoint } from "./render/chaseCamera";
 import { ChaseCamera } from "./render/chaseCamera";
 import { cutaway, makeCutaway } from "./render/cutaway";
 import { FollowCamera } from "./render/followCamera";
@@ -35,6 +36,7 @@ import { Skidmarks } from "./render/skidmarks";
 import { TrackView } from "./render/trackView";
 import { WindLines } from "./render/windLines";
 import { getTrack } from "./tracks";
+import type { TvShow } from "./tv/show";
 import { Duel, type DuelSetup } from "./duel";
 import { Gamepads } from "./gamepad";
 import { Keyboard, type KeySet } from "./input";
@@ -116,7 +118,7 @@ export class Game {
 
   private world: World | null = null;
   private views: CarView[] = [];
-  private mode: "attract" | "race" = "attract";
+  private mode: "attract" | "race" | "watch" = "attract";
   private paused = false;
   private acc = 0;
   private last = performance.now();
@@ -129,6 +131,11 @@ export class Game {
   private duel: Duel | null = null;
   /** The online race being driven. */
   private online: OnlineRace | null = null;
+  /** The race a TV shows: nobody drives here. */
+  private show: TvShow | null = null;
+  /** A picture of it is drawn. */
+  onShow: ((show: TvShow) => void) | null = null;
+  private ceilings: CeilingPoint[] = [];
   private tags = new NameTags();
   /** Development: something else than the keyboard drives (tests). */
   driver: ((world: World, playerId: number) => Command) | null = null;
@@ -215,7 +222,11 @@ export class Game {
 
   /** Switches the camera. Purely visual: the simulation never knows about it. */
   setView(view: ViewMode): void {
-    this.view = setPrefs({ view }).view;
+    this.useView(setPrefs({ view }).view);
+  }
+
+  private useView(view: ViewMode): void {
+    this.view = view;
     const chase = this.view === "chase";
     this.backdrop.show(chase);
     cutaway.on.value = chase ? 1 : 0;
@@ -279,6 +290,7 @@ export class Game {
       s.cam.resize(w / this.seats.length, h);
       s.chase.resize(w / this.seats.length, h);
     }
+    this.show?.camera.resize(w, h);
   }
   private width = 1;
   private height = 1;
@@ -296,8 +308,8 @@ export class Game {
     this.scene.add(this.trackView.group, this.props.group);
     makeCutaway(this.trackView.group);
     makeCutaway(this.props.group);
-    const ceilings = findCeilings(this.track, this.props.group);
-    for (const s of this.allSeats) s.chase.ceilings = ceilings;
+    this.ceilings = findCeilings(this.track, this.props.group);
+    for (const s of this.allSeats) s.chase.ceilings = this.ceilings;
     this.backdrop.setTheme(this.track.def.theme);
     this.skid.setTrack(this.track);
     const th = this.track.def.theme;
@@ -347,6 +359,7 @@ export class Game {
     this.run = null;
     this.duel = null;
     this.online = null;
+    this.show = null;
     this.tags.clear();
     this.log = new CommandLog();
     this.newRecord = false;
@@ -437,6 +450,29 @@ export class Game {
     entrants.forEach((e, i) => i !== you && this.tags.add(e.name, this.views[i].group));
     this.record = record;
     this.showHud(true);
+  }
+
+  /** Shows an online race on a TV; the director picks the pictures. */
+  startShow(show: TvShow): void {
+    const { world, start } = show.race;
+    this.loadTrack(start.trackId);
+    this.lastSettings = null;
+    this.mode = "watch";
+    this.paused = false;
+    // Not the choice of whoever plays in this browser.
+    this.useView("chase");
+    this.setWorld(world);
+    this.show = show;
+    show.camera.ceilings = this.ceilings;
+    show.camera.resize(this.width, this.height);
+    start.entrants.forEach((e, i) => this.tags.add(e.name, this.views[i].group));
+    this.showHud(false);
+  }
+
+  /** The race behind the pages of the TV mode, seen from behind the cars. */
+  startTvAttract(): void {
+    this.startAttract();
+    this.useView("chase");
   }
 
   get inOnlineRace(): boolean {
@@ -545,6 +581,10 @@ export class Game {
 
   private tick(): void {
     const w = this.world!;
+    if (this.show) {
+      if (this.show.tick()) this.skid.update(w.racers);
+      return;
+    }
     if (this.online) {
       if (!this.ended) this.onlineTick(this.online);
       return;
@@ -631,19 +671,19 @@ export class Game {
     // Never negative: after a pause `last` can be slightly ahead of the frame time.
     const dt = Math.max(0, Math.min(0.1, (now - this.last) / 1000));
     this.last = now;
-    if (this.suspended) return;
-    const w = this.world;
-    if (!w) return;
+    if (this.suspended || !this.world) return;
 
     this.pollPads();
     if (!this.paused) {
-      this.acc += dt * (this.online?.pace ?? 1);
+      this.acc += dt * (this.online?.pace ?? this.show?.race.pace ?? 1);
       while (this.acc >= DT) {
         this.tick();
         this.acc -= DT;
       }
     }
     const alpha = this.paused ? 1 : this.acc / DT;
+    // A TV also shows the finish again in slow motion.
+    const w = this.show?.world ?? this.world;
 
     w.racers.forEach((r, i) => this.views[i].update(r, alpha, this.paused ? 0 : dt));
     this.tags.update(this.view);
@@ -664,8 +704,28 @@ export class Game {
     this.trackView?.animate(now / 1000);
     this.trackView?.roofs(this.seats.map((s) => w.racers[this.focusId(s)].state), this.view === "top", dt);
     this.skid.flush(this.renderer);
+    if (this.show) return this.drawShow(this.show, alpha, dt);
     this.seats.forEach((seat, i) => this.drawSeat(seat, i, alpha, this.paused ? 0 : dt));
   };
+
+  private drawShow(show: TvShow, alpha: number, dt: number): void {
+    show.aim(alpha, dt);
+    const { camera, target, focus } = show.camera;
+    this.tags.updateFor(camera);
+    this.light(camera, target, focus);
+    this.renderer.setScissorTest(false);
+    this.renderer.setViewport(0, 0, this.width, this.height);
+    this.renderer.render(this.scene, camera);
+    this.onShow?.(show);
+  }
+
+  /** Moves everything along that depends on the camera. */
+  private light(camera: THREE.Camera, t: { x: number; y: number }, focus: { x: number; y: number }): void {
+    this.backdrop.follow(camera.position);
+    cutaway.focus.value.set(focus.x, 0.9, -focus.y);
+    this.sun.position.set(t.x - 40, 120, -t.y - 50);
+    this.sun.target.position.set(t.x, 0, -t.y);
+  }
 
   /** One driver's picture: the whole screen, or their half of it. */
   private drawSeat(seat: Seat, index: number, alpha: number, dt: number): void {
@@ -677,11 +737,8 @@ export class Game {
     const heading = lerpAngle(f.prev.heading, f.state.heading, alpha);
     seat.chase.update({ x: fx, y: fy, heading, vx: f.state.vx, vy: f.state.vy }, dt);
 
-    const { camera, target: t } = this.view === "chase" ? seat.chase : seat.cam;
-    this.backdrop.follow(camera.position);
-    cutaway.focus.value.set(fx, 0.9, -fy);
-    this.sun.position.set(t.x - 40, 120, -t.y - 50);
-    this.sun.target.position.set(t.x, 0, -t.y);
+    const { camera, target } = this.view === "chase" ? seat.chase : seat.cam;
+    this.light(camera, target, { x: fx, y: fy });
     if (this.mode === "race") seat.hud.update(w, seat.playerId, { timeTrial: this.isTimeTrial, record: this.duel ? undefined : this.record });
 
     const split = this.seats.length > 1;

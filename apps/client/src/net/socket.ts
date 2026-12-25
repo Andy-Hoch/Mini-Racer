@@ -1,4 +1,4 @@
-import { encodeInputs, tokenProtocol, WS_PROTOCOL, type ClientMessage, type ServerMessage } from "@mini-racer/protocol";
+import { encodeInputs, tokenProtocol, WS_PROTOCOL, type ClientMessage, type ServerMessage, type TvMessage } from "@mini-racer/protocol";
 import type { Command } from "@mini-racer/sim";
 import { getToken } from "./token";
 
@@ -20,7 +20,8 @@ export class Socket {
   private heard = 0;
   private timer = 0;
 
-  constructor() {
+  /** `path`: drivers come in through "/ws", a TV without an account through "/tv". */
+  constructor(private path: "/ws" | "/tv" = "/ws") {
     this.open();
     this.timer = window.setInterval(() => {
       if (this.ws?.readyState !== WebSocket.OPEN) return;
@@ -30,8 +31,8 @@ export class Socket {
   }
 
   private open(): void {
-    const token = getToken();
-    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/ws?v=${__VERSION__}`;
+    const token = this.path === "/ws" ? getToken() : null;
+    const url = `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api${this.path}?v=${__VERSION__}`;
     const ws = new WebSocket(url, token ? [WS_PROTOCOL, tokenProtocol(token)] : [WS_PROTOCOL]);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
@@ -62,7 +63,7 @@ export class Socket {
     setTimeout(() => !this.closed && this.open(), Math.min(4000, 300 * 2 ** this.tries++));
   }
 
-  send(m: ClientMessage): void {
+  send(m: ClientMessage | TvMessage): void {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
   }
 

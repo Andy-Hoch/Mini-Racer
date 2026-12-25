@@ -2471,3 +2471,252 @@ html.touch .hud.half .hud-view span {
   height: 20px;
   accent-color: var(--accent);
 }
+
+/* ---------- TV mode: read from the sofa, so everything grows with the screen ---------- */
+
+html.tv {
+  --tv: clamp(13px, 1.5vw, 44px);
+}
+
+html.tv.idle,
+html.tv.idle * {
+  cursor: none;
+}
+
+.tv-full {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  transition: opacity 0.3s;
+}
+
+html.idle .tv-full:not(:focus-visible) {
+  opacity: 0;
+}
+
+.tv-hud {
+  position: absolute;
+  inset: 0;
+  font-size: var(--tv);
+  color: #fff;
+}
+
+.tv-left {
+  position: absolute;
+  left: 1.4em;
+  top: 1.4em;
+  width: 17em;
+}
+
+.tv-top {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.45em 0.7em;
+  border-radius: 0.6em 0.6em 0 0;
+  background: rgba(29, 34, 48, 0.9);
+}
+
+.tv-live {
+  padding: 0.15em 0.55em;
+  border-radius: 0.35em;
+  background: var(--accent);
+  font-size: 0.8em;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tv-live.slow {
+  background: #2f7fd0;
+}
+
+.tv-list div {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  padding: 0.34em 0.7em;
+  background: rgba(29, 34, 48, 0.68);
+}
+
+.tv-list div:last-child {
+  border-radius: 0 0 0.6em 0.6em;
+}
+
+.tv-list div.on {
+  background: rgba(255, 250, 240, 0.94);
+  color: var(--ink);
+}
+
+.tv-list i {
+  width: 1em;
+  font-style: normal;
+  font-weight: 900;
+  text-align: right;
+}
+
+.tv-list .swatch {
+  width: 0.9em;
+  height: 0.9em;
+}
+
+.tv-list b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-list small {
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-map {
+  position: absolute;
+  right: 1.4em;
+  top: 1.4em;
+  width: 12em;
+  height: 12em;
+  border-radius: 0.9em;
+  background: rgba(29, 34, 48, 0.35);
+}
+
+.tv-caption {
+  position: absolute;
+  left: 50%;
+  bottom: 2.6em;
+  display: grid;
+  min-width: 16em;
+  max-width: 90%;
+  overflow: hidden;
+  border-radius: 0.6em;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 0.8em);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.tv-caption.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.tv-caption b {
+  padding: 0.3em 1.2em;
+  background: var(--accent);
+  font-size: 0.9em;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.tv-caption span {
+  padding: 0.4em 1em 0.5em;
+  background: rgba(29, 34, 48, 0.9);
+  font-size: 1.35em;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-center {
+  font-size: calc(var(--tv) * 2.6);
+}
+
+.screen.tv-lobby {
+  gap: calc(var(--tv) * 1.4);
+  flex-wrap: wrap;
+  align-content: safe center;
+  background: rgba(20, 26, 20, 0.45);
+}
+
+.tv-lobby .panel,
+.tv-results .panel {
+  font-size: var(--tv);
+}
+
+.tv-lobby h2,
+.tv-results h2 {
+  font-size: 1.9em;
+}
+
+.tv-lobby .hint {
+  font-size: 0.95em;
+}
+
+.tv-invite {
+  width: calc(var(--tv) * 22);
+  text-align: center;
+}
+
+.tv-qr {
+  width: calc(var(--tv) * 15);
+  aspect-ratio: 1;
+  margin: 0 auto;
+}
+
+.tv-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 0.6em;
+}
+
+.tv-lobby .invite-code {
+  margin: 0.2em 0;
+  font-size: 3em;
+}
+
+.tv-drivers {
+  width: calc(var(--tv) * 28);
+}
+
+.tv-lobby .member {
+  padding: 0.55em 0.8em;
+}
+
+.tv-lobby .badge {
+  font-size: 0.8em;
+}
+
+.tv-lobby .swatch,
+.tv-results .swatch {
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.screen.tv-results {
+  justify-content: flex-end;
+  padding: calc(var(--tv) * 2);
+}
+
+.tv-results .panel {
+  width: calc(var(--tv) * 36);
+}
+
+.tv-results .standings {
+  font-size: 1em;
+}
+
+.tv-results .standings th {
+  font-size: 0.7em;
+}
+
+.tv-results .step {
+  width: 9em;
+  font-size: 1em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tv-caption,
+  .tv-full {
+    transition: none;
+  }
+}
+
+/* The first page of the TV mode is an ordinary dialog, only bigger. */
+@media (min-width: 1500px) {
+  html.tv .screen.settings .panel {
+    zoom: 1.6;
+  }
+}

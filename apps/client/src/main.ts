@@ -10,6 +10,7 @@ import { connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf } fro
 import { getRecord, loadGhost } from "./records";
 import { finishRun, sendPending, startRun, type Run } from "./runs";
 import { dropOldSaves } from "./storage";
+import { TvPage } from "./tv/tvPage";
 import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
 import { showLeaderboard } from "./ui/leaderboard";
@@ -26,6 +27,8 @@ const game = new Game(canvas, ui);
 const online = new Online(ui, game, menu, askReload);
 /** Lobby code from an invitation link. */
 let invitation = cleanCode(location.pathname.match(/^\/l\/([^/]+)/)?.[1]);
+/** This screen only watches (/tv or /tv/CODE): no player, no menu. */
+const tv = location.pathname.match(/^\/tv(?:\/([^/]*))?\/?$/);
 let paused = false;
 let closeMenu: (() => void) | null = null;
 
@@ -245,16 +248,19 @@ document.body.append(banner);
 onConnection((on) => banner.classList.toggle("hidden", on));
 // While the server is away, keep looking for it.
 setInterval(() => {
-  if (isOnline() || starting || online.active) return;
+  if (tv || isOnline() || starting || online.active) return;
   connect().then((known) => {
     if (known) void sendPending();
     else if (closeMenu) void enter();
   }, () => undefined);
 }, 8000);
 
-dropOldSaves();
-game.startAttract();
-void enter();
+if (tv) new TvPage(ui, game, cleanCode(tv[1]));
+else {
+  dropOldSaves();
+  game.startAttract();
+  void enter();
+}
 
 if (import.meta.env.DEV) {
   // Handy for poking at the game from the browser console. The server checks results, so this cheats nobody.

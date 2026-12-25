@@ -24,7 +24,9 @@ export function showHub(root: HTMLElement, { onCreate, onJoin, onBack }: HubActi
   join.classList.add("join-form");
   join.querySelector("input")!.classList.add("code-input");
   const list = el("div", "public-lobbies");
-  d.panel.append(create, join, el("div", "field-label spaced", "Öffentliche Lobbys"), list, button("Zurück", "", onBack));
+  const last = el("div", "btn-col");
+  last.append(button("📺 Als Fernseher zuschauen", "", () => location.assign("/tv")), button("Zurück", "", onBack));
+  d.panel.append(create, join, el("div", "field-label spaced", "Öffentliche Lobbys"), list, last);
 
   let shown = "";
   const load = async () => {
@@ -129,7 +131,8 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
   });
   const row = el("div", "btn-row");
   row.append(button("Verlassen", "", onLeave), go);
-  d.panel.append(invite, members, picks, open, hint, row);
+  const tv = el("p", "hint");
+  d.panel.append(invite, members, picks, open, tv, hint, row);
 
   const render = () => {
     const host = lobby.hostId === myId;
@@ -158,6 +161,9 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
     track.select.disabled = !host;
     openBox.checked = lobby.isPublic;
     openBox.disabled = !host;
+    tv.innerHTML = lobby.tvs
+      ? `📺 ${lobby.tvs === 1 ? "Ein Fernseher schaut" : `${lobby.tvs} Fernseher schauen`} zu`
+      : `📺 Rennen auf dem Fernseher zeigen: dort <b>${esc(location.host)}/tv</b> öffnen und den Code eingeben.`;
     const others = lobby.members.filter((m) => m.id !== myId && m.connected);
     const waiting = others.filter((m) => !m.ready);
     if (host) {

@@ -82,7 +82,7 @@ function rewardBlock(reward: Reward | null): HTMLElement | null {
 }
 
 /** Everybody's place, car and times. `me`: the row to highlight. */
-function standings(world: World, me: number, unfinished: string): HTMLElement {
+export function standings(world: Pick<World, "racers">, me: number, unfinished: string): HTMLElement {
   const table = el("table", "standings");
   table.innerHTML = "<tr><th>#</th><th>Fahrer</th><th>Auto</th><th>Zeit</th><th>Beste Runde</th></tr>";
   const leader = Math.min(...world.racers.filter((r) => r.finished).map((r) => r.finishTime));
@@ -93,6 +93,20 @@ function standings(world: World, me: number, unfinished: string): HTMLElement {
     table.append(tr);
   }
   return table;
+}
+
+/** The first three on their steps. */
+export function podium({ racers }: Pick<World, "racers">): HTMLElement {
+  const box = el("div", "podium");
+  const top = [...racers].sort((a, b) => a.place - b.place).slice(0, 3);
+  for (const idx of [1, 0, 2]) {
+    const r = top[idx];
+    if (!r) continue;
+    const col = el("div", `step p${r.place}`);
+    col.innerHTML = `<span class="swatch" style="background:${hex(r.color)}"></span><b>${esc(r.name)}</b><div class="block">${r.place}</div>`;
+    box.append(col);
+  }
+  return box;
 }
 
 /** Returns a function that closes the page. */
@@ -113,18 +127,7 @@ export function showResults(
   const title = me.place === 1 ? "Sieg!" : me.place <= 3 ? `Platz ${me.place}!` : `Platz ${me.place}`;
   panel.append(el("h2", "", title));
 
-  const podium = el("div", "podium");
-  const top = [...world.racers].sort((a, b) => a.place - b.place).slice(0, 3);
-  for (const idx of [1, 0, 2]) {
-    const r = top[idx];
-    if (!r) continue;
-    const col = el("div", `step p${r.place}`);
-    col.innerHTML = `<span class="swatch" style="background:${hex(r.color)}"></span><b>${esc(r.name)}</b><div class="block">${r.place}</div>`;
-    podium.append(col);
-  }
-  panel.append(podium);
-
-  panel.append(standings(world, playerId, labels.unfinished));
+  panel.append(podium(world), standings(world, playerId, labels.unfinished));
   const rb = rewardBlock(earned.reward);
   if (rb) panel.append(rb);
   panel.append(sentLine(earned));

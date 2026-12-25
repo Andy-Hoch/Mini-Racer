@@ -7,6 +7,8 @@ import type { ApiErrorCode, Profile } from "./api";
  */
 
 export const LOBBY_SIZE = 6;
+/** Screens that may watch one lobby. */
+export const MAX_TVS = 4;
 export const CODE_LENGTH = 6;
 
 /** Lobby codes are typed by hand: capitals, without spaces and dashes. */
@@ -33,11 +35,14 @@ export interface LobbyMember {
 
 export interface LobbyState {
   code: string;
-  hostId: number;
+  /** Nobody while a TV keeps an empty lobby open: the first driver to come takes over. */
+  hostId: number | null;
   trackId: string;
   isPublic: boolean;
   racing: boolean;
   members: LobbyMember[];
+  /** TVs watching. Everybody in the lobby can see that. */
+  tvs: number;
 }
 
 /** One line in the list of public lobbies. */
@@ -61,6 +66,13 @@ export type ClientMessage =
   | { t: "start" }
   | { t: "ping"; at: number };
 
+/** What a TV may say: it belongs to nobody and only ever watches. */
+export type TvMessage =
+  /** Opens an empty lobby for others to join. */
+  | { t: "open" }
+  | { t: "watch"; code: string }
+  | { t: "ping"; at: number };
+
 export interface RaceEntrant {
   userId: number;
   name: string;
@@ -75,7 +87,7 @@ export interface RaceStart {
   seed: number;
   /** In grid order; the index is the racer's id in the simulation. */
   entrants: RaceEntrant[];
-  /** Your own index. */
+  /** Your own index; -1 on a TV. */
   you: number;
 }
 
@@ -104,17 +116,32 @@ export type ServerMessage =
   | { t: "bye"; error: ApiErrorCode; message: string }
   | { t: "race"; race: RaceStart }
   | RaceResultMessage
+  /** The result as a TV gets it. */
+  | { t: "standings"; id: string; standings: Standing[] }
   | { t: "pong"; at: number };
 
-/** Checks a message from a browser. Null: not one of ours. */
-export function parseClientMessage(text: string): ClientMessage | null {
-  let m: Record<string, unknown>;
+function parseObject(text: string): Record<string, unknown> | null {
   try {
-    m = JSON.parse(text);
+    const m = JSON.parse(text);
+    return m && typeof m === "object" ? m : null;
   } catch {
     return null;
   }
-  if (!m || typeof m !== "object") return null;
+}
+
+/** Checks a message from a TV. Null: not one of ours. */
+export function parseTvMessage(text: string): TvMessage | null {
+  const m = parseObject(text);
+  if (m?.t === "open") return { t: "open" };
+  if (m?.t === "ping") return Number.isFinite(m.at) ? { t: "ping", at: m.at as number } : null;
+  const code = m?.t === "watch" ? cleanCode(m.code) : null;
+  return code ? { t: "watch", code } : null;
+}
+
+/** Checks a message from a browser. Null: not one of ours. */
+export function parseClientMessage(text: string): ClientMessage | null {
+  const m = parseObject(text);
+  if (!m) return null;
   switch (m.t) {
     case "create":
     case "leave":

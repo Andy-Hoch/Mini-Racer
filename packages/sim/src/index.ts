@@ -13,6 +13,7 @@ export { WALDPARK } from "./data/tracks/waldpark";
 export { TRACKS } from "./data/tracks";
 export * from "./ghost";
 export * from "./economy";
+export * from "./grandPrix";
 export * from "./progression";
 export * from "./christmas";
 export * from "./carLook";

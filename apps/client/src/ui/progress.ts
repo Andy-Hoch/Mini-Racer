@@ -1,6 +1,7 @@
 import { driverLevel, driverTitle, nextUnlock, trackAccess, TRACKS, type TrackDef } from "@mini-racer/sim";
 import { getProfile } from "../profile";
 import { el } from "./format";
+import { trophyLine } from "./cup";
 import { formatCoins } from "./garage";
 
 /** What a race added: EP gained on top of `before`, and the tracks it unlocked. */
@@ -30,7 +31,7 @@ export function xpMeter(xp: number): HTMLElement {
   const box = el("div", "xp-meter");
   box.title = `${formatCoins(xp)} Erfahrungspunkte`;
   box.innerHTML =
-    `<span class="xp-title">🏁 ${driverTitle(xp)}</span>` +
+    `<span class="xp-title">🏁 ${driverTitle(xp)} ${trophyLine(getProfile().trophies)}</span>` +
     `<i class="xp-bar" aria-hidden="true"><em style="width:${progressOf(xp) * 100}%"></em></i>`;
   return box;
 }

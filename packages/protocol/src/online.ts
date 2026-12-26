@@ -1,4 +1,4 @@
-import type { CarTuning, RunResult } from "@mini-racer/sim";
+import { CUP_MAX_RACES, CUP_MIN_RACES, type CarTuning, type RunResult } from "@mini-racer/sim";
 import type { ApiErrorCode, Profile } from "./api";
 
 /**
@@ -31,6 +31,36 @@ export interface LobbyMember {
   connected: boolean;
   /** Is driving in the race going on right now. */
   racing: boolean;
+  /** Grands prix won. */
+  cups: number;
+}
+
+export interface CupRow {
+  /** User id of a member of the lobby. */
+  id: number;
+  points: number;
+  /** Out of the last race. */
+  gained: number;
+  /** Place in every race so far; null: not there or not in the finish. */
+  places: (number | null)[];
+}
+
+/** A grand prix: several races in a row with points. */
+export interface CupState {
+  tracks: string[];
+  /** The race going on or the next one, counted from 0. */
+  race: number;
+  /**
+   * planned: the host picks tracks. break: the next race starts by itself.
+   * paused: the host stopped the clock. over: all driven, or ended early.
+   */
+  phase: "planned" | "racing" | "break" | "paused" | "over";
+  /** Milliseconds until the next race, as of this message. In a break without it there are not enough drivers. */
+  startsIn: number | null;
+  /** Over, and every race was driven: there are trophies. */
+  complete: boolean;
+  /** The best first. Empty before the first result. */
+  table: CupRow[];
 }
 
 export interface LobbyState {
@@ -43,6 +73,8 @@ export interface LobbyState {
   members: LobbyMember[];
   /** TVs watching. Everybody in the lobby can see that. */
   tvs: number;
+  /** Null: single races. */
+  cup: CupState | null;
 }
 
 /** One line in the list of public lobbies. */
@@ -60,7 +92,13 @@ export type ClientMessage =
   | { t: "leave" }
   | { t: "car"; carId: string }
   | { t: "ready"; ready: boolean }
+  /** A single race on this track. */
   | { t: "track"; trackId: string }
+  /** A grand prix on these tracks. */
+  | { t: "cup"; tracks: string[] }
+  /** Stops the clock between two races, or lets it go on. */
+  | { t: "pause"; on: boolean }
+  | { t: "endCup" }
   | { t: "public"; on: boolean }
   | { t: "kick"; id: number }
   | { t: "start" }
@@ -89,6 +127,8 @@ export interface RaceStart {
   entrants: RaceEntrant[];
   /** Your own index; -1 on a TV. */
   you: number;
+  /** Which race of a grand prix this is, counted from 1. Null: a single race. */
+  cup: { race: number; races: number } | null;
 }
 
 export interface Standing {
@@ -107,6 +147,17 @@ export interface RaceResultMessage {
   profile: Profile;
 }
 
+/** The grand prix is over: how you did. Comes after the result of the last race. */
+export interface CupResultMessage {
+  t: "cup";
+  place: number;
+  /** Coins on top. */
+  bonus: number;
+  /** Place 1 to 3 with somebody behind. */
+  trophy: boolean;
+  profile: Profile;
+}
+
 export type ServerMessage =
   | { t: "lobby"; lobby: LobbyState }
   /** You are in no lobby (any more). */
@@ -116,6 +167,7 @@ export type ServerMessage =
   | { t: "bye"; error: ApiErrorCode; message: string }
   | { t: "race"; race: RaceStart }
   | RaceResultMessage
+  | CupResultMessage
   /** The result as a TV gets it. */
   | { t: "standings"; id: string; standings: Standing[] }
   | { t: "pong"; at: number };
@@ -146,6 +198,7 @@ export function parseClientMessage(text: string): ClientMessage | null {
     case "create":
     case "leave":
     case "start":
+    case "endCup":
       return { t: m.t };
     case "join": {
       const code = cleanCode(m.code);
@@ -155,6 +208,13 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return typeof m.carId === "string" ? { t: "car", carId: m.carId } : null;
     case "track":
       return typeof m.trackId === "string" ? { t: "track", trackId: m.trackId } : null;
+    case "cup": {
+      const { tracks } = m;
+      if (!Array.isArray(tracks) || tracks.length < CUP_MIN_RACES || tracks.length > CUP_MAX_RACES) return null;
+      return tracks.every((t) => typeof t === "string") ? { t: "cup", tracks: tracks as string[] } : null;
+    }
+    case "pause":
+      return typeof m.on === "boolean" ? { t: "pause", on: m.on } : null;
     case "ready":
       return typeof m.ready === "boolean" ? { t: "ready", ready: m.ready } : null;
     case "public":

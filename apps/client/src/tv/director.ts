@@ -108,6 +108,11 @@ export class Director {
     if (this.shot.kind === "photo") this.shot.age = Infinity;
   }
 
+  /** Behind the ceremony of a grand prix: the winner of it all, who need not have won the last race. */
+  celebrate(racer: number): void {
+    if (this.shot.cars[0] !== racer) this.cut("winner", [racer]);
+  }
+
   /** Seconds between two cars, the first one being behind. */
   gap(behind: number, ahead: number): number {
     return (this.form[ahead].driven - this.form[behind].driven) / Math.max(8, this.form[behind].speed);

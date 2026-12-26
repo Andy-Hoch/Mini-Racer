@@ -53,11 +53,16 @@ export class TvHud {
   private next = 0;
   private count = "";
 
-  constructor(parent: HTMLElement) {
+  constructor(
+    parent: HTMLElement,
+    /** Which race of a grand prix this is. */
+    cup: string | null = null,
+  ) {
     const top = el("div", "tv-top");
     top.append(this.live, this.lap);
     const left = el("div", "tv-left");
     left.append(top, this.list);
+    if (cup) left.prepend(el("div", "tv-cup", cup));
     this.root.append(left, this.map.canvas, this.lower, this.center);
     parent.append(this.root);
   }

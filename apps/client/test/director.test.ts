@@ -128,10 +128,12 @@ describe("whole races on TV", () => {
     let lost = 0;
     let frames = 0;
     let winnerSeen = false;
+    let afterwards = 0;
     const at = new Vector3();
     for (let k = 0; k < 400 * TICK_RATE && !director.finished; k++) {
       step();
       show.aim(1, DT);
+      if (race.over) afterwards += DT;
       const { shot, world } = show;
       if (shot.id !== last.id) {
         // Calm cuts: only the finish interrupts, and the same duel may go on from another angle.
@@ -157,11 +159,17 @@ describe("whole races on TV", () => {
       }
     }
     expect(director.finished).toBe(true);
+    // In a grand prix the next race may start 20 s after this one: that leaves 5 s for the standings.
+    expect(afterwards).toBeLessThan(15);
     expect(winnerSeen).toBe(true);
     expect(lost / frames).toBeLessThan(0.02);
     expect([...seen].sort()).toEqual(race.world.racers.map((r) => r.id));
     for (const k of ["grid", "field", "finish", "winner", "photo"]) expect(kinds).toContain(k);
     expect(kinds.filter((k) => k === "photo")).toHaveLength(1);
+    // Behind the ceremony of a grand prix somebody else may be the winner.
+    director.celebrate(0);
+    step();
+    expect(director.shot).toMatchObject({ kind: "winner", cars: [0] });
   });
 
   it("the slow motion shows the winner crossing the line", () => {

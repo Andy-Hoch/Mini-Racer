@@ -100,6 +100,19 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, track)
   ) STRICT;
   `,
+  // Places 1 to 3 in grands prix.
+  `
+  CREATE TABLE trophies (
+    cup_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    place INTEGER NOT NULL,
+    races INTEGER NOT NULL,
+    drivers INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (cup_id, user_id)
+  ) STRICT;
+  CREATE INDEX trophies_user ON trophies(user_id, place);
+  `,
 ];
 
 export type Db = DatabaseSync;

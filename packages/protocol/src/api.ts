@@ -58,6 +58,8 @@ export interface Profile {
   paint: Record<string, number>;
   /** Best lap in seconds by "track:car" (see recordKey). */
   records: Record<string, number>;
+  /** Grands prix finished first, second and third. */
+  trophies: [number, number, number];
   preferences: Preferences;
 }
 

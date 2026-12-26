@@ -3,8 +3,9 @@ import {
   CODE_LENGTH, decodeInputs, encodeFrame, LOBBY_SIZE, MAX_TVS,
   type ClientMessage, type LobbyState, type PublicLobby, type RaceEntrant, type RaceStart, type ServerMessage, type Standing, type TvMessage,
 } from "@mini-racer/protocol";
-import { encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
+import { cupBonus, encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
 import { randomCode, type Accounts } from "./accounts";
+import { Cup } from "./cup";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
 import { book, type Garage } from "./garage";
@@ -17,6 +18,8 @@ const MAX_LOBBIES = 500;
 /** Lobbies without a driver, held open by a TV alone. */
 const MAX_EMPTY = 50;
 const TICK_MS = 8;
+/** With too many races going on, the next one of a grand prix tries again after this long. */
+const RETRY_MS = 5000;
 
 /** The browser at the other end of a WebSocket. */
 export interface Connection {
@@ -53,9 +56,19 @@ interface Lobby {
   members: Map<number, Member>;
   kicked: Set<number>;
   running: RunningRace | null;
+  /** Null: single races. */
+  cup: Cup | null;
   tvs: Set<Connection>;
   /** When a TV was last seen here: it may come back to an empty lobby. */
   tvLostAt: number;
+}
+
+/** What a grand prix brings one driver. */
+interface Prize {
+  userId: number;
+  place: number;
+  bonus: number;
+  trophy: boolean;
 }
 
 export interface LobbiesOptions {
@@ -140,8 +153,24 @@ export class Lobbies {
       if (lobby.hostId !== userId) throw new AppError("invalid", "Das darf nur, wer die Lobby leitet.");
       if (m.t === "public") lobby.isPublic = m.on;
       else if (m.t === "track") {
+        if (lobby.cup && !lobby.cup.open) throw new AppError("invalid", "Der Grand Prix läuft schon.");
         if (!TRACKS.some((t) => t.id === m.trackId) || !this.accounts.trackOpen(userId, m.trackId)) throw new AppError("invalid", "Diese Strecke ist bei dir noch gesperrt.");
         lobby.trackId = m.trackId;
+        lobby.cup = null;
+      } else if (m.t === "cup") {
+        if (lobby.cup && !lobby.cup.open) throw new AppError("invalid", "Der Grand Prix läuft schon.");
+        if (lobby.running) throw new AppError("invalid", "Das Rennen läuft noch.");
+        if (m.tracks.some((id) => !TRACKS.some((t) => t.id === id) || !this.accounts.trackOpen(userId, id))) throw new AppError("invalid", "Eine dieser Strecken ist bei dir noch gesperrt.");
+        lobby.cup = new Cup(randomUUID(), m.tracks);
+        lobby.trackId = m.tracks[0];
+      } else if (m.t === "pause") {
+        if (!lobby.cup?.between || (lobby.cup.phase === "paused") === m.on) return;
+        if (m.on) lobby.cup.pause();
+        else lobby.cup.resume(this.now());
+      } else if (m.t === "endCup") {
+        // A race going on is driven to its end first.
+        if (!lobby.cup?.between) return;
+        lobby.cup.end();
       } else if (m.t === "kick") {
         const other = lobby.members.get(m.id);
         if (!other || m.id === userId) return;
@@ -224,6 +253,7 @@ export class Lobbies {
       members: new Map(),
       kicked: new Set(),
       running: null,
+      cup: null,
       tvs: new Set(),
       tvLostAt: -Infinity,
     };
@@ -267,6 +297,7 @@ export class Lobbies {
       // The next to come starts afresh.
       lobby.isPublic = false;
       lobby.kicked.clear();
+      lobby.cup = null;
       // The race still counts for those who finished it.
       if (lobby.running) this.finish(lobby);
       if (this.alive(lobby)) this.broadcast(lobby);
@@ -287,9 +318,18 @@ export class Lobbies {
   /** Replaces a track or cars that may not be raced (any more): a new host has fewer tracks, or Christmas is over. */
   private tidy(lobby: Lobby): boolean {
     let changed = false;
-    if (lobby.hostId !== null && !this.accounts.trackOpen(lobby.hostId, lobby.trackId)) {
-      lobby.trackId = TRACKS[0].id;
-      changed = true;
+    const { hostId, cup } = lobby;
+    // The tracks of a grand prix that has begun stay as they are.
+    if (hostId !== null && (!cup || cup.open)) {
+      const open = (id: string) => this.accounts.trackOpen(hostId, id);
+      if (cup?.phase === "planned" && !cup.tracks.every(open)) {
+        lobby.cup = new Cup(cup.id, cup.tracks.map((id) => (open(id) ? id : TRACKS[0].id)));
+        lobby.trackId = lobby.cup.trackId;
+        changed = true;
+      } else if (!open(lobby.trackId)) {
+        lobby.trackId = TRACKS[0].id;
+        changed = true;
+      }
     }
     for (const m of lobby.members.values()) {
       if (this.garage.drivable(m.id, m.carId)) continue;
@@ -300,8 +340,10 @@ export class Lobbies {
     return changed;
   }
 
+  /** The host starts a race or a whole grand prix. */
   private start(lobby: Lobby): void {
     if (lobby.running) throw new AppError("invalid", "Das Rennen läuft schon.");
+    if (lobby.cup && !lobby.cup.open) throw new AppError("invalid", "Der Grand Prix geht von selbst weiter.");
     if (this.tidy(lobby)) {
       this.broadcast(lobby);
       throw new AppError("invalid", "Weihnachten ist vorbei. Schaut noch einmal nach Strecke und Autos.");
@@ -309,7 +351,39 @@ export class Lobbies {
     const drivers = [...lobby.members.values()].filter((m) => m.conn);
     if (drivers.length < 2) throw new AppError("invalid", "Für ein Rennen braucht es mindestens zwei Fahrer.");
     if (drivers.some((m) => !m.ready && m.id !== lobby.hostId)) throw new AppError("invalid", "Es sind noch nicht alle bereit.");
-    if ([...this.lobbies.values()].filter((l) => l.running).length >= this.maxRaces) throw new AppError("busy", "Gerade laufen zu viele Rennen. Versuch es gleich noch einmal.");
+    if (this.full()) throw new AppError("busy", "Gerade laufen zu viele Rennen. Versuch es gleich noch einmal.");
+    if (lobby.cup?.phase === "over") {
+      // Once more on the same tracks, if whoever is the host now has them.
+      lobby.cup = new Cup(randomUUID(), lobby.cup.tracks);
+      if (this.tidy(lobby)) {
+        this.broadcast(lobby);
+        throw new AppError("invalid", "Nicht alle Strecken sind bei dir frei. Schau dir die Auswahl noch einmal an.");
+      }
+    }
+    this.launch(lobby, drivers);
+  }
+
+  private full(): boolean {
+    return [...this.lobbies.values()].filter((l) => l.running).length >= this.maxRaces;
+  }
+
+  /** Between two races of a grand prix: off to the next one when it is time. */
+  private nextOfCup(lobby: Lobby, cup: Cup, now: number): void {
+    if (!cup.due(now)) return;
+    if (this.full()) {
+      cup.postpone(RETRY_MS, now);
+      return this.broadcast(lobby);
+    }
+    // Christmas may be over by now.
+    this.tidy(lobby);
+    this.launch(lobby, [...lobby.members.values()].filter((m) => m.conn));
+  }
+
+  private launch(lobby: Lobby, drivers: Member[]): void {
+    if (lobby.cup) {
+      lobby.trackId = lobby.cup.trackId;
+      lobby.cup.start();
+    }
     // The grid is drawn by lot.
     for (let i = drivers.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
@@ -331,20 +405,24 @@ export class Lobbies {
 
   private sendRace(lobby: Lobby, m: Member): void {
     const you = this.racerOf(lobby, m.id);
-    if (you >= 0) m.conn?.send({ t: "race", race: this.raceStart(lobby.running!, you) });
+    if (you >= 0) m.conn?.send({ t: "race", race: this.raceStart(lobby, lobby.running!, you) });
   }
 
   /** Lets a TV into the race going on, if there is one. */
   private showRace(lobby: Lobby, tv: Connection): void {
-    if (lobby.running) tv.send({ t: "race", race: this.raceStart(lobby.running, -1) });
+    if (lobby.running) tv.send({ t: "race", race: this.raceStart(lobby, lobby.running, -1) });
   }
 
-  private raceStart({ id, seed, race, entrants }: RunningRace, you: number): RaceStart {
-    return { id, trackId: race.world.track.def.id, seed, entrants, you };
+  private raceStart({ cup }: Lobby, { id, seed, race, entrants }: RunningRace, you: number): RaceStart {
+    return { id, trackId: race.world.track.def.id, seed, entrants, you, cup: cup && { race: cup.race + 1, races: cup.tracks.length } };
   }
 
   private broadcast(lobby: Lobby): void {
     this.tidy(lobby);
+    const now = this.now();
+    const { cup } = lobby;
+    cup?.drivers([...lobby.members.values()].filter((m) => m.conn).map((m) => m.ready), lobby.tvs.size > 0, now);
+    if (cup && cup.nextAt !== null) this.wake();
     const state: LobbyState = {
       code: lobby.code,
       hostId: lobby.hostId,
@@ -353,18 +431,21 @@ export class Lobbies {
       racing: lobby.running !== null,
       members: [...lobby.members.values()].map((m) => {
         const car = this.garage.drivable(m.id, m.carId)!;
+        const { name, trophies } = this.accounts.profile(m.id);
         return {
           id: m.id,
-          name: this.accounts.profile(m.id).name,
+          name,
           carId: m.carId,
           color: car.paint,
           tuning: Object.values(car.tuning).reduce((a, b) => a + b, 0),
           ready: m.ready,
           connected: m.conn !== null,
           racing: this.racerOf(lobby, m.id) >= 0,
+          cups: trophies[0],
         };
       }),
       tvs: lobby.tvs.size,
+      cup: cup?.state([...lobby.members.keys()], now) ?? null,
     };
     for (const m of lobby.members.values()) m.conn?.send({ t: "lobby", lobby: state });
     for (const tv of lobby.tvs) tv.send({ t: "lobby", lobby: state });
@@ -391,7 +472,12 @@ export class Lobbies {
           continue;
         }
         const run = lobby.running;
-        if (!run) continue;
+        if (!run) {
+          if (!lobby.cup || lobby.cup.nextAt === null) continue;
+          busy = true;
+          this.nextOfCup(lobby, lobby.cup, now);
+          continue;
+        }
         busy = true;
         if (run.race.advance(now)) {
           const snapshot = run.race.snapshot();
@@ -406,6 +492,7 @@ export class Lobbies {
         // One broken race must not stop the others.
         console.error("Rennen abgebrochen:", e);
         lobby.running = null;
+        if (lobby.cup?.phase === "racing") lobby.cup.repeat(now);
         this.broadcast(lobby);
       }
     }
@@ -424,9 +511,13 @@ export class Lobbies {
       finishTime: r.finished ? r.finishTime : null,
       bestLap: isFinite(r.bestLap) ? r.bestLap : null,
     }));
+    const { cup } = lobby;
+    cup?.score(standings.map((s) => ({ id: entrants[s.racer].userId, place: s.finishTime === null ? null : s.place })), this.now());
+    if (cup?.between) lobby.trackId = cup.trackId;
+    let prizes: Prize[] = [];
     const results = tx(this.db, () => {
       this.db.prepare("INSERT INTO races (id, track, started_at, finished_at) VALUES (?, ?, ?, ?)").run(id, track, startedAt, Date.now());
-      return entrants.map((e, i) => {
+      const booked = entrants.map((e, i) => {
         const result = onlineResult(w, i, this.records.best(e.userId, track, e.carId));
         const xpBefore = this.accounts.profile(e.userId).xp;
         const ghost = race.ghosts[i].best;
@@ -437,12 +528,31 @@ export class Lobbies {
           .run(id, e.userId, e.carId, result.place, standings[i].finishTime, result.bestLap, result.reward.total, result.xp);
         return { result, xpBefore };
       });
+      if (cup?.phase === "over") prizes = this.award(lobby, cup);
+      return booked;
     });
     entrants.forEach((e, i) => {
       lobby.members.get(e.userId)?.conn?.send({ t: "result", id, standings, ...results[i], profile: this.accounts.profile(e.userId) });
     });
+    for (const { userId, ...prize } of prizes) lobby.members.get(userId)?.conn?.send({ t: "cup", ...prize, profile: this.accounts.profile(userId) });
     for (const tv of lobby.tvs) tv.send({ t: "standings", id, standings });
     this.broadcast(lobby);
+  }
+
+  /** Books bonus and trophies of a grand prix. Those who left get none, but were beaten all the same. */
+  private award(lobby: Lobby, cup: Cup): Prize[] {
+    const field = Math.min(LOBBY_SIZE, cup.scores.size);
+    const races = cup.tracks.length;
+    const ranking = cup.ranking([...lobby.members.keys()].filter((id) => cup.scores.has(id)));
+    return ranking.map((userId, i) => {
+      const place = i + 1;
+      const bonus = cup.scores.get(userId)!.points > 0 ? cupBonus(place, field, races) : 0;
+      if (bonus) {
+        book(this.db, userId, bonus, 0, `cup:${cup.id}`);
+        this.db.prepare("INSERT INTO trophies (cup_id, user_id, place, races, drivers, at) VALUES (?, ?, ?, ?, ?, ?)").run(cup.id, userId, place, races, field, Date.now());
+      }
+      return { userId, place, bonus, trophy: bonus > 0 };
+    });
   }
 
   stop(): void {

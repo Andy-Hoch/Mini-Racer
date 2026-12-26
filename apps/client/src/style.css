@@ -1392,6 +1392,12 @@ html.touch .hud.half .hud-view span {
   font-size: 17px;
 }
 
+.reward-total:first-child {
+  border-top: 0;
+  margin-top: 0;
+  padding-top: 2px !important;
+}
+
 .reward-balance {
   color: var(--muted);
   font-size: 12px;
@@ -2472,6 +2478,137 @@ html.touch .hud.half .hud-view span {
   accent-color: var(--accent);
 }
 
+/* ---------- Grand prix ---------- */
+
+.lobby-mode {
+  margin: 4px auto 10px;
+}
+
+.cup-plan {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.cup-plan:empty {
+  display: none;
+}
+
+.cup-plan .pick {
+  display: grid;
+  grid-template-columns: 8.5em 1fr;
+  align-items: center;
+  gap: 10px;
+}
+
+.cup-plan .field-label {
+  margin: 0;
+}
+
+.cup-plan select {
+  padding-block: 7px;
+}
+
+/* On phones the names of the tracks need the room. */
+@media (max-width: 640px) {
+  .cup-plan .pick {
+    grid-template-columns: 6em 1fr;
+  }
+  .cup-plan select {
+    padding-inline: 10px 4px;
+  }
+}
+
+.btn-row.cup-tools {
+  flex-wrap: wrap;
+  margin: 4px 0;
+}
+
+.picks.one {
+  grid-template-columns: 1fr;
+}
+
+.cup-tracks {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.cup-tracks li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+  padding: 0.35em 0.7em;
+  border-radius: 0.6em;
+  background: #fff;
+  font-weight: 700;
+}
+
+.cup-tracks.compact {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 13px;
+}
+
+.cup-tracks.compact small {
+  display: none;
+}
+
+.cup-tracks i {
+  width: 1.1em;
+  color: var(--muted);
+  font-style: normal;
+  text-align: center;
+}
+
+.cup-tracks span {
+  flex: 1;
+}
+
+.cup-tracks small {
+  color: var(--accent);
+}
+
+.cup-tracks .done {
+  color: var(--muted);
+}
+
+.cup-tracks .now {
+  box-shadow: inset 0 0 0 3px var(--accent);
+}
+
+.cup-panel {
+  margin: 14px 0 10px;
+}
+
+.cup-table :is(th, td):last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.cup-table small {
+  color: #2c7a3a;
+  font-weight: 800;
+}
+
+.cup-clock {
+  margin: 10px 0 4px;
+  text-align: center;
+}
+
+.cup-left {
+  font-variant-numeric: tabular-nums;
+}
+
+.cups {
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
 /* ---------- TV mode: read from the sofa, so everything grows with the screen ---------- */
 
 html.tv {
@@ -2705,6 +2842,46 @@ html.idle .tv-full:not(:focus-visible) {
 .tv-results .step {
   width: 9em;
   font-size: 1em;
+}
+
+.tv-cup {
+  margin-bottom: 0.4em;
+  padding: 0.45em 0.7em;
+  border-radius: 0.6em;
+  background: #e8b32c;
+  color: var(--ink);
+  font-weight: 900;
+}
+
+.tv-drivers .cup-tracks {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 0.8em;
+  font-size: 0.9em;
+}
+
+/* Six drivers and five tracks have to fit. */
+.tv-drivers .members {
+  margin-bottom: 0.4em;
+}
+
+.tv-drivers .member small {
+  display: inline;
+  margin-left: 0.6em;
+}
+
+.tv-lobby .standings {
+  font-size: 1em;
+}
+
+.tv-results .field-label {
+  font-size: 0.75em;
+}
+
+.tv-lobby .cup-clock,
+.tv-results .cup-clock {
+  margin-top: 0.8em;
+  font-size: 1.15em;
 }
 
 @media (prefers-reduced-motion: reduce) {

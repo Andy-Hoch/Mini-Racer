@@ -38,6 +38,7 @@ function stranger(): Profile {
     maxTuning: {},
     paint: Object.fromEntries(free.map((c) => [c.id, c.defaultColor])),
     records: {},
+    trophies: [0, 0, 0],
     preferences: {},
   };
 }

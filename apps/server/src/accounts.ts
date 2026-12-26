@@ -167,8 +167,11 @@ export class Accounts {
     }[];
     const tracks = this.db.prepare("SELECT track FROM tracks WHERE user_id = ?").all(userId) as { track: string }[];
     const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ?").all(userId) as { track: string; car: string; time: number }[];
+    const won = this.db.prepare("SELECT place, COUNT(*) AS n FROM trophies WHERE user_id = ? GROUP BY place").all(userId) as { place: number; n: number }[];
+    const trophies = [1, 2, 3].map((p) => won.find((t) => t.place === p)?.n ?? 0) as Profile["trophies"];
     return {
       ...u,
+      trophies,
       preferences: JSON.parse(u.preferences) as Preferences,
       owned: cars.map((c) => c.car),
       tracks: tracks.map((t) => t.track),

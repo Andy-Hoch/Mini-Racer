@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { CommandLog, encodeCommand, NO_INPUT, NO_TUNING, projectOnPath, SoloRun, START_COINS, trackKey, trackPrice, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
+import { Accounts } from "../src/accounts";
 import { openDb, type Db } from "../src/db";
 import { getTrack } from "../src/tracks";
 import { botDriver } from "../../../packages/sim/test/bot";
@@ -142,12 +143,29 @@ describe("Werkstatt", () => {
     try {
       const path = join(dir, "alt.db");
       const old = openDb(path);
-      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; PRAGMA user_version = 2;");
+      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; DROP TABLE trophies; PRAGMA user_version = 2;");
       old.exec("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (1, 'Tina', 0, 0, 0)");
       old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
       old.close();
       const migrated = openDb(path);
       expect(migrated.prepare("SELECT tuning, max_tuning FROM cars").get()).toEqual({ tuning: '{"engine":4}', max_tuning: '{"engine":4}' });
+      migrated.close();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("eine Datenbank von vor dem Grand Prix wird ohne Verlust erweitert", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mini-racer-"));
+    try {
+      const path = join(dir, "alt.db");
+      const old = openDb(path);
+      old.exec("DROP TABLE trophies; PRAGMA user_version = 4;");
+      old.exec("INSERT INTO users (id, name, coins, xp, created_at, seen_at) VALUES (1, 'Tina', 321, 4000, 0, 0)");
+      old.exec("INSERT INTO tracks (user_id, track) VALUES (1, 'monaco')");
+      old.close();
+      const migrated = openDb(path);
+      expect(new Accounts(migrated).profile(1)).toMatchObject({ name: "Tina", coins: 321, xp: 4000, tracks: ["monaco"], trophies: [0, 0, 0] });
       migrated.close();
     } finally {
       rmSync(dir, { recursive: true });

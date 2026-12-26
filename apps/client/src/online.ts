@@ -1,12 +1,13 @@
-import type { LobbyState, RaceResultMessage, RaceStart, ServerMessage } from "@mini-racer/protocol";
+import type { CupResultMessage, LobbyState, RaceResultMessage, RaceStart, ServerMessage } from "@mini-racer/protocol";
 import { newlyUnlocked } from "@mini-racer/sim";
 import type { Game } from "./game";
 import { OnlineRace } from "./net/onlineRace";
 import { Socket } from "./net/socket";
-import { setProfile } from "./profile";
+import { getProfile, setProfile } from "./profile";
 import { getRecord } from "./records";
 import { getTrack } from "./tracks";
 import { button, dialog, notice, type Dialog } from "./ui/dialog";
+import { CupPanel, raceTitle, showCeremony } from "./ui/cup";
 import { showResults } from "./ui/screens";
 import { showHub, showLobby, type LobbyView } from "./ui/lobby";
 
@@ -19,6 +20,11 @@ export class Online {
   private hub: Dialog | null = null;
   private pause: Dialog | null = null;
   private closeResults: (() => void) | null = null;
+  /** Standings of the grand prix under the results. */
+  private score: CupPanel | null = null;
+  /** How the grand prix ended for us, until it has been shown. */
+  private prize: CupResultMessage | null = null;
+  private ceremony: Dialog | null = null;
   /** Lobby to enter as soon as the line is open. */
   private wanted: string | null = null;
 
@@ -62,6 +68,10 @@ export class Online {
         history.replaceState(null, "", `/l/${m.lobby.code}`);
         this.hub?.close();
         this.hub = null;
+        this.score?.update(m.lobby);
+        // Not in the last race, but in the standings: straight to the ceremony.
+        if (this.prize && this.view) return this.openNext();
+        if (this.ceremony) return;
         if (this.view) this.view.update(m.lobby);
         else if (!this.race && !this.closeResults) this.openLobby();
         return;
@@ -69,6 +79,10 @@ export class Online {
         return this.begin(m.race);
       case "result":
         return this.finish(m);
+      case "cup":
+        setProfile(m.profile);
+        this.prize = m;
+        return;
       case "error":
         notice(this.ui, m.message);
         // The lobby of the link or from before the interruption is gone.
@@ -125,15 +139,26 @@ export class Online {
     this.view = showLobby(this.ui, this.lobby!, (m) => this.socket?.send(m), () => this.leave());
   }
 
+  /** After the results: the ceremony if the grand prix is over, otherwise the lobby. */
+  private openNext(): void {
+    const { lobby, prize } = this;
+    if (!lobby) return this.leave();
+    this.prize = null;
+    if (!prize || lobby.cup?.phase !== "over") return this.openLobby();
+    this.dropScreens();
+    this.ceremony = showCeremony(this.ui, lobby, getProfile().id, prize, () => this.openLobby());
+  }
+
   private begin(start: RaceStart): void {
     // The same race again: the connection was gone for a moment.
     if (this.race?.start.id === start.id) return;
     this.dropScreens();
+    this.prize = null;
     const { carId } = start.entrants[start.you];
     const race = new OnlineRace(start, getTrack(start.trackId), (tick, commands) => this.socket?.sendInputs(tick, commands));
     race.rtt = this.socket!.rtt;
     this.race = race;
-    this.game.startOnline(race, getRecord(start.trackId, carId));
+    this.game.startOnline(race, getRecord(start.trackId, carId), start.cup && raceTitle(start.cup.race, start.cup.races));
   }
 
   /** Esc in an online race: it goes on meanwhile. */
@@ -166,6 +191,8 @@ export class Online {
       r.bestLap = s.bestLap ?? Infinity;
     }
     const { reward, xp } = m.result;
+    const { cup } = race.start;
+    if (cup) this.score = new CupPanel(m.profile.id);
     this.closeResults = showResults(
       this.ui,
       race.world,
@@ -177,11 +204,12 @@ export class Online {
       },
       () => {
         this.closeResults = null;
-        if (this.lobby) this.openLobby();
-        else this.leave();
+        this.openNext();
       },
       () => this.leave(),
-      { again: "Zur Lobby", menu: "Verlassen", unfinished: "nicht im Ziel" },
+      { again: !cup ? "Zur Lobby" : cup.race === cup.races ? "Zur Siegerehrung" : "Weiter", menu: "Verlassen", unfinished: "nicht im Ziel" },
+      undefined,
+      this.score?.root,
     );
   }
 
@@ -196,14 +224,16 @@ export class Online {
     this.hub?.close();
     this.pause?.close();
     this.closeResults?.();
-    this.view = this.hub = this.pause = this.closeResults = null;
+    this.score?.close();
+    this.ceremony?.close();
+    this.view = this.hub = this.pause = this.closeResults = this.score = this.ceremony = null;
   }
 
   private shut(): void {
     this.dropScreens();
     this.socket?.close();
     this.socket = null;
-    this.lobby = this.race = null;
+    this.lobby = this.race = this.prize = null;
     this.wanted = null;
     history.replaceState(null, "", "/");
   }

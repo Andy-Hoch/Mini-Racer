@@ -8,6 +8,7 @@ import { VERSION } from "./config";
 import type { Db } from "./db";
 import { AppError } from "./errors";
 import { Garage } from "./garage";
+import { giftOf } from "./keys";
 import { Lobbies, type LobbiesOptions } from "./lobbies";
 import { Records } from "./records";
 import type { Replayer } from "./replay";
@@ -27,6 +28,8 @@ declare module "fastify" {
 export interface AppOptions {
   db: Db;
   replay: Replayer;
+  /** Unlock links are derived from this (see keys.ts); without it there are none. */
+  secret?: string;
   clientDir?: string | null;
   /** Addresses of proxies whose X-Forwarded-* headers count. */
   proxies?: string[];
@@ -150,6 +153,13 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
         });
         own.post<Body>("/tracks", async (req) => {
           garage.buyTrack(req.userId, req.body?.trackId);
+          return accounts.profile(req.userId);
+        });
+        // Unlock links. The limit is there against trying out keys.
+        own.post<Body>("/unlock", limit(30, "1 minute"), async (req) => {
+          const found = o.secret ? giftOf(o.secret, req.body?.key) : null;
+          if (!found) throw new AppError("invalid", "Dieser Freischalt-Link stimmt nicht.");
+          garage.unlock(req.userId, found.id, found.gift);
           return accounts.profile(req.userId);
         });
         own.post<Body & { Params: { car: string } }>("/cars/:car/workshop", async (req) => {

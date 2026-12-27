@@ -11,6 +11,7 @@
     "build": "npm run typecheck -w @mini-racer/sim && npm run build -w @mini-racer/client && npm run build -w @mini-racer/server",
     "test": "npm run test -w @mini-racer/sim && npm run test -w @mini-racer/server && npm run test -w @mini-racer/client",
     "balance": "npm run balance -w @mini-racer/sim",
+    "links": "node apps/server/dist/links.mjs",
     "start": "node apps/server/dist/main.mjs"
   }
 }

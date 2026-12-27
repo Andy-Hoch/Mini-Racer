@@ -193,6 +193,16 @@ Zu Beginn ist nur das **Kinderzimmer** frei. Die übrigen Strecken schaltest du 
 
 **Weihnachtsgeschenk:** Jedes Jahr am 24., 25. und 26. Dezember (deutsche Zeit) sind alle Strecken frei, auch Monaco und Beach-City, und jedes Auto ist fahrbar, allein, im Duell und online. Autos, die du nicht gekauft hast, fahren dabei ohne Tuning und im Werkslack. Tunen und umlackieren geht erst nach dem Kauf. Münzen, EP und Rekorde aus diesen Tagen bleiben. Ein Rennen, das vor Mitternacht begonnen hat, zählt noch. Die Tage stehen in `packages/sim/src/christmas.ts`.
 
+**Freischalt-Links:** Mit einem geheimen Link bekommt ein Spieler Strecken oder Autos dauerhaft geschenkt, ohne EP und Münzen, zum Beispiel `/?schluessel=monaco-K7QF9M2XPDRT`. Es gibt je einen Link für alle Strecken, für alle Autos, für jede Strecke und für jedes Auto. Dieser Befehl zeigt sie auf dem Server an:
+
+```bash
+docker compose exec mini-racer node dist/links.mjs https://deine-adresse
+```
+
+Beim Entwickeln geht das mit `npm run links -- http://localhost:5173`, sobald der Server einmal lief. Wer einen Link öffnet, bekommt das Geschenk in sein Konto. Danach verschwindet der Schlüssel aus der Adresszeile. Ein Link gilt beliebig oft, also auch für alle, an die er weitergegeben wird.
+
+Die zwölf Zeichen am Ende berechnet der Server aus einem Geheimnis. Es liegt in `/storage/unlock-secret` und entsteht beim ersten Start. Im Spiel selbst steht davon nichts, und ein Link verrät keinen anderen. Neue Links bekommst du, wenn du die Datei löschst und den Server neu startest. Die alten gelten dann nicht mehr, schon Geschenktes bleibt.
+
 ## Balancing-Rechner
 
 ```bash

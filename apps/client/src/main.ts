@@ -6,7 +6,7 @@ import { Game, type RaceSettings } from "./game";
 import { cleanCode } from "@mini-racer/protocol";
 import { Online } from "./online";
 import { isOnline, onConnection, ServerError } from "./net/api";
-import { connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf } from "./profile";
+import { connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf, unlock } from "./profile";
 import { getRecord, loadGhost } from "./records";
 import { finishRun, sendPending, startRun, type Run } from "./runs";
 import { dropOldSaves } from "./storage";
@@ -27,6 +27,8 @@ const game = new Game(canvas, ui);
 const online = new Online(ui, game, menu, askReload);
 /** Lobby code from an invitation link. */
 let invitation = cleanCode(location.pathname.match(/^\/l\/([^/]+)/)?.[1]);
+/** Key from an unlock link (/?schluessel=…), until it is redeemed. */
+let key = new URLSearchParams(location.search).get("schluessel");
 /** This screen only watches (/tv or /tv/CODE): no player, no menu. */
 const tv = location.pathname.match(/^\/tv(?:\/([^/]*))?\/?$/);
 let paused = false;
@@ -221,6 +223,38 @@ game.onRaceEnd = () => {
   else showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), () => void restart(), menu, undefined, () => openMenu({ step: "track", kind: "race" }));
 };
 
+/** Redeems the unlock link this page was opened with, as soon as the server knows the player. Done when the message is closed. */
+async function redeem(): Promise<void> {
+  if (!key || !isSignedIn()) return;
+  const wanted = key;
+  key = null;
+  let title = "Freigeschaltet!";
+  let text: string;
+  try {
+    const names = await unlock(wanted);
+    if (!names.length) title = "Schon freigeschaltet";
+    text = names.length ? `🔓 ${names.join(", ")}` : "Dieser Link bringt dir nichts Neues.";
+  } catch (e) {
+    if (!(e instanceof ServerError)) {
+      // Offline: the next connection tries again.
+      key = wanted;
+      return;
+    }
+    title = "Das hat nicht geklappt";
+    text = e.message;
+  }
+  // Not for the next screenshot or bookmark.
+  history.replaceState(null, "", location.pathname);
+  await new Promise<void>((resolve) => {
+    const close = () => {
+      d.close();
+      resolve();
+    };
+    const d = dialog(ui, title, close);
+    d.panel.append(el("p", "hint", text), button("Weiter", "primary", close));
+  });
+}
+
 /** Finds out who is playing: known browser, new guest, or offline with the last known state. */
 async function enter(): Promise<void> {
   let known = true;
@@ -238,9 +272,15 @@ async function enter(): Promise<void> {
   if (isOutdated()) askReload();
   void sendPending();
   if (invitation && isSignedIn()) {
-    goOnline(invitation);
+    const code = invitation;
     invitation = null;
-  } else showMenuOnly();
+    // The lobby would cover the message.
+    await redeem();
+    goOnline(code);
+  } else {
+    showMenuOnly();
+    void redeem();
+  }
 }
 
 const banner = el("div", "offline-banner hidden", "Keine Verbindung zum Server. Du kannst trainieren, aber es gibt keine Belohnung.");
@@ -250,8 +290,10 @@ onConnection((on) => banner.classList.toggle("hidden", on));
 setInterval(() => {
   if (tv || isOnline() || starting || online.active) return;
   connect().then((known) => {
-    if (known) void sendPending();
-    else if (closeMenu) void enter();
+    if (known) {
+      void sendPending();
+      void redeem();
+    } else if (closeMenu) void enter();
   }, () => undefined);
 }, 8000);
 

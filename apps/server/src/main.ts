@@ -3,12 +3,13 @@ import { join } from "node:path";
 import { buildApp } from "./app";
 import { readConfig, VERSION } from "./config";
 import { openDb } from "./db";
+import { readSecret } from "./keys";
 import { replayPool } from "./replay";
 
 const config = readConfig();
 const db = openDb(join(config.dataDir, "mini-racer.db"));
 const pool = replayPool();
-const app = await buildApp({ db, replay: pool.run, clientDir: config.clientDir, proxies: config.proxies, lobbies: { maxRaces: config.maxRaces }, logger: true });
+const app = await buildApp({ db, replay: pool.run, secret: readSecret(config.dataDir), clientDir: config.clientDir, proxies: config.proxies, lobbies: { maxRaces: config.maxRaces }, logger: true });
 
 const [first, ...more] = config.ports;
 await app.listen({ port: first, host: "0.0.0.0" });

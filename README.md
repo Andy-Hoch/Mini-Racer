@@ -201,6 +201,16 @@ docker compose exec mini-racer node dist/links.mjs https://deine-adresse
 
 Beim Entwickeln geht das mit `npm run links -- http://localhost:5173`, sobald der Server einmal lief. Wer einen Link öffnet, bekommt das Geschenk in sein Konto. Danach verschwindet der Schlüssel aus der Adresszeile. Ein Link gilt beliebig oft, also auch für alle, an die er weitergegeben wird.
 
+**Einmal-Links** sind zum Verschenken da. Nur der erste Spieler, der so einen Link einlöst, bekommt etwas. Dieser Befehl erzeugt drei neue für Monaco. Statt `monaco` geht jeder Name, der in den Links vorne steht, auch `alle-strecken` und `alle-autos`:
+
+```bash
+docker compose exec mini-racer node dist/links.mjs https://deine-adresse einmal monaco 3
+```
+
+Vor dem Einlösen fragt das Spiel nach, damit der Link nicht beim falschen Spieler landet. Wer schon alles hat, verbraucht ihn nicht. Verbraucht ist er, solange es das Konto gibt, das ihn eingelöst hat.
+
+Läuft das Spiel über ONCE, heißen die Befehle `once exec deine-adresse node dist/links.mjs https://deine-adresse` und so weiter. `once list` zeigt die Adresse, wie ONCE sie kennt.
+
 Die zwölf Zeichen am Ende berechnet der Server aus einem Geheimnis. Es liegt in `/storage/unlock-secret` und entsteht beim ersten Start. Im Spiel selbst steht davon nichts, und ein Link verrät keinen anderen. Neue Links bekommst du, wenn du die Datei löschst und den Server neu startest. Die alten gelten dann nicht mehr, schon Geschenktes bleibt.
 
 ## Balancing-Rechner

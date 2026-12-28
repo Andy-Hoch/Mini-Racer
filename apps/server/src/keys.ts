@@ -2,12 +2,15 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CARS, TRACKS } from "@mini-racer/sim";
-import { CODE_CHARS } from "./accounts";
+import { CODE_CHARS, randomCode } from "./accounts";
 
 /**
  * Unlock links (/?schluessel=monaco-…) open tracks and cars for whoever knows them.
  * The code behind the name is derived from a secret that never leaves the server,
  * so one key says nothing about the others, and the client contains none of this.
+ *
+ * One-time links (monaco-einmal-<number>-<code>) work the same way with a random
+ * number in them. They are not stored: the ledger remembers the ones used.
  */
 
 export interface Gift {
@@ -30,16 +33,30 @@ function codeFor(secret: string, id: string): string {
   return Array.from(hash.subarray(0, CODE_LENGTH), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 }
 
+const NUMBER_LENGTH = 8;
+
+/** A new key that only one player can redeem. */
+export const onceKeyFor = (secret: string, id: string) => keyFor(secret, `${id}-einmal-${randomCode(NUMBER_LENGTH)}`);
+
 export const keyFor = (secret: string, id: string) => `${id}-${codeFor(secret, id)}`;
 
+export interface FoundGift {
+  /** The key without its code: names it in the ledger. */
+  id: string;
+  gift: Gift;
+  /** Only the first player gets it. */
+  once: boolean;
+}
+
 /** What a key opens, or null when it is wrong. */
-export function giftOf(secret: string, key: unknown): { id: string; gift: Gift } | null {
-  const m = typeof key === "string" && key.length <= 60 ? key.trim().match(/^([a-z-]+)-([a-z0-9]+)$/i) : null;
+export function giftOf(secret: string, key: unknown): FoundGift | null {
+  const m = typeof key === "string" && key.length <= 60 ? key.trim().match(/^([a-z-]+?)(?:-einmal-([a-z0-9]+))?-([a-z0-9]+)$/i) : null;
   if (!m) return null;
-  const id = m[1].toLowerCase();
-  const code = Buffer.from(m[2].toUpperCase());
-  if (!Object.hasOwn(GIFTS, id) || code.length !== CODE_LENGTH || !timingSafeEqual(code, Buffer.from(codeFor(secret, id)))) return null;
-  return { id, gift: GIFTS[id] };
+  const name = m[1].toLowerCase();
+  const id = m[2] ? `${name}-einmal-${m[2].toUpperCase()}` : name;
+  const code = Buffer.from(m[3].toUpperCase());
+  if (!Object.hasOwn(GIFTS, name) || code.length !== CODE_LENGTH || !timingSafeEqual(code, Buffer.from(codeFor(secret, id)))) return null;
+  return { id, gift: GIFTS[name], once: m[2] !== undefined };
 }
 
 /** The secret in the data folder, created the first time. Without the file all links change. */

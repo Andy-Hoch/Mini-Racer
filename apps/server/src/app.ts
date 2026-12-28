@@ -159,7 +159,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
         own.post<Body>("/unlock", limit(30, "1 minute"), async (req) => {
           const found = o.secret ? giftOf(o.secret, req.body?.key) : null;
           if (!found) throw new AppError("invalid", "Dieser Freischalt-Link stimmt nicht.");
-          garage.unlock(req.userId, found.id, found.gift);
+          garage.unlock(req.userId, found);
           return accounts.profile(req.userId);
         });
         own.post<Body & { Params: { car: string } }>("/cars/:car/workshop", async (req) => {

@@ -223,11 +223,29 @@ game.onRaceEnd = () => {
   else showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), () => void restart(), menu, undefined, () => openMenu({ step: "track", kind: "race" }));
 };
 
+/** A one-time link goes to exactly one player: is it this one? */
+function confirmGift(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const answer = (yes: boolean) => {
+      d.close();
+      resolve(yes);
+    };
+    const d = dialog(ui, "Ein Geschenk!", () => answer(false));
+    const text = el("p", "hint");
+    text.textContent = `Dieser Link gilt nur einmal. Willst du ihn für „${getProfile().name}“ einlösen?`;
+    const row = el("div", "btn-row");
+    row.append(button("Nicht jetzt", "", () => answer(false)), button("Einlösen", "primary", () => answer(true)));
+    d.panel.append(text, row);
+  });
+}
+
 /** Redeems the unlock link this page was opened with, as soon as the server knows the player. Done when the message is closed. */
 async function redeem(): Promise<void> {
   if (!key || !isSignedIn()) return;
   const wanted = key;
   key = null;
+  // Opened in the wrong browser, a one-time link would be lost to a guest nobody uses.
+  if (/-einmal-/i.test(wanted) && !(await confirmGift())) return;
   let title = "Freigeschaltet!";
   let text: string;
   try {

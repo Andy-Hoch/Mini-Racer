@@ -9,6 +9,7 @@ import {
   NO_INPUT,
   slipSpeed,
   stepWorld,
+  raceLaps,
   TRACKS,
   type Input,
   type World,
@@ -110,7 +111,7 @@ describe("racecraft", () => {
       const track = buildTrack(def);
       const world = createWorld({
         track,
-        totalLaps: 3,
+        totalLaps: Math.min(3, raceLaps(def)),
         seed: 11,
         racers: CARS.map((c, i) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.4 + i * 0.1 })),
       });

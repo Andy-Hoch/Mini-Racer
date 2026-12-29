@@ -491,6 +491,8 @@ const CLEAR: THREE.MeshStandardMaterialParameters = { transparent: true, opacity
 
 const PAPER: THREE.MeshStandardMaterialParameters = { side: THREE.DoubleSide, roughness: 0.9 };
 
+const FAN_COLORS = [0xd8322a, 0x2456a6, 0xf2c94c, 0x3f9b4b, 0xf28c28];
+
 const ACTORS: Record<string, ActorDef[]> = {
   kinderzimmer: [
     { r: 9, count: 4, motion: { type: "loop", speed: 5, gap: 3.4 }, models: [loco(0xe8452c, 0x2d6cdf), wagon(0x3f9b4b, 0xe8452c), wagon(0xf2b134, 0x2d6cdf)], stage: rails },
@@ -546,6 +548,19 @@ const ACTORS: Record<string, ActorDef[]> = {
     { r: 5, count: 1, motion: { type: "loop", speed: 4, hop: 3 }, models: [beachBall], afloat: false },
     { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: [0xf47a1c, 0xff8f2e, 0xf47a1c, 0xe86a10], afloat: false },
     { r: 7, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.2 }, models: [rabbit(0xb99a72), rabbit(0xd8c7a6)], afloat: false },
+  ],
+  eifelgp: [
+    { r: 10, count: 5, motion: { type: "loop", speed: 9, gap: 4.6, height: 8, flap: 1.6 }, models: [bird] },
+    { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: FAN_COLORS },
+    { r: 7, count: 1, motion: { type: "wander", speed: 5 }, models: [scooter], tints: [0xd8322a, 0xf2c94c, 0x2fb7b0, 0xf4f1ea] },
+    { r: 7.5, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.4 }, models: [rabbit(0xb08d68), rabbit(0xe6ddd0)] },
+  ],
+  eifelschleife: [
+    { r: 10, count: 5, motion: { type: "loop", speed: 9, gap: 4.6, height: 9, flap: 1.6 }, models: [bird] },
+    { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: FAN_COLORS },
+    { r: 7.5, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.4 }, models: [rabbit(0xb08d68), rabbit(0x9a7a58)] },
+    { r: 6, count: 4, motion: { type: "loop", speed: 1.6, gap: 2.6 }, models: [hedgehog(1.1), hedgehog(0.65)] },
+    { r: 6.5, count: 3, motion: { type: "wander", speed: 4, gap: 5, height: 2.4, bob: 0.5, flap: 3 }, models: [butterfly], tints: [0xf6c945, 0x7fb8f0, 0xffffff, 0xf28c3a] },
   ],
 };
 

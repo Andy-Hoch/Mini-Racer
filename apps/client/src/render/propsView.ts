@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { regions } from "./util";
 import { isScatterDecor } from "./decorLayout";
 import { inClearing } from "./themeDecor";
 import { lerp, lerpAngle, mulberry32, PROP_DYNAMICS, PROP_ROOFS, PROP_SHAPES, propExtent, type DynProp, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
@@ -580,16 +581,17 @@ export class PropsView {
       }
     });
 
-    for (const { geo, mat, items } of instanced.values()) {
-      const mesh = new THREE.InstancedMesh(GEOS[geo], material(mat, 0xffffff), items.length);
-      items.forEach((it, i) => {
-        mesh.setMatrixAt(i, it.m);
-        mesh.setColorAt(i, it.c);
-      });
-      mesh.castShadow = mat !== "glow";
-      mesh.receiveShadow = true;
-      this.group.add(mesh);
-    }
+    for (const { geo, mat, items: all } of instanced.values())
+      for (const items of regions(track, all, ({ m }) => ({ x: m.elements[12], y: -m.elements[14] }))) {
+        const mesh = new THREE.InstancedMesh(GEOS[geo], material(mat, 0xffffff), items.length);
+        items.forEach((it, i) => {
+          mesh.setMatrixAt(i, it.m);
+          mesh.setColorAt(i, it.c);
+        });
+        mesh.castShadow = mat !== "glow";
+        mesh.receiveShadow = true;
+        this.group.add(mesh);
+      }
   }
 
   /**

@@ -1,12 +1,10 @@
 import {
-  createOnlineWorld, GhostRecorder, RESET, stepCommands, TICK_RATE, writeSnapshot, type OnlineDriver, type World,
+  afterWinnerTicks, createOnlineWorld, GhostRecorder, RESET, stepCommands, TICK_RATE, writeSnapshot, type OnlineDriver, type World,
 } from "@mini-racer/sim";
 import { getTrack } from "./tracks";
 
 /** Time to load the track before the countdown starts. */
 const LOAD_MS = 1500;
-/** The race ends this long after the winner, even if somebody is still driving. */
-const AFTER_WINNER_TICKS = 60 * TICK_RATE;
 const MAX_TICKS = 10 * 60 * TICK_RATE;
 /** Ticks between two snapshots: 20 per second. */
 export const SNAPSHOT_TICKS = 3;
@@ -91,7 +89,7 @@ export class OnlineRace {
     if (this.winnerTick < 0 && w.finishOrder.length) this.winnerTick = w.tick;
     this.ended =
       w.racers.every((r) => r.finished || this.gone.has(r.id)) ||
-      (this.winnerTick >= 0 && w.tick - this.winnerTick >= AFTER_WINNER_TICKS) ||
+      (this.winnerTick >= 0 && w.tick - this.winnerTick >= afterWinnerTicks(w.track)) ||
       w.tick >= MAX_TICKS;
   }
 

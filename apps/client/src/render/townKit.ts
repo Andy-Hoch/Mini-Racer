@@ -225,3 +225,41 @@ export function gantry(t: Track): THREE.Group {
   k.g.rotation.y = Math.atan2(t.ty[i], t.tx[i]);
   return k.g;
 }
+
+const PI = Math.PI;
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** One model at many spots; `tints` colour its white parts. */
+export function many(model: THREE.BufferGeometry, spots: { x: number; y: number; z: number; rot: number; s: number }[], tints?: number[], shadow = true): THREE.InstancedMesh {
+  const mesh = new THREE.InstancedMesh(model, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), spots.length);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  spots.forEach((p, i) => {
+    mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.z, -p.y), q.setFromAxisAngle(UP, p.rot), new THREE.Vector3(p.s, p.s, p.s)));
+    if (tints) mesh.setColorAt(i, new THREE.Color(tints[(i * 5) % tints.length]));
+  });
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Somebody standing around; the shirt takes the tint. */
+export const person = () => {
+  const k = new Kit();
+  k.box(0.26, 0.75, 0.36, 0x4a5a72, 0, 0);
+  k.box(0.32, 0.68, 0.5, 0xffffff, 0, 0, 0.72);
+  k.ball(0.2, 0xe6b68e, 0, 1.6, 0);
+  return k.g;
+};
+
+/** A team's truck with its trailer. */
+export function truck(b: Block, rng: Rng): THREE.Group {
+  const k = new Kit();
+  const c = pickOf(rng, [0xd8322a, 0x2456a6, 0x2fb7b0, 0xf47a1c, 0x3f9b4b]);
+  k.box(b.w - 2.6, 2.9, 2.5, 0xf4f1ea, -1.3, 0, 0.8);
+  k.box(b.w - 2.5, 0.8, 2.55, c, -1.3, 0, 1.5);
+  k.box(2, 2.6, 2.4, c, b.w / 2 - 1, 0, 0.6);
+  k.box(0.1, 0.9, 2, 0x2f4555, b.w / 2 + 0.02, 0, 1.9);
+  for (const x of [-4, -2.8, 1.4, 4.2]) for (const s of [-1, 1]) k.add(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10), 0x26262b, x, 0.5, s * 1.15, 0, {}, PI / 2);
+  return k.g;
+}

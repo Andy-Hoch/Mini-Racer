@@ -30,6 +30,25 @@ const RACE_ROAD = `// Tarmac: long streaks and patches where the street was mend
     col = mix(col, tar, smoothstep(0.08, -0.08, d));
 `;
 
+/** Meadows and forest floor of the Eifel; `gravel` GLSL paints the strip between road and barrier over `col`. */
+const eifel = (forest: string, gravel: string) => `
+    float blade = texture2D(uNoise, w / 1.7).a;
+    float fuzz = (nB.b - 0.5) * 0.25 + (blade - 0.5) * 0.18;
+    vec3 lawn = mix(${rgb(0x4f8038)}, ${rgb(0x78a94c)}, clamp(nB.r * 0.8 + (blade - 0.5) * 0.45 + 0.1, 0.0, 1.0));
+    vec3 meadow = mix(${rgb(0x86a24a)}, ${rgb(0xb0b364)}, clamp(nC.g * 0.6 + blade * 0.5 - 0.05, 0.0, 1.0));
+    vec3 moss = mix(${rgb(0x39693a)}, ${rgb(0x558a45)}, blade);
+    vec3 needles = mix(${rgb(0x5a4a30)}, ${rgb(0x7f6a41)}, clamp(blade * 0.8 + nC.r * 0.3, 0.0, 1.0));
+    needles = mix(needles, moss, smoothstep(0.48, 0.62, nB.g + fuzz));
+    vec3 land0 = mix(lawn, meadow, smoothstep(0.54, 0.66, nA.r + fuzz) * 0.9);
+    // Broom in bloom: yellow drifts.
+    vec2 fid = floor(w * 0.9);
+    vec2 fo = vec2(hash(fid + 2.3), hash(fid + 8.1)) * 0.5 + 0.25;
+    float bloom = smoothstep(0.26, 0.18, length(fract(w * 0.9) - fo)) * step(1.0 - 0.02 - 0.5 * smoothstep(0.58, 0.78, nB.a), hash(fid));
+    land0 = mix(land0, hash(fid + 4.4) < 0.7 ? ${rgb(0xf2cf3e)} : ${rgb(0xf4f1ea)}, bloom * smoothstep(1.5, 3.0, wl));
+    col = mix(land0, needles, ${forest});
+    ${gravel}
+`;
+
 /**
  * Theme snippets. They get: `w` position in metres, `dm`/`ds`/`d` distance to
  * the edge of the main road / side road / nearest road (negative = on it),
@@ -365,6 +384,36 @@ const THEMES: Record<string, string> = {
     col = mix(col, ${rgb(0x9f8760)}, 0.55 * smoothstep(2.4, 0.0, edge));
     col = mix(col, water, smoothstep(0.1, -0.1, edge));
     ${RACE_ROAD}
+  `,
+
+  // Raked gravel in the run-off areas, a mown verge behind the barrier, then meadows and copses.
+  eifelgp: `
+    ${eifel("smoothstep(0.55, 0.68, nA.g + fuzz) * smoothstep(6.0, 14.0, wl)", `
+    float mown = smoothstep(9.0, 7.0, wl) * smoothstep(0.0, 0.5, wl);
+    col = mix(col, lawn * (0.94 + 0.12 * step(0.5, fract(d / 6.0))), mown);
+    vec3 gravel = mix(${rgb(0xa89a7c)}, ${rgb(0xd0c4a4)}, smoothstep(0.15, 0.7, cells(w * 2.1)));
+    gravel *= 0.94 + 0.09 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(d * 5.2 + nC.b * 1.5));
+    gravel = mix(gravel, lawn, smoothstep(1.3, 0.5, d + (nB.g - 0.5) * 0.8) * 0.9);
+    col = mix(gravel, col, smoothstep(0.2, 0.7, wl));`)}
+    ${RACE_ROAD}
+  `,
+
+  // Grass right up to the tarmac, needles and moss under the trees, a dusty short cut.
+  eifelschleife: `
+    ${eifel("smoothstep(1.5, 5.0, wl + (nB.r - 0.5) * 5.0) * (0.55 + 0.45 * smoothstep(0.4, 0.6, nA.g + fuzz))", `
+    vec3 dust = mix(${rgb(0x8d7a55)}, ${rgb(0xb5a37c)}, smoothstep(0.2, 0.7, cells(w * 1.9)));
+    col = mix(col, dust, smoothstep(1.1, 0.2, d + (nB.g - 0.5) * 1.6 + (blade - 0.5) * 0.6) * 0.85);`)}
+    vec3 tar = ${rgb(0x56595e)} * (0.9 + 0.13 * nB.a + 0.1 * nC.a);
+    // Mended a hundred times.
+    tar = mix(tar, ${rgb(0x44474d)}, 0.7 * smoothstep(0.57, 0.6, nA.b + (nC.g - 0.5) * 0.04));
+    tar = mix(tar, ${rgb(0x6b6e72)}, 0.6 * smoothstep(0.61, 0.64, nB.r));
+    float rimS = ds + (nC.r - 0.5) * 1.2 + (blade - 0.5) * 0.7;
+    vec3 dirt = mix(${rgb(0x7d5f3c)}, ${rgb(0xa3835a)}, clamp(nC.b * 0.6 + blade * 0.5 - 0.05, 0.0, 1.0));
+    dirt = mix(dirt, ${rgb(0x6d8a3f)}, 0.45 * (1.0 - smoothstep(0.2, 0.9, abs(ds + 2.9) + (blade - 0.5))));
+    col = mix(col, dirt, smoothstep(0.35, -0.35, rimS));
+    tar = mix(tar, dirt, 0.5 * smoothstep(0.5, -2.0, rimS) * smoothstep(-3.0, 0.5, dm));
+    tar = mix(tar, ${rgb(0xf0efe9)}, 0.92 * stripe(dm, -0.45, 0.12) * step(0.4, ds));
+    col = mix(col, tar, smoothstep(0.08, -0.08, dm));
   `,
 };
 

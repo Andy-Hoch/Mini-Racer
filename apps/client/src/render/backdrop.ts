@@ -246,6 +246,45 @@ const LOOKS: Record<Lighting, Look> = {
       });
     },
   },
+  // Wooded hills one behind the other, mist in the valleys, the castle on its cone of basalt.
+  eifel: {
+    haze: "#cfdcd8",
+    reach: [80, 250],
+    top: "#7fb4dc",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 16);
+      ridge(ctx, "#a9bfc6", 96, [[2, 20, 0.7], [5, 12, 2.4], [11, 4, 1]]);
+      // The castle: a keep and a round tower on the highest hill.
+      const x = W * 0.36;
+      ctx.fillStyle = "#93adb0";
+      ctx.beginPath();
+      ctx.moveTo(x - 190, HORIZON);
+      ctx.quadraticCurveTo(x - 60, HORIZON - 80, x - 26, HORIZON - 176);
+      ctx.lineTo(x + 30, HORIZON - 176);
+      ctx.quadraticCurveTo(x + 70, HORIZON - 80, x + 210, HORIZON);
+      ctx.fill();
+      ctx.fillStyle = "#74888f";
+      ctx.fillRect(x - 24, HORIZON - 190, 50, 16);
+      ctx.fillRect(x - 8, HORIZON - 226, 17, 40);
+      for (let k = 0; k < 3; k++) ctx.fillRect(x - 9 + k * 7, HORIZON - 231, 4, 6);
+      ctx.fillRect(x + 17, HORIZON - 204, 9, 24);
+      ridge(ctx, "#8fae9f", 66, [[3, 18, 1.9], [7, 8, 0.2]]);
+      ridge(ctx, "#789c82", 40, [[4, 12, 0.5], [9, 6, 2.8]]);
+      // The forest in front, spruce beside spruce.
+      for (let i = 0; i < 420; i++) {
+        const px = rng() * W;
+        const h = 20 + rng() * 26;
+        ctx.fillStyle = ["#5f8a66", "#6a9670", "#557f5e", "#76a06f"][Math.floor(rng() * 4)];
+        wrapped(px, h * 0.6, (x0) => {
+          ctx.beginPath();
+          ctx.moveTo(x0, HORIZON + 2);
+          ctx.lineTo(x0 + h * 0.26, HORIZON - h);
+          ctx.lineTo(x0 + h * 0.52, HORIZON + 2);
+          ctx.fill();
+        });
+      }
+    },
+  },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),
   cozy: wall("#8c5f4b", "#5f3a35", "rgba(255,214,160,0.07)", "#b98560", "#2b3558", "#c79a6e"),
 };

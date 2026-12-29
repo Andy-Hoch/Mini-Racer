@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Vector3 } from "three";
 import { encodeFrame, type RaceStart } from "@mini-racer/protocol";
-import { buildTrack, CARS, createWorld, DT, NO_TUNING, stepWorld, TICK_RATE, TRACKS, writeSnapshot, type Racer, type Track, type World } from "@mini-racer/sim";
+import { buildTrack, CARS, createWorld, DT, NO_TUNING, raceLaps, stepWorld, TICK_RATE, TRACKS, writeSnapshot, type Racer, type Track, type World } from "@mini-racer/sim";
 import { WatchRace, type Highlight } from "../src/net/watchRace";
 import { findCeilings } from "../src/render/ceilings";
 import { PropsView } from "../src/render/propsView";
@@ -13,7 +13,7 @@ const tracks = new Map<string, Track>();
 const trackOf = (id: string) => tracks.get(id) ?? tracks.set(id, buildTrack(TRACKS.find((t) => t.id === id)!)).get(id)!;
 
 /** Computer drivers race on a "server"; a TV watches through snapshots. */
-function broadcast(trackId: string, cars: number, laps = 2, seed = 5) {
+function broadcast(trackId: string, cars: number, laps = Math.min(2, raceLaps(trackOf(trackId).def)), seed = 5) {
   const track = trackOf(trackId);
   const drivers = CARS.slice(0, cars);
   const server = createWorld({

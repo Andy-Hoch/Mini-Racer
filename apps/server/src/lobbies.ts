@@ -5,6 +5,7 @@ import {
 } from "@mini-racer/protocol";
 import { cupBonus, encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
 import { randomCode, type Accounts } from "./accounts";
+import { checkBadges } from "./badges";
 import { Cup } from "./cup";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -529,6 +530,7 @@ export class Lobbies {
         return { result, xpBefore };
       });
       if (cup?.phase === "over") prizes = this.award(lobby, cup);
+      for (const e of entrants) checkBadges(this.db, e.userId);
       return booked;
     });
     entrants.forEach((e, i) => {
@@ -547,9 +549,10 @@ export class Lobbies {
     return ranking.map((userId, i) => {
       const place = i + 1;
       const bonus = cup.scores.get(userId)!.points > 0 ? cupBonus(place, field, races) : 0;
+      const sweep = cup.scores.get(userId)!.places.every((p) => p === 1);
       if (bonus) {
         book(this.db, userId, bonus, 0, `cup:${cup.id}`);
-        this.db.prepare("INSERT INTO trophies (cup_id, user_id, place, races, drivers, at) VALUES (?, ?, ?, ?, ?, ?)").run(cup.id, userId, place, races, field, Date.now());
+        this.db.prepare("INSERT INTO trophies (cup_id, user_id, place, races, drivers, at, sweep) VALUES (?, ?, ?, ?, ?, ?, ?)").run(cup.id, userId, place, races, field, Date.now(), Number(sweep));
       }
       return { userId, place, bonus, trophy: bonus > 0 };
     });

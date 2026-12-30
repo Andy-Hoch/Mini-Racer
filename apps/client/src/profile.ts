@@ -1,5 +1,6 @@
 import type { Me, Preferences, Profile, RecoveredAccount, SecuredAccount, SignedIn } from "@mini-racer/protocol";
 import {
+  BADGES,
   CARS,
   carById,
   isChristmas,
@@ -9,6 +10,7 @@ import {
   trackAccess,
   TRACKS,
   upgradeCostBetween,
+  type BadgeId,
   type CarTuning,
 } from "@mini-racer/sim";
 import { api, OfflineError, ServerError } from "./net/api";
@@ -40,6 +42,7 @@ function stranger(): Profile {
     paint: Object.fromEntries(free.map((c) => [c.id, c.defaultColor])),
     records: {},
     trophies: [0, 0, 0],
+    badges: {},
     preferences: {},
   };
 }
@@ -65,11 +68,20 @@ export function onProfileChange(fn: () => void): () => void {
   return () => listeners.delete(fn);
 }
 
-/** Takes over what the server says. */
-export function setProfile(p: Profile): void {
+const badgeListeners = new Set<(id: BadgeId, steps: number) => void>();
+/** Called for every badge won while playing, with the number of steps won by now. */
+export function onNewBadge(fn: (id: BadgeId, steps: number) => void): void {
+  badgeListeners.add(fn);
+}
+
+/** Takes over what the server says. `quiet`: what is new in it was won earlier. */
+export function setProfile(p: Profile, quiet = false): void {
+  const before = profile;
   profile = p;
   writeStored(CACHE, p);
   for (const fn of listeners) fn();
+  if (quiet || before.id !== p.id) return;
+  for (const { id } of BADGES) if ((p.badges[id] ?? 0) > (before.badges[id] ?? 0)) for (const fn of badgeListeners) fn(id, p.badges[id]);
 }
 
 function enter(me: Me): void {
@@ -78,7 +90,7 @@ function enter(me: Me): void {
   const { prefs, settings } = me.profile.preferences;
   if (prefs && Object.keys(prefs).length) setPrefs(prefs, false);
   if (settings && Object.keys(settings).length) writeStored(SETTINGS_KEY, settings);
-  setProfile(me.profile);
+  setProfile(me.profile, true);
 }
 
 function signIn(answer: SignedIn): void {

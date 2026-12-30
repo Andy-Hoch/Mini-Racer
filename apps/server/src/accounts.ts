@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
-import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile, type Trophy } from "@mini-racer/protocol";
+import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile } from "@mini-racer/protocol";
 import { CARS, isChristmas, NO_TUNING, randomPaint, START_COINS, trackAccess, type CarTuning, type TrackAccess } from "@mini-racer/sim";
+import { badgesOf } from "./badges";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
 
@@ -172,6 +173,7 @@ export class Accounts {
     return {
       ...u,
       trophies,
+      badges: badgesOf(this.db, userId),
       preferences: JSON.parse(u.preferences) as Preferences,
       owned: cars.map((c) => c.car),
       tracks: tracks.map((t) => t.track),
@@ -180,11 +182,6 @@ export class Accounts {
       paint: Object.fromEntries(cars.map((c) => [c.car, c.paint])),
       records: Object.fromEntries(records.map((r) => [`${r.track}:${r.car}`, r.time])),
     };
-  }
-
-  /** Everything won in grands prix, the newest first. */
-  trophies(userId: number): Trophy[] {
-    return this.db.prepare("SELECT place, races, drivers, at FROM trophies WHERE user_id = ? ORDER BY at DESC").all(userId) as unknown as Trophy[];
   }
 
   trackAccess(userId: number, trackId: string): TrackAccess {

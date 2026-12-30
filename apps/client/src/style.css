@@ -63,11 +63,11 @@ html:not(.touch) .touch-only {
   padding: 16px;
   pointer-events: auto;
   overflow-y: auto;
+  /* Sticky parts of one screen stay below the dialogs over it. */
+  isolation: isolate;
 }
 
 .screen.menu {
-  /* Keeps its sticky header and start button below the settings dialog. */
-  isolation: isolate;
   justify-content: flex-start;
   background: linear-gradient(90deg, rgba(20, 26, 20, 0.45), rgba(20, 26, 20, 0) 70%);
 }
@@ -2375,38 +2375,126 @@ html.touch .hud.half .hud-view span {
   text-align: center;
 }
 
-/* Trophies: how many of each, then every single one. */
-.trophy-shelf {
+/* ---------- Trophies: a case lined with felt, what is missing shows as an imprint ---------- */
+
+.awards {
+  margin-bottom: 22px;
+}
+
+.awards h3 {
+  margin: 0 0 8px;
+  font-size: 20px;
+}
+
+.case {
+  --felt: #1f4a39;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  padding: 12px;
+  border: 3px solid var(--ink);
+  border-radius: 16px;
+  color: #f4ead2;
+  background: radial-gradient(120% 90% at 30% 0, #2a5c48, var(--felt) 70%);
+  box-shadow: inset 0 6px 16px rgba(0, 0, 0, 0.45);
+}
+
+@media (min-width: 700px) {
+  .case {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.case.cups-case {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.slot {
   display: flex;
-  justify-content: center;
-  gap: 24px;
-  margin: 12px 0;
-  text-align: center;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 6px 4px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
 }
 
-.trophy-shelf:empty {
-  display: none;
+.slot img {
+  width: min(100%, 140px);
+  height: auto;
+  aspect-ratio: 1;
+  filter: drop-shadow(0 7px 5px rgba(0, 0, 0, 0.45));
+  transition: transform 0.18s ease-out;
 }
 
-.trophy-shelf :is(i, b, small) {
-  display: block;
-  font-style: normal;
+.slot.empty img {
+  filter: none;
 }
 
-.trophy-shelf i {
-  font-size: 34px;
-  line-height: 1.2;
+.slot img:not([src]) {
+  visibility: hidden;
 }
 
-.trophy-shelf small {
+.slot b {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.slot small {
+  margin-top: 1px;
+  color: #b9ccbd;
+}
+
+.slot .xp-bar {
+  flex: none;
+  width: 80px;
+  height: 6px;
+  margin-top: 6px;
+}
+
+.case .xp-bar,
+.medal-screen .xp-bar {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.case .xp-bar em,
+.medal-screen .xp-bar em {
+  background: #ffc63d;
+}
+
+.slot:focus-visible {
+  outline: 3px solid #ffd36b;
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .slot:not(.empty):hover img {
+    transform: translateY(-4px) scale(1.04);
+  }
+}
+
+.awards-line {
+  margin: 10px 0 0;
+  font-size: 14px;
   color: var(--muted);
 }
 
-.trophy-shelf .none {
-  opacity: 0.4;
+.awards-line b {
+  color: var(--ink);
 }
 
-ul.board {
+.awards-more summary {
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.awards ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2423,6 +2511,179 @@ ul.board {
 .trophy time {
   color: var(--muted);
   font-size: 13px;
+}
+
+.records {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 6px;
+}
+
+.record {
+  display: grid;
+  grid-template-columns: 66px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px 5px 5px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.record.first {
+  box-shadow: inset 0 0 0 3px #f2b632;
+}
+
+.record img {
+  width: 66px;
+  height: 42px;
+  border-radius: 8px;
+  object-fit: cover;
+}
+
+.record span {
+  min-width: 0;
+  font-weight: 700;
+}
+
+.record small {
+  display: block;
+  color: var(--muted);
+}
+
+.record .time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.record i {
+  font-style: normal;
+}
+
+/* A medal in the hand. */
+.screen.settings.medal-screen {
+  background: radial-gradient(circle at 50% 36%, #2a5c48, #0f261d 75%);
+}
+
+.medal-screen .panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: none;
+  box-shadow: none;
+  color: #f4ead2;
+}
+
+.medal-view {
+  flex: none;
+  width: min(100%, 380px, 52vh);
+  aspect-ratio: 1;
+  touch-action: none;
+  cursor: grab;
+}
+
+.medal-view:active {
+  cursor: grabbing;
+}
+
+.medal-view:focus-visible {
+  outline: 3px solid #ffd36b;
+  border-radius: 20px;
+}
+
+.medal-screen h2 {
+  margin: 4px 0 6px;
+  color: #ffd36b;
+}
+
+.medal-text {
+  margin: 0;
+  font-size: 17px;
+}
+
+.medal-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 14px;
+  color: #b9ccbd;
+}
+
+.medal-state .xp-bar {
+  flex: none;
+  width: 180px;
+}
+
+.medal-steps {
+  margin-bottom: 14px;
+  color: var(--ink);
+}
+
+.medal-steps button {
+  min-width: 82px;
+}
+
+.medal-screen .panel > * {
+  flex: none;
+}
+
+/* A phone held sideways: the medal on the left, the words beside it. */
+@media (max-height: 480px) {
+  .medal-screen .panel.narrow {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: center;
+    align-items: center;
+    justify-items: center;
+    column-gap: 24px;
+    width: min(700px, 100%);
+  }
+  .medal-view {
+    grid-row: 1 / span 6;
+    width: min(76vh, 300px);
+  }
+}
+
+.badge-toast {
+  position: absolute;
+  z-index: 30;
+  top: max(14px, env(safe-area-inset-top));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 28px);
+  padding: 8px 22px 8px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background: #1f4a39;
+  color: #f4ead2;
+  font: inherit;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translateX(-50%);
+  animation: badge-in 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.badge-toast :is(small, b) {
+  display: block;
+}
+
+.badge-toast small {
+  color: #b9ccbd;
+}
+
+@keyframes badge-in {
+  from {
+    transform: translate(-50%, -130%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-toast {
+    animation: none;
+  }
 }
 
 /* ---------- Online ---------- */

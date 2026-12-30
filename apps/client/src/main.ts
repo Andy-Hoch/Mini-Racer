@@ -15,7 +15,7 @@ import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
 import { showLeaderboard } from "./ui/leaderboard";
 import { el } from "./ui/format";
-import { showTrophies } from "./ui/trophies";
+import { announceBadges, showTrophies } from "./ui/trophies";
 import { showWorkshop } from "./ui/workshop";
 import { showMenu, type MenuPlace } from "./ui/menu";
 import { showSettings } from "./ui/settings";
@@ -117,6 +117,8 @@ function askReload(): void {
   const d = dialog(ui, "Neue Version");
   d.panel.append(el("p", "hint", "Mini-Racer wurde aktualisiert. Lade die Seite neu, damit deine Rennen zählen."), button("Neu laden", "primary", () => location.reload()));
 }
+
+announceBadges(ui);
 
 let starting = false;
 /** Starts a single-player run. False when the server says no. */

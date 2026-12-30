@@ -134,8 +134,28 @@ Statt eines einzelnen Rennens kann der Host in der Lobby einen **Grand Prix** w�
 - **Punkte:** 10 · 7 · 5 · 3 · 2 · 1, im letzten Rennen doppelt. Wer nicht ins Ziel kommt, bekommt keine. Bei Gleichstand zählen die besseren Einzelplätze, danach das letzte Rennen.
 - **Pause:** Das nächste Rennen startet nach 30 Sekunden von selbst, mit allen, die verbunden sind. Sind alle früher bereit, geht es sofort los. Schaut ein Fernseher zu, dauert die Pause mindestens 20 Sekunden, damit er Zeitlupe und Zwischenstand zeigen kann. In der Pause darf jeder das Auto wechseln. Der Host kann die Uhr anhalten oder den Grand Prix beenden.
 - **Kommen und gehen:** Wer später dazukommt, beginnt mit 0 Punkten. Wer die Lobby verlässt, fällt aus der Wertung, hat seine Punkte aber wieder, wenn er zurückkommt. Mit weniger als zwei Fahrern wartet die Uhr.
-- **Belohnung:** Jedes Rennen zahlt wie sonst. Dazu bekommen die ersten drei einen Pokal und Münzen: 10 pro Rennen und Gegner für Platz 1, davon 60 % für Platz 2 und 30 % für Platz 3. Das gilt nur, wenn alle Rennen gefahren sind, und nur für jemanden, der mindestens einen Gegner hinter sich hat. Pokale stehen auf der Startseite neben dem Titel, gewonnene Grand Prix auch in der Lobby. Der Knopf **Pokale** auf der Startseite zeigt jeden einzelnen mit Datum, Zahl der Rennen und Fahrer.
+- **Belohnung:** Jedes Rennen zahlt wie sonst. Dazu bekommen die ersten drei einen Pokal und Münzen: 10 pro Rennen und Gegner für Platz 1, davon 60 % für Platz 2 und 30 % für Platz 3. Das gilt nur, wenn alle Rennen gefahren sind, und nur für jemanden, der mindestens einen Gegner hinter sich hat. Pokale stehen auf der Startseite neben dem Titel, gewonnene Grand Prix auch in der Lobby. Mehr dazu unter [Pokale und Abzeichen](#pokale-und-abzeichen).
 - Die Regeln stehen in `packages/sim/src/grandPrix.ts`, der Bonus in `economyTuning`, der Ablauf in `apps/server/src/cup.ts`. Ein Neustart des Servers beendet einen laufenden Grand Prix, die gefahrenen Rennen bleiben gewertet.
+
+### Pokale und Abzeichen
+
+Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde je Strecke. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
+
+| Abzeichen | Wofür |
+|---|---|
+| Weltenbummler | auf allen Strecken eine Bestzeit |
+| Streckenkönig | auf 1, 3 oder 6 Strecken schneller als alle anderen |
+| Seriensieger | 1, 10 oder 50 Siege in Online-Rennen |
+| Sammler | alle Autos in der Garage |
+| Schrauber | ein Auto mit allen Tuningteilen auf der höchsten Stufe |
+| Waldpark-Champion | 4.000 EP und damit der höchste Fahrertitel |
+| Maschinenstürmer | Rennen auf „Schwer“ gewonnen: auf 1, 6 oder allen Strecken |
+| Durchmarsch | jedes Rennen eines Grand Prix gewonnen |
+
+- Drei Stufen heißen Bronze, Silber und Gold. Was noch fehlt, ist als Prägung im Filz zu sehen. Angetippt lässt sich jede Medaille in 3D drehen, hinten stehen Datum und Name.
+- Ein gewonnenes Abzeichen bleibt, auch wenn später jemand schneller ist oder neue Strecken dazukommen.
+- Frühere Erfolge zählen mit. Nur Siege gegen den Computer merkt sich der Server erst seit dieser Version, übernommen werden die aus den letzten sieben Tagen.
+- **Neues Abzeichen:** Regel in `packages/sim/src/badges.ts`, Zählung in `apps/server/src/badges.ts`, Medaille in `apps/client/src/render/medals.ts`. Die Formen sind gezeichnete Umrisse, aus denen Three.js Metall und Emaille macht, ohne Bilddateien.
 
 ### Auf dem Fernseher zuschauen
 

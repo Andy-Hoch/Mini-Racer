@@ -15,6 +15,7 @@ export * from "./ghost";
 export * from "./economy";
 export * from "./grandPrix";
 export * from "./progression";
+export * from "./badges";
 export * from "./christmas";
 export * from "./carLook";
 export * from "./hitbox";

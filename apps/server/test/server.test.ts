@@ -66,25 +66,6 @@ describe("Konten", () => {
     expect((await p.call("POST", "/guest", { name: "Tina" }, { origin: "https://evil.example" })).status).toBe(400);
   });
 
-  it("zeigt die eigenen Pokale, die neuesten zuerst", async () => {
-    expect((await p.call("GET", "/me/trophies")).status).toBe(401);
-    const { id } = await p.join();
-    expect((await p.call("GET", "/me/trophies")).body).toEqual([]);
-    const other = new Player(app);
-    const { id: otherId } = await other.join("Otto");
-    const put = db.prepare("INSERT INTO trophies (cup_id, user_id, place, races, drivers, at) VALUES (?, ?, ?, ?, ?, ?)");
-    put.run("a", id, 2, 3, 4, 100);
-    put.run("b", id, 1, 5, 6, 300);
-    put.run("c", id, 3, 4, 5, 200);
-    put.run("b", otherId, 2, 5, 6, 300);
-    expect((await p.call("GET", "/me/trophies")).body).toEqual([
-      { place: 1, races: 5, drivers: 6, at: 300 },
-      { place: 3, races: 4, drivers: 5, at: 200 },
-      { place: 2, races: 3, drivers: 4, at: 100 },
-    ]);
-    expect((await other.call("GET", "/me/trophies")).body).toHaveLength(1);
-  });
-
   it("sichern, anmelden, Passwort zurücksetzen", async () => {
     await p.join();
     expect((await p.call("POST", "/me/secure", { username: "tina", password: "kurz" })).status).toBe(400);
@@ -163,7 +144,7 @@ describe("Werkstatt", () => {
     try {
       const path = join(dir, "alt.db");
       const old = openDb(path);
-      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; DROP TABLE trophies; PRAGMA user_version = 2;");
+      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; DROP TABLE trophies; DROP TABLE badges; DROP TABLE solo_wins; PRAGMA user_version = 2;");
       old.exec("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (1, 'Tina', 0, 0, 0)");
       old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
       old.close();
@@ -180,7 +161,7 @@ describe("Werkstatt", () => {
     try {
       const path = join(dir, "alt.db");
       const old = openDb(path);
-      old.exec("DROP TABLE trophies; PRAGMA user_version = 4;");
+      old.exec("DROP TABLE trophies; DROP TABLE badges; DROP TABLE solo_wins; PRAGMA user_version = 4;");
       old.exec("INSERT INTO users (id, name, coins, xp, created_at, seen_at) VALUES (1, 'Tina', 321, 4000, 0, 0)");
       old.exec("INSERT INTO tracks (user_id, track) VALUES (1, 'monaco')");
       old.exec("INSERT INTO records VALUES (1, 'kueche@4', 'flitzer', 12.345678901234567, '{}', 7)");

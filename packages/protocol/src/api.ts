@@ -1,4 +1,4 @@
-import type { CarTuning, Difficulty, GameMode, RunResult, RunSetup } from "@mini-racer/sim";
+import type { BadgeId, CarTuning, Difficulty, GameMode, RunResult, RunSetup } from "@mini-racer/sim";
 
 /** What client and server say to each other over HTTP. */
 
@@ -60,6 +60,8 @@ export interface Profile {
   records: Record<string, number>;
   /** Grands prix finished first, second and third. */
   trophies: [number, number, number];
+  /** Steps won of each badge (see BADGES). */
+  badges: Record<string, number>;
   preferences: Preferences;
 }
 
@@ -113,6 +115,33 @@ export interface Trophy {
   drivers: number;
   /** When it was won, ms since 1970. */
   at: number;
+}
+
+/** The player's best lap on one track. */
+export interface TrackRecord {
+  trackId: string;
+  car: string;
+  time: number;
+  at: number;
+  /** Among the best laps of all drivers there. */
+  rank: number;
+  drivers: number;
+}
+
+export interface BadgeState {
+  id: BadgeId;
+  /** What counts towards the goals, as of now. */
+  value: number;
+  /** When each step was won, in order. */
+  earned: number[];
+}
+
+/** The trophies page. */
+export interface Awards {
+  /** The newest first. */
+  cups: Trophy[];
+  records: TrackRecord[];
+  badges: BadgeState[];
 }
 
 export interface LeaderboardEntry {

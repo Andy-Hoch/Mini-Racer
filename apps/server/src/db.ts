@@ -113,6 +113,33 @@ const MIGRATIONS = [
   ) STRICT;
   CREATE INDEX trophies_user ON trophies(user_id, place);
   `,
+  // Badges, and what they count that was kept nowhere so far. Runs are forgotten after a week: what is still there is taken over.
+  `
+  CREATE TABLE badges (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    badge TEXT NOT NULL,
+    tier INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, badge, tier)
+  ) STRICT;
+
+  -- First win against the computer on "Schwer", by track.
+  CREATE TABLE solo_wins (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    track TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, track)
+  ) STRICT;
+  INSERT INTO solo_wins (user_id, track, at)
+    SELECT user_id, json_extract(setup, '$.trackId') AS track, MIN(finished_at) FROM runs
+    WHERE status = 'done' AND finished_at IS NOT NULL AND track IS NOT NULL
+      AND json_extract(setup, '$.mode') = 'race' AND json_extract(setup, '$.difficulty') = 'hard'
+      AND json_extract(result, '$.result.finished') AND json_extract(result, '$.result.place') = 1
+    GROUP BY user_id, track;
+
+  -- Every race of the grand prix won.
+  ALTER TABLE trophies ADD COLUMN sweep INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export type Db = DatabaseSync;

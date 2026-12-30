@@ -1,4 +1,4 @@
-import type { Awards, BadgeState, TrackRecord, Trophy } from "@mini-racer/protocol";
+import type { Awards, BadgeState, OtherRecord, TrackRecord, Trophy } from "@mini-racer/protocol";
 import { BADGES, trackKey, TRACKS, TUNING_PARTS, type BadgeId, type CarTuning } from "@mini-racer/sim";
 import type { Db } from "./db";
 
@@ -23,6 +23,15 @@ function trackRecords(db: Db, userId: number): TrackRecord[] {
     const { drivers, rank } = field.get(key, mine.time, mine.at) as { drivers: number; rank: number };
     return [{ trackId: t.id, ...mine, rank, drivers }];
   });
+}
+
+/** All records that are not among `best`: nothing in the database stays hidden. */
+function otherRecords(db: Db, userId: number, best: TrackRecord[]): OtherRecord[] {
+  const now = new Map(TRACKS.map((t) => [trackKey(t), t.id]));
+  const rows = db.prepare("SELECT track, car, time, at FROM records WHERE user_id = ? ORDER BY time, at").all(userId) as { track: string; car: string; time: number; at: number }[];
+  return rows
+    .map(({ track, ...r }) => ({ trackId: now.get(track) ?? track.split("@")[0], ...r, old: !now.has(track) }))
+    .filter((r) => r.old || !best.some((b) => b.trackId === r.trackId && b.car === r.car));
 }
 
 /** Fastest of several; alone on a track there is nobody to beat. */
@@ -82,6 +91,7 @@ export function awardsOf(db: Db, userId: number): Awards {
   return {
     cups: db.prepare("SELECT place, races, drivers, at FROM trophies WHERE user_id = ? ORDER BY at DESC").all(userId) as unknown as Trophy[],
     records,
+    others: otherRecords(db, userId, records),
     badges: BADGES.map(({ id }): BadgeState => ({ id, value: all[id].value, earned: won.filter((w) => w.badge === id).map((w) => w.at) })),
   };
 }

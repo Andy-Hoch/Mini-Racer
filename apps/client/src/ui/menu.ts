@@ -242,14 +242,14 @@ export function showMenu(
       photo.height = 280;
       photo.src = trackPhoto(def.id);
       const rec = getTrackRecord(def.id);
+      const lap = rec && `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`;
+      // A record stays on show where the track is locked (again), e.g. one from Christmas.
       const recText = buyable
         ? `<div class="track-lock">Kaufen · ${coinChip(price, "small")}</div>`
         : !open
           ? `<div class="track-lock">🔒 ${price ? "Kaufbar" : "Frei"} ab ${formatCoins(trackUnlockXp(def.id))} EP${price ? ` · ${coinChip(price, "small")}` : ""}</div>`
-          : rec
-            ? `<div class="track-record">Rekord ${formatTime(rec.time)} · ${CARS.find((c) => c.id === rec.car)?.name ?? rec.car}</div>`
-            : `<div class="track-record">Noch kein Rekord</div>`;
-      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${price ? '<span class="badge premium">Premium</span>' : ""}${recText}`);
+          : (lap ?? '<div class="track-record">Noch kein Rekord</div>');
+      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${price ? '<span class="badge premium">Premium</span>' : ""}${recText}${open ? "" : (lap ?? "")}`);
       card.title = def.description;
       card.append(photo, info);
       card.onclick = () => {

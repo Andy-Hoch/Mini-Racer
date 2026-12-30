@@ -2617,6 +2617,34 @@ html.touch .hud.half .hud-view span {
   white-space: nowrap;
 }
 
+/* Laps with other cars and from before a rebuild, below the best one. */
+.record-more {
+  grid-column: 2 / -1;
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.record-more li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.record-more em {
+  font-size: 11px;
+  font-style: normal;
+}
+
+.record-more b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
 .record i {
   font-style: normal;
 }

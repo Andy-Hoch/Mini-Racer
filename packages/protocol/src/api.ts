@@ -128,6 +128,17 @@ export interface TrackRecord {
   drivers: number;
 }
 
+/** Any other record of the player: with a slower car, or on an earlier layout of the track. */
+export interface OtherRecord {
+  /** May be a track or a car the game no longer has. */
+  trackId: string;
+  car: string;
+  time: number;
+  at: number;
+  /** Driven before the track was rebuilt: it says nothing about the track of today. */
+  old: boolean;
+}
+
 export interface BadgeState {
   id: BadgeId;
   /** What counts towards the goals, as of now. */
@@ -141,6 +152,8 @@ export interface Awards {
   /** The newest first. */
   cups: Trophy[];
   records: TrackRecord[];
+  /** Together with `records` everything there is, the fastest first. */
+  others: OtherRecord[];
   badges: BadgeState[];
 }
 

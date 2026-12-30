@@ -140,7 +140,7 @@ Statt eines einzelnen Rennens kann der Host in der Lobby einen **Grand Prix** w�
 
 ### Pokale und Abzeichen
 
-Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde je Strecke. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
+Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde. Dort steht je Strecke die schnellste Runde mit Platz, darunter alle weiteren aus der Datenbank: mit anderen Autos und von früheren Fassungen der Strecke. Letztere zählen nicht für Platz und Abzeichen, weil der Verlauf ein anderer war. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
 
 | Abzeichen | Wofür |
 |---|---|

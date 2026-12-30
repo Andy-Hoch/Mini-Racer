@@ -67,6 +67,7 @@ it("Grand Prix: drei Rennen mit TV bis zu Bonus, Pokal und Revanche", async () =
     const place = table.findIndex((r) => r.id === id) + 1;
     const bonus = cupBonus(place, 3, 3);
     expect(b.cup).toMatchObject({ place, bonus, trophy: place < 3 });
+    expect((await b.player.call("GET", "/me/trophies")).body).toEqual(place < 3 ? [{ place, races: 3, drivers: 3, at: expect.any(Number) }] : []);
     expect(b.cup!.profile.trophies).toEqual([1, 2, 3].map((p) => (p === place && p < 3 ? 1 : 0)));
     const won = db.prepare("SELECT SUM(coins) AS n FROM race_results WHERE user_id = ?").get(id) as { n: number };
     expect(b.cup!.profile.coins).toBe(START_COINS + won.n + bonus);

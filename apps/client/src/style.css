@@ -1921,6 +1921,7 @@ html.touch .hud.half .hud-view span {
 }
 .menu-shortcuts {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
   margin-top: 16px;
@@ -2372,6 +2373,56 @@ html.touch .hud.half .hud-view span {
 .board-gap {
   color: var(--muted);
   text-align: center;
+}
+
+/* Trophies: how many of each, then every single one. */
+.trophy-shelf {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 12px 0;
+  text-align: center;
+}
+
+.trophy-shelf:empty {
+  display: none;
+}
+
+.trophy-shelf :is(i, b, small) {
+  display: block;
+  font-style: normal;
+}
+
+.trophy-shelf i {
+  font-size: 34px;
+  line-height: 1.2;
+}
+
+.trophy-shelf small {
+  color: var(--muted);
+}
+
+.trophy-shelf .none {
+  opacity: 0.4;
+}
+
+ul.board {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-row.trophy {
+  grid-template-columns: 34px 1fr auto;
+}
+
+.trophy > b {
+  font-size: 22px;
+}
+
+.trophy time {
+  color: var(--muted);
+  font-size: 13px;
 }
 
 /* ---------- Online ---------- */

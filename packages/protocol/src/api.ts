@@ -105,6 +105,16 @@ export interface RecoveredAccount extends SecuredAccount {
   token: string;
 }
 
+/** One of the first three places in a grand prix. */
+export interface Trophy {
+  place: number;
+  races: number;
+  /** Everybody who took part, the winner of the trophy included. */
+  drivers: number;
+  /** When it was won, ms since 1970. */
+  at: number;
+}
+
 export interface LeaderboardEntry {
   rank: number;
   userId: number;

@@ -65,6 +65,25 @@ describe("Konten", () => {
     expect((await p.call("POST", "/guest", { name: "Tina" }, { origin: "https://evil.example" })).status).toBe(400);
   });
 
+  it("zeigt die eigenen Pokale, die neuesten zuerst", async () => {
+    expect((await p.call("GET", "/me/trophies")).status).toBe(401);
+    const { id } = await p.join();
+    expect((await p.call("GET", "/me/trophies")).body).toEqual([]);
+    const other = new Player(app);
+    const { id: otherId } = await other.join("Otto");
+    const put = db.prepare("INSERT INTO trophies (cup_id, user_id, place, races, drivers, at) VALUES (?, ?, ?, ?, ?, ?)");
+    put.run("a", id, 2, 3, 4, 100);
+    put.run("b", id, 1, 5, 6, 300);
+    put.run("c", id, 3, 4, 5, 200);
+    put.run("b", otherId, 2, 5, 6, 300);
+    expect((await p.call("GET", "/me/trophies")).body).toEqual([
+      { place: 1, races: 5, drivers: 6, at: 300 },
+      { place: 3, races: 4, drivers: 5, at: 200 },
+      { place: 2, races: 3, drivers: 4, at: 100 },
+    ]);
+    expect((await other.call("GET", "/me/trophies")).body).toHaveLength(1);
+  });
+
   it("sichern, anmelden, Passwort zurücksetzen", async () => {
     await p.join();
     expect((await p.call("POST", "/me/secure", { username: "tina", password: "kurz" })).status).toBe(400);

@@ -142,6 +142,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           const recoveryCode = await accounts.secure(req.userId, req.body?.username, req.body?.password);
           return { profile: accounts.profile(req.userId), recoveryCode } satisfies SecuredAccount;
         });
+        own.get("/me/trophies", async (req) => accounts.trophies(req.userId));
         own.put<Body>("/me/preferences", async (req, reply) => {
           accounts.setPreferences(req.userId, req.body);
           return reply.status(204).send();

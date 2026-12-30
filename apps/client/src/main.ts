@@ -15,6 +15,7 @@ import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
 import { showLeaderboard } from "./ui/leaderboard";
 import { el } from "./ui/format";
+import { showTrophies } from "./ui/trophies";
 import { showWorkshop } from "./ui/workshop";
 import { showMenu, type MenuPlace } from "./ui/menu";
 import { showSettings } from "./ui/settings";
@@ -72,6 +73,7 @@ function showMenuOnly(place?: MenuPlace): void {
         closeMenu = null;
         return true;
       }),
+    onTrophies: () => (isSignedIn() ? showTrophies(ui) : enter()),
     onAccount: () => (isSignedIn() ? showAccount(ui, enter) : enter()),
   }, place);
 }

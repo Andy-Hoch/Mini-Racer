@@ -8,7 +8,7 @@ import { podium } from "./screens";
 /** What players and TVs see of a grand prix: tracks, standings, the clock, the ceremony. */
 
 const trackName = (id: string) => TRACKS.find((t) => t.id === id)?.name ?? id;
-const MEDALS = ["🥇", "🥈", "🥉"];
+export const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** "Rennen 2/4", for the last one "Finale". */
 export function raceTitle(race: number, races: number): string {

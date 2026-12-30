@@ -7,6 +7,7 @@ import {
   PAINT_COST,
   START_COINS,
   trackAccess,
+  TRACKS,
   upgradeCostBetween,
   type CarTuning,
 } from "@mini-racer/sim";
@@ -174,6 +175,18 @@ export async function buyCar(carId: string): Promise<void> {
 /** Buys a premium track. The server checks EP and price; throws when it says no. */
 export async function buyTrack(trackId: string): Promise<void> {
   setProfile(await api<Profile>("POST", "/tracks", { trackId }));
+}
+
+/** Redeems an unlock link. Returns the names of what is new; throws when the server says no. */
+export async function unlock(key: string): Promise<string[]> {
+  const had = TRACKS.filter((t) => trackAccess(t.id, profile.xp, profile.tracks) === "open").map((t) => t.id);
+  const owned = profile.owned;
+  const next = await api<Profile>("POST", "/unlock", { key });
+  setProfile(next);
+  return [
+    ...TRACKS.filter((t) => next.tracks.includes(t.id) && !had.includes(t.id)),
+    ...CARS.filter((c) => next.owned.includes(c.id) && !owned.includes(c.id)),
+  ].map((x) => x.name);
 }
 
 /** What the workshop changes cost in total: levels in `target` not paid for yet plus an optional new paint. */

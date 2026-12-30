@@ -59,6 +59,12 @@ export interface ShortcutDef {
    * never choose it.
    */
   pit?: { speedLimit: number };
+  /**
+   * Much longer than what it skips: a way round for the fun of it. Computer
+   * drivers never choose it. No checkpoint lies on the stretch it skips, so
+   * the ranking goes by the distance driven instead (see raceProgress).
+   */
+  detour?: boolean;
 }
 
 /** A covered stretch of the main road, between the road points nearest to `from` and `to`. */
@@ -96,7 +102,7 @@ export interface Zone {
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
 export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
-export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen";
 
 export interface TrackTheme {
   grass: number;
@@ -129,6 +135,8 @@ export interface TrackDef {
   description: string;
   /** Bump when the layout changes: old records and ghosts no longer count. */
   version?: number;
+  /** Laps of a race (default: RACE_LAPS). A race pays the same whatever their number. */
+  laps?: number;
   /** Closed loop of control points. */
   points: TrackPoint[];
   halfWidth: number;
@@ -153,6 +161,8 @@ export interface TrackDef {
     seed: number;
     /** Decoration outside the barriers. */
     outside: number;
+    /** Only this near to the barriers (metres), most of it right behind them. Default: all over the place, which is wasted on a very long track. */
+    band?: number;
     /** Obstacles between road and barrier. */
     runoffObstacles: number;
     /** Obstacle kinds (also used outside unless decorKinds is set). */
@@ -229,6 +239,8 @@ export interface Shortcut extends Path {
   /** Main-loop samples skipped (to − from, wrapped). */
   span: number;
   surface: SurfaceId;
+  /** Detours only: how far along (0..1) it runs into the main road's corridor again, and the main sample there. */
+  exit?: { u: number; sample: number };
 }
 
 /** A continuous piece of barrier (barriers are cut where side roads pass). */
@@ -268,6 +280,14 @@ export interface Track extends Path {
 }
 
 export const SAMPLE_SPACING = 2;
+
+/** From this length on (metres) a track counts as extremely long. */
+export const EXTREME_LENGTH = 4000;
+
+/** Whether there is so much road, detours included, that drawing and waiting have to allow for it. */
+export function isVast(t: Track): boolean {
+  return t.shortcuts.reduce((sum, sc) => sum + (sc.def.detour ? sc.length : 0), t.length) >= EXTREME_LENGTH;
+}
 
 /**
  * Turns a polygon of corners into control points with round corners of
@@ -466,26 +486,61 @@ function makePath(pts: Vec2[], hwIn: number[], roIn: number[], closed: boolean):
   return { xs, ys, tx, ty, nx, ny, hw, ro, s, count, length, closed };
 }
 
+/** Segments per chunk of a path's index. */
+const CHUNK = 32;
+
+/** Circles around runs of CHUNK consecutive segments: x, y, radius. They say at a glance which ones are too far away. */
+const chunksOf = new WeakMap<Float64Array, Float64Array>();
+
+function pathChunks(p: Path): Float64Array {
+  let c = chunksOf.get(p.xs);
+  if (c) return c;
+  const segs = p.closed ? p.count : p.count - 1;
+  const n = Math.ceil(segs / CHUNK);
+  c = new Float64Array(n * 3);
+  for (let k = 0; k < n; k++) {
+    const a = k * CHUNK;
+    const b = Math.min(segs, a + CHUNK);
+    const m = (a + b) >> 1;
+    let r = 0;
+    for (let i = a; i <= b; i++) r = Math.max(r, sq(p.xs[i % p.count] - p.xs[m]) + sq(p.ys[i % p.count] - p.ys[m]));
+    c[k * 3] = p.xs[m];
+    c[k * 3 + 1] = p.ys[m];
+    c[k * 3 + 2] = Math.sqrt(r) + 1e-6;
+  }
+  chunksOf.set(p.xs, c);
+  return c;
+}
+
 /** Closest point on a path: sample segment index, distance, signed lateral offset, distance along. */
 export function projectOnPath(p: Path, x: number, y: number): { i: number; d: number; lat: number; along: number } {
   let best = { i: 0, d: Infinity, lat: 0, along: 0 };
   const segs = p.closed ? p.count : p.count - 1;
-  for (let i = 0; i < segs; i++) {
-    const j = (i + 1) % p.count;
-    const ax = p.xs[i];
-    const ay = p.ys[i];
-    const dx = p.xs[j] - ax;
-    const dy = p.ys[j] - ay;
-    const L2 = dx * dx + dy * dy || 1;
-    const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
-    const cx = ax + dx * u;
-    const cy = ay + dy * u;
-    const d = dhypot(x - cx, y - cy);
-    if (d < best.d) {
-      const L = Math.sqrt(L2);
-      const lat = ((x - ax) * -dy + (y - ay) * dx) / L;
-      best = { i: u > 0.5 ? j : i, d, lat, along: p.s[i] + u * L };
+  const chunks = pathChunks(p);
+  // The closest point is never further away than this. Skipping what is changes nothing about the result.
+  let reach = Infinity;
+  for (let k = 0; k < chunks.length; k += 3) reach = Math.min(reach, Math.sqrt(sq(chunks[k] - x) + sq(chunks[k + 1] - y)) + 1e-6);
+  for (let k = 0; k < chunks.length; k += 3) {
+    if (Math.sqrt(sq(chunks[k] - x) + sq(chunks[k + 1] - y)) - chunks[k + 2] > reach) continue;
+    const end = Math.min(segs, (k / 3 + 1) * CHUNK);
+    for (let i = (k / 3) * CHUNK; i < end; i++) {
+      const j = (i + 1) % p.count;
+      const ax = p.xs[i];
+      const ay = p.ys[i];
+      const dx = p.xs[j] - ax;
+      const dy = p.ys[j] - ay;
+      const L2 = dx * dx + dy * dy || 1;
+      const u = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L2));
+      const cx = ax + dx * u;
+      const cy = ay + dy * u;
+      const d = dhypot(x - cx, y - cy);
+      if (d < best.d) {
+        const L = Math.sqrt(L2);
+        const lat = ((x - ax) * -dy + (y - ay) * dx) / L;
+        best = { i: u > 0.5 ? j : i, d, lat, along: p.s[i] + u * L };
+      }
     }
+    reach = Math.min(reach, best.d + 1e-6);
   }
   return best;
 }
@@ -678,7 +733,13 @@ export function buildTrack(def: TrackDef): Track {
     ];
     const smp = samplePoints(pts, false);
     const path = makePath(smp.pts, smp.hw, smp.ro, false);
-    return { ...path, def: sd, index, from, to, span: (to - from + count) % count, surface: sd.surface ?? "road" };
+    const out: Shortcut = { ...path, def: sd, index, from, to, span: (to - from + count) % count, surface: sd.surface ?? "road" };
+    if (sd.detour) {
+      let k = path.count - 1;
+      while (k > 0 && insideCorridor(main, path.xs[k], path.ys[k], 0.5)) k--;
+      out.exit = { u: path.s[k] / path.length, sample: closestSample(main, path.xs[k], path.ys[k]) };
+    }
+    return out;
   });
 
   // Barriers: offset lines on both sides, cut open where side roads pass.
@@ -951,17 +1012,51 @@ function placeProps(t: Track): PlacedProp[] {
   // Decoration outside the barriers.
   const decor = sc.decorKinds ?? sc.kinds;
   const pad = 70;
+  // Everything placed so far by square, so thousands of trees do not all have to be compared with each other.
+  const CELL = 24;
+  const cells = new Map<string, PlacedProp[]>();
+  let widest = 0;
+  const cell = (v: number) => Math.floor(v / CELL);
+  const note = (o: PlacedProp) => {
+    const key = `${cell(o.x)}:${cell(o.y)}`;
+    const list = cells.get(key);
+    if (list) list.push(o);
+    else cells.set(key, [o]);
+    widest = Math.max(widest, propExtent(o.kind, o.scale));
+  };
+  out.forEach(note);
+  const taken = (x: number, y: number, ext: number) => {
+    const reach = ext + widest + 0.6;
+    for (let cx = cell(x - reach); cx <= cell(x + reach); cx++)
+      for (let cy = cell(y - reach); cy <= cell(y + reach); cy++)
+        if (cells.get(`${cx}:${cy}`)?.some((o) => dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) return true;
+    return false;
+  };
+  const beside: Path[] = [t, ...t.shortcuts.filter((s) => s.def.detour)];
+  const samples = beside.reduce((n, p) => n + p.count, 0);
   let placed = 0;
   let guard = 0;
   while (placed < sc.outside && guard++ < sc.outside * 30) {
-    const x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
-    const y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
+    let x: number;
+    let y: number;
+    if (sc.band) {
+      let i = Math.floor(rng() * samples);
+      // Along the main road, then along the detours.
+      const p = beside.find((q) => i < q.count || ((i -= q.count), false))!;
+      const off = (p.hw[i] + p.ro[i] + sc.margin + rng() * rng() * sc.band) * (rng() < 0.5 ? 1 : -1);
+      x = p.xs[i] + p.nx[i] * off;
+      y = p.ys[i] + p.ny[i] * off;
+    } else {
+      x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
+      y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
+    }
     const kind = pick(decor);
     const scale = propScale(kind, smin + rng() * (smax - smin) * 1.4);
     const ext = propExtent(kind, scale);
     if (corridorClearance(t, x, y) < sc.margin + ext) continue;
-    if (out.some((o) => dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) continue;
+    if (taken(x, y, ext)) continue;
     out.push(makeProp(kind, x, y, rng() * Math.PI * 2, scale, false));
+    note(out[out.length - 1]);
     placed++;
   }
   // Loose things last, with their own dice, so the rest of the layout stays put.
@@ -1052,7 +1147,9 @@ export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { 
 
 /** Main-loop sample that corresponds to a position `u` along a side road. */
 export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
-  return (sc.from + Math.round(Math.max(0, Math.min(1, u)) * sc.span)) % t.count;
+  // Coming back at an angle, it reaches the main road well before `to`: no jump back there.
+  const span = sc.exit ? (sc.exit.sample - sc.from + t.count) % t.count : sc.span;
+  return (sc.from + Math.round(Math.max(0, Math.min(1, u / (sc.exit?.u ?? 1))) * span)) % t.count;
 }
 
 /** Track id plus layout version: a rebuilt track starts with fresh records. */

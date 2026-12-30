@@ -288,9 +288,18 @@ function rawDraft(world: World, r: Racer): number {
   return best;
 }
 
-/** Puts a car back on the centreline at its nearest point, facing forward. */
+/** Puts a car back on the centreline at its nearest point, facing forward: on a detour that of the detour, not of the main road far away. */
 export function resetRacer(world: World, r: Racer): void {
   const t = world.track;
+  const side = r.shortcut >= 0 && t.shortcuts[r.shortcut].def.detour ? t.shortcuts[r.shortcut] : null;
+  if (side) {
+    const k = projectOnPath(side, r.state.x, r.state.y).i;
+    Object.assign(r.state, { x: side.xs[k], y: side.ys[k], vx: 0, vy: 0, heading: datan2(side.ty[k], side.tx[k]), spin: 0 });
+    r.prev = { x: r.state.x, y: r.state.y, heading: r.state.heading };
+    r.wrongWay = false;
+    r.wrongTime = 0;
+    return;
+  }
   const i = r.nearest;
   // Next to an island instead of on top of it.
   let off = 0;
@@ -375,10 +384,15 @@ function locate(world: World, r: Racer): void {
   r.nearest = nearestSample(t, r.state.x, r.state.y, r.nearest);
 }
 
+/** Catch-up help goes by the gap in laps. On a very long lap it goes by this many metres instead, or it would hardly be felt. */
+const CATCH_UP_LENGTH = 2600;
+
 /** Progress in metres along the race (for ranking and catch-up). */
 export function raceProgress(world: World, r: Racer): number {
   const t = world.track;
   if (r.finished) return Infinity;
+  // Beside a detour the gates are too far apart to go by.
+  if (t.shortcuts.some((s) => s.def.detour)) return driven(world, r);
   const gate = t.gates[r.nextGate];
   let toGate = t.s[gate.sample] - t.s[r.nearest];
   if (toGate < -t.length / 2) toGate += t.length;
@@ -386,6 +400,16 @@ export function raceProgress(world: World, r: Racer): number {
   // Each passed gate is worth one sector; within a sector, closer to the next gate is better.
   const sector = t.length / t.gates.length;
   return r.gatesPassed * sector - toGate;
+}
+
+/** Metres a car has driven since the start line, negative on the grid. Even across the line, unlike gate counting. */
+export function driven(w: World, r: Racer): number {
+  const t = w.track;
+  let s = t.s[r.nearest];
+  // The next gate tells which side of the line it is on.
+  if (r.nextGate === 0 && s < t.length / 2) s += t.length;
+  if (r.nextGate === 1 && s > t.length / 2) s -= t.length;
+  return (r.lap === 0 ? -t.length : (r.lap - 1) * t.length) + s;
 }
 
 function updateRanking(world: World): void {
@@ -477,7 +501,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
 
     r.speedMul = 1;
     if (r.ai && !r.isPlayer && humanProgress !== null && world.rubberBand > 0) {
-      const gap = (humanProgress - raceProgress(world, r)) / t.length;
+      const gap = (humanProgress - raceProgress(world, r)) / Math.min(t.length, CATCH_UP_LENGTH);
       r.speedMul = 1 + clamp(gap * 0.35, -0.06, 0.08) * world.rubberBand;
     }
 

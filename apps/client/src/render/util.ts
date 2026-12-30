@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isVast, type Track } from "@mini-racer/sim";
 
 /**
  * Sim space is 2D with y pointing north. Three.js is y-up, so sim (x, y)
@@ -21,4 +22,25 @@ export function shadowed<T extends THREE.Object3D>(o: T, cast = true, receive = 
     }
   });
   return o;
+}
+
+/** Side of a region (see regions). */
+const REGION = 240;
+
+/**
+ * Splits things on a huge track by region, one list each. Every list becomes
+ * its own mesh, so what is far away is not drawn at all. Ordinary tracks stay
+ * in one piece: fewer meshes are worth more there.
+ */
+export function regions<T>(t: Track, items: T[], at: (item: T) => { x: number; y: number }): T[][] {
+  if (!isVast(t)) return items.length ? [items] : [];
+  const out = new Map<string, T[]>();
+  for (const item of items) {
+    const { x, y } = at(item);
+    const key = `${Math.floor(x / REGION)}:${Math.floor(y / REGION)}`;
+    const list = out.get(key);
+    if (list) list.push(item);
+    else out.set(key, [item]);
+  }
+  return [...out.values()];
 }

@@ -187,7 +187,7 @@ export class Accounts {
     return trackAccess(trackId, xp, tracks);
   }
 
-  /** Whether the player may race on this track: by EP (premium: bought as well), at Christmas on all of them. */
+  /** Whether the player may race on this track: by EP (premium: bought as well), by an unlock link, at Christmas on all of them. */
   trackOpen(userId: number, trackId: string): boolean {
     return isChristmas() || this.trackAccess(userId, trackId) === "open";
   }

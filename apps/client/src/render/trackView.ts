@@ -4,11 +4,12 @@ import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
 import { buildBanks } from "./banking";
 import { buildBeach } from "./beach";
+import { buildCircuit } from "./circuit";
 import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { Tunnels } from "./tunnel";
-import { std } from "./util";
+import { regions, std } from "./util";
 
 const H = {
   curb: 0.025,
@@ -133,8 +134,7 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
   const boxItems = items.filter((i) => i.shape === "box");
   const stoneItems = items.filter((i) => i.shape === "stone");
 
-  const add = (geo: THREE.BufferGeometry, list: BarrierItem[], roughness: number) => {
-    if (!list.length) return;
+  const add = (geo: THREE.BufferGeometry, all: BarrierItem[], roughness: number) => regions(t, all, (it) => it).forEach((list) => {
     const mesh = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness, flatShading: true }), list.length);
     list.forEach((it, k) => {
       tmpQ.setFromAxisAngle(UP, it.angle);
@@ -146,12 +146,12 @@ function buildBarriers(t: Track, th: TrackTheme, rng: () => number): THREE.Group
     });
     mesh.castShadow = mesh.receiveShadow = true;
     g.add(mesh);
-  };
+  });
   add(new THREE.BoxGeometry(1, 1, 1), boxItems, 0.7);
   // Low-poly stones: a squashed dodecahedron, each one scaled and turned differently.
   add(new THREE.DodecahedronGeometry(0.62, 0), stoneItems, 0.95);
 
-  if (style === "armco") g.add(...buildRails(t, boxItems));
+  if (style === "armco") for (const items of regions(t, boxItems, (it) => it)) g.add(...buildRails(t, items));
 
   if (style === "presents") {
     const ribbons = new THREE.InstancedMesh(
@@ -223,8 +223,11 @@ function buildRails(t: Track, items: BarrierItem[]): THREE.Object3D[] {
   return [groove, fence, poles];
 }
 
+let wireTex: THREE.CanvasTexture | null = null;
+
 /** Diagonal wire mesh. */
 function wireTexture(): THREE.CanvasTexture {
+  if (wireTex) return wireTex;
   const c = document.createElement("canvas");
   c.width = c.height = 64;
   const ctx = c.getContext("2d")!;
@@ -241,7 +244,7 @@ function wireTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
-  return tex;
+  return (wireTex = tex);
 }
 
 /** The line where the pit lane's speed limit starts, the one where it ends, and the limit painted behind the first. */
@@ -382,7 +385,14 @@ function kerbSamples(t: Track, side: number): boolean[] {
 }
 
 /** Tracks with a whole place built around them. */
-const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = { monaco: buildMonaco, beachcity: buildBeach };
+const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = {
+  monaco: buildMonaco,
+  beachcity: buildBeach,
+  eifelgp: buildCircuit,
+  eifelschleife: buildCircuit,
+  deutschlandring: buildCircuit,
+  karlmayring: buildCircuit,
+};
 
 export class TrackView {
   readonly group = new THREE.Group();

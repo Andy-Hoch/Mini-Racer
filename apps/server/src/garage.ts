@@ -2,6 +2,7 @@ import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COS
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
+import type { FoundGift } from "./keys";
 
 /** Books coins and EP; every change of a balance goes through here. */
 export function book(db: Db, userId: number, coins: number, xp: number, reason: string): void {
@@ -36,6 +37,22 @@ export class Garage {
       if (access === "locked") throw new AppError("invalid", "Für diese Strecke fehlen dir noch EP.");
       book(this.db, userId, -trackPrice(track.id), 0, `track:${track.id}`);
       this.db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(userId, track.id);
+    });
+  }
+
+  /** Hands over what an unlock link opens, free of charge and for good. Using it again changes nothing.
+   *  A one-time link counts as used once it opened something. */
+  unlock(userId: number, { id, gift, once }: FoundGift): void {
+    tx(this.db, () => {
+      if (once) {
+        const used = this.db.prepare("SELECT user_id FROM ledger WHERE reason = ?").get(`key:${id}`) as { user_id: number } | undefined;
+        if (used && used.user_id !== userId) throw new AppError("conflict", "Dieser Einmal-Link wurde schon eingelöst.");
+      }
+      const tracks = gift.tracks.filter((t) => this.accounts.trackAccess(userId, t) !== "open");
+      const cars = gift.cars.filter((c) => !this.car(userId, c));
+      for (const t of tracks) this.db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(userId, t);
+      for (const c of cars) this.accounts.addCar(userId, c);
+      if (tracks.length || cars.length) book(this.db, userId, 0, 0, `key:${id}`);
     });
   }
 

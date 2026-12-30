@@ -4,6 +4,14 @@ exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"582d4f0f
 
 exports[`Replay > Beach-City: die Nachrechnung trifft jedes Bit 1`] = `"6ad26f6e"`;
 
+exports[`Replay > Deutschlandring: die Nachrechnung trifft jedes Bit 1`] = `"4bfb8d1"`;
+
+exports[`Replay > Eifel Grand Prix: die Nachrechnung trifft jedes Bit 1`] = `"a3c30e68"`;
+
+exports[`Replay > Eifel-Schleife: die Nachrechnung trifft jedes Bit 1`] = `"66a753e9"`;
+
+exports[`Replay > Karl-May-Ring: die Nachrechnung trifft jedes Bit 1`] = `"95ed1b32"`;
+
 exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"a0b6e8fb"`;
 
 exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"7d3bceab"`;

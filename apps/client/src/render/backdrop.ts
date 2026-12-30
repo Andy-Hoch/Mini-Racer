@@ -246,6 +246,142 @@ const LOOKS: Record<Lighting, Look> = {
       });
     },
   },
+  // Wooded hills one behind the other, mist in the valleys, the castle on its cone of basalt.
+  eifel: {
+    haze: "#cfdcd8",
+    reach: [80, 250],
+    top: "#7fb4dc",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 16);
+      ridge(ctx, "#a9bfc6", 96, [[2, 20, 0.7], [5, 12, 2.4], [11, 4, 1]]);
+      // The castle: a keep and a round tower on the highest hill.
+      const x = W * 0.36;
+      ctx.fillStyle = "#93adb0";
+      ctx.beginPath();
+      ctx.moveTo(x - 190, HORIZON);
+      ctx.quadraticCurveTo(x - 60, HORIZON - 80, x - 26, HORIZON - 176);
+      ctx.lineTo(x + 30, HORIZON - 176);
+      ctx.quadraticCurveTo(x + 70, HORIZON - 80, x + 210, HORIZON);
+      ctx.fill();
+      ctx.fillStyle = "#74888f";
+      ctx.fillRect(x - 24, HORIZON - 190, 50, 16);
+      ctx.fillRect(x - 8, HORIZON - 226, 17, 40);
+      for (let k = 0; k < 3; k++) ctx.fillRect(x - 9 + k * 7, HORIZON - 231, 4, 6);
+      ctx.fillRect(x + 17, HORIZON - 204, 9, 24);
+      ridge(ctx, "#8fae9f", 66, [[3, 18, 1.9], [7, 8, 0.2]]);
+      ridge(ctx, "#789c82", 40, [[4, 12, 0.5], [9, 6, 2.8]]);
+      // The forest in front, spruce beside spruce.
+      for (let i = 0; i < 420; i++) {
+        const px = rng() * W;
+        const h = 20 + rng() * 26;
+        ctx.fillStyle = ["#5f8a66", "#6a9670", "#557f5e", "#76a06f"][Math.floor(rng() * 4)];
+        wrapped(px, h * 0.6, (x0) => {
+          ctx.beginPath();
+          ctx.moveTo(x0, HORIZON + 2);
+          ctx.lineTo(x0 + h * 0.26, HORIZON - h);
+          ctx.lineTo(x0 + h * 0.52, HORIZON + 2);
+          ctx.fill();
+        });
+      }
+    },
+  },
+  // The Rhine plain: flat as a board, pines and more pines, far behind them the long back of the Odenwald.
+  kurpfalz: {
+    haze: "#d3dfd2",
+    reach: [80, 250],
+    top: "#6fb2e2",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 13);
+      // Hills in the east only; everywhere else the forest is the horizon.
+      ctx.fillStyle = "#a9c0cc";
+      ctx.beginPath();
+      ctx.moveTo(W * 0.08, HORIZON + 2);
+      for (let i = 0; i <= 60; i++) {
+        const u = i / 60;
+        ctx.lineTo(W * (0.08 + u * 0.46), HORIZON - 26 - Math.sin(u * Math.PI) * 52 - Math.sin(u * 17) * 5 - Math.sin(u * 31 + 1) * 3);
+      }
+      ctx.lineTo(W * 0.54, HORIZON + 2);
+      ctx.fill();
+      // The mast on the Königstuhl.
+      ctx.fillStyle = "#8fa8b5";
+      ctx.fillRect(W * 0.33, HORIZON - 118, 4, 44);
+      ctx.fillRect(W * 0.33 - 3, HORIZON - 92, 10, 5);
+      ridge(ctx, "#94b39a", 32, [[5, 4, 0.9], [13, 3, 2]]);
+      // Pines: bare trunks, flat crowns.
+      for (let i = 0; i < 520; i++) {
+        const h = 30 + rng() * 22;
+        const crown = ["#638f64", "#6f9a6b", "#587f5a", "#7ba673"][Math.floor(rng() * 4)];
+        wrapped(rng() * W, h, (x0) => {
+          ctx.fillStyle = "#7d7160";
+          ctx.fillRect(x0 + h * 0.24, HORIZON - h * 0.6, 2, h * 0.6 + 2);
+          ctx.fillStyle = crown;
+          ctx.beginPath();
+          ctx.ellipse(x0 + h * 0.25, HORIZON - h * 0.78, h * 0.27, h * 0.24, 0, 0, Math.PI * 2);
+          ctx.ellipse(x0 + h * 0.32, HORIZON - h * 0.52, h * 0.2, h * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      ctx.fillStyle = "#5f8a5c";
+      ctx.fillRect(0, HORIZON - 9, W, 11);
+    },
+  },
+  // Foothills of the Ore Mountains: soft hills with fields, a small town with its church.
+  sachsen: {
+    haze: "#d6e2cf",
+    reach: [80, 250],
+    top: "#79b8e6",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 17);
+      ridge(ctx, "#b0c6cd", 84, [[2, 18, 2.6], [5, 9, 0.6]]);
+      ridge(ctx, "#a3c1a4", 62, [[3, 14, 0.3], [7, 6, 1.4]]);
+      // Fields on the slopes.
+      for (let i = 0; i < 26; i++) {
+        const y = HORIZON - 12 - rng() * 36;
+        const w = 60 + rng() * 90;
+        ctx.fillStyle = ["#d9cd8c", "#b9cf8c", "#a7c582", "#cfc27c"][Math.floor(rng() * 4)];
+        wrapped(rng() * W, w, (x0) => {
+          ctx.beginPath();
+          ctx.moveTo(x0, y);
+          ctx.lineTo(x0 + w, y - 5);
+          ctx.lineTo(x0 + w * 0.92, y + 9);
+          ctx.lineTo(x0 - w * 0.06, y + 12);
+          ctx.fill();
+        });
+      }
+      ridge(ctx, "#92b584", 26, [[4, 9, 1.8], [9, 4, 0.2]]);
+      // The town: red roofs, the church tower with its pointed hat.
+      const x = W * 0.62;
+      for (let i = 0; i < 34; i++) {
+        const [hx, hy, w] = [x - 120 + rng() * 250, HORIZON - 22 - rng() * 16, 9 + rng() * 9];
+        ctx.fillStyle = ["#f1ebdd", "#e6dcc6", "#efe2cf"][Math.floor(rng() * 3)];
+        ctx.fillRect(hx, hy - 7, w, 9);
+        ctx.fillStyle = ["#b7654c", "#a85a45", "#8d6a5e"][Math.floor(rng() * 3)];
+        ctx.beginPath();
+        ctx.moveTo(hx - 2, hy - 7);
+        ctx.lineTo(hx + w / 2, hy - 14);
+        ctx.lineTo(hx + w + 2, hy - 7);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#e9e0cd";
+      ctx.fillRect(x, HORIZON - 72, 14, 48);
+      ctx.fillStyle = "#6e8b88";
+      ctx.beginPath();
+      ctx.moveTo(x - 3, HORIZON - 72);
+      ctx.lineTo(x + 7, HORIZON - 112);
+      ctx.lineTo(x + 17, HORIZON - 72);
+      ctx.fill();
+      // Round trees along the lanes.
+      for (let i = 0; i < 210; i++) {
+        const r = 6 + rng() * 9;
+        ctx.fillStyle = ["#7ba768", "#86b173", "#6f9a60"][Math.floor(rng() * 3)];
+        wrapped(rng() * W, r * 2, (x0) => {
+          ctx.beginPath();
+          ctx.arc(x0 + r, HORIZON - r * 0.8, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    },
+  },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),
   cozy: wall("#8c5f4b", "#5f3a35", "rgba(255,214,160,0.07)", "#b98560", "#2b3558", "#c79a6e"),
 };

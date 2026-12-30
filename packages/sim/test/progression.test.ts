@@ -71,6 +71,12 @@ describe("track unlocks", () => {
     expect(trackAccess("beachcity", 3999, [])).toBe("locked");
     expect(trackAccess("beachcity", 4000, ["monaco"])).toBe("buyable");
     expect(trackAccess("beachcity", 4000, ["beachcity"])).toBe("open");
+    for (const id of ["eifelgp", "eifelschleife", "deutschlandring", "karlmayring"]) {
+      expect(trackPrice(id), id).toBe(trackPrice("monaco"));
+      expect(trackAccess(id, 3999, []), id).toBe("locked");
+      expect(trackAccess(id, 4000, ["monaco"]), id).toBe("buyable");
+      expect(trackAccess(id, 4000, [id]), id).toBe("open");
+    }
     expect(trackAccess("waldpark", 4000, [])).toBe("open");
     expect(trackAccess("waldpark", 3999, [])).toBe("locked");
     // The banner after a race announces only what is really open.

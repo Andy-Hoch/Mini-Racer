@@ -1,5 +1,5 @@
 import type { World } from "@mini-racer/sim";
-import { el, esc, formatTime, hex } from "../ui/format";
+import { el, esc, formatTime, hex, kmLeft } from "../ui/format";
 import { TrackMap } from "../ui/trackMap";
 import { DUEL_GAP, type Director, type Shot } from "./director";
 import type { TvShow } from "./show";
@@ -82,7 +82,7 @@ export class TvHud {
     this.live.classList.toggle("slow", inReplay || race.over);
     const order = [...w.racers].sort((a, b) => a.place - b.place);
     const lap = Math.max(1, Math.min(w.totalLaps, order[0].lap));
-    this.lap.textContent = order[0].finished ? "Ziel!" : lap === w.totalLaps ? "Letzte Runde" : `Runde ${lap}/${w.totalLaps}`;
+    this.lap.textContent = order[0].finished ? "Ziel!" : w.totalLaps === 1 ? kmLeft(w, order[0]) : lap === w.totalLaps ? "Letzte Runde" : `Runde ${lap}/${w.totalLaps}`;
     let least = 0;
     const behind = (id: number) => (least = Math.max(least, this.behind(director, w, order[0].id, id)));
     set(

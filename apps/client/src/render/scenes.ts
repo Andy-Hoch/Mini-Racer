@@ -310,6 +310,87 @@ const benchAndHive: Scene = () => {
   return k.g;
 };
 
+// ---------- Eifel ----------
+
+/** Two small tents, a flag, folding chairs. They have been here since Thursday. */
+export const fanCamp: Scene = (rng) => {
+  const k = new Kit();
+  for (const [z, c] of [[-1.9, pickOf(rng, [0x2d6cdf, 0x3f9b4b, 0xf28c28])], [1.9, pickOf(rng, [0xe8452c, 0xf2b134, 0x2fb7b0])]] as const) {
+    const s = new THREE.Shape();
+    s.moveTo(-1.4, 0);
+    s.quadraticCurveTo(-1.1, 1.7, 0, 1.8);
+    s.quadraticCurveTo(1.1, 1.7, 1.4, 0);
+    k.add(new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: false, curveSegments: 5 }), c, -3.6, 0, z, PI / 2);
+    k.box(0.06, 1.1, 1, 0x2a2e35, -0.58, z);
+  }
+  k.cyl(0.06, 4.6, 0xe6e8ea, 0.8, 0, 0, {}, 5);
+  [0x26262b, 0xd8322a, 0xf2c94c].forEach((c, i) => k.box(1.7, 0.36, 0.05, c, 1.7, 0, 4.15 - i * 0.36));
+  for (const [x, z, ry] of [[1.9, -1.9, 0.5], [2.6, 0.7, -0.3], [1.7, 2.3, -0.8]]) {
+    const c = pickOf(rng, [0x2456a6, 0x3f9b4b, 0xd8322a]);
+    k.box(0.7, 0.08, 0.7, c, x, z, 0.5, ry);
+    k.box(0.08, 0.7, 0.7, c, x - 0.35 * Math.cos(ry), z + 0.35 * Math.sin(ry), 0.55, ry);
+    k.box(0.5, 0.5, 0.5, 0x9aa1aa, x, z, 0, ry);
+  }
+  return k.g;
+};
+
+/** Sausages for everybody. */
+export const grill: Scene = (rng) => {
+  const k = new Kit();
+  k.box(1.8, 0.35, 0.9, 0x2a2e35, 0, 0, 0.75);
+  for (const x of [-0.75, 0.75]) for (const z of [-0.35, 0.35]) k.box(0.08, 0.75, 0.08, 0x4a4f57, x, z);
+  k.box(1.6, 0.04, 0.75, 0xff7a2a, 0, 0, 1.1);
+  for (let i = 0; i < 7; i++) k.box(0.1, 0.1, 0.55, i % 3 ? 0xa4532c : 0xc9764a, -0.66 + i * 0.22, 0, 1.14);
+  // Beer table and benches.
+  k.box(4, 0.1, 0.9, 0xd9a35b, 0.4, 2.6, 0.95);
+  for (const z of [1.7, 3.5]) k.box(4, 0.1, 0.4, 0xc98f4e, 0.4, z, 0.55);
+  for (const x of [-1.2, 2]) k.box(0.12, 0.95, 2, 0x3f7a4b, x, 2.6);
+  for (let i = 0; i < 6; i++) k.cyl(0.12, 0.3, i % 2 ? 0xf2c94c : 0xf4f1ea, -1.2 + i * 0.62, 2.45 + rng() * 0.3, 1.05, {}, 7);
+  // Somebody has to turn them.
+  k.box(0.35, 0.8, 0.45, 0x35608f, 0, -1.1);
+  k.box(0.4, 0.75, 0.6, pickOf(rng, [0xd8322a, 0xf2c94c, 0xf4f1ea]), 0, -1.1, 0.8);
+  k.ball(0.25, 0xf0c39c, 0, 1.8, -1.1);
+  k.cyl(0.2, 0.3, 0xffffff, 0, -1.1, 1.95, {}, 8);
+  return k.g;
+};
+
+// ---------- Karl-May-Ring ----------
+
+/** Two tents of poles and hides around a camp fire, the kettle is on. */
+export const tipis: Scene = (rng) => {
+  const k = new Kit();
+  for (const [x, z, r, stripe] of [[-2.6, -1.6, 2, 0xc8502e], [1.9, -2.6, 1.6, 0x2f7f86]] as const) {
+    const h = r * 2.1;
+    k.cone(r, h, 0xf0e2c2, x, z, 0, 9);
+    // Painted bands, a little wider than the cone at their height.
+    for (const [at, c] of [[0.16, stripe], [0.52, 0xe0a93a]] as const) {
+      const top = r * (1 - at - 0.09) + 0.03;
+      k.add(new THREE.CylinderGeometry(top, r * (1 - at) + 0.03, h * 0.09, 9), c, x, h * (at + 0.045), z);
+    }
+    // The poles stick out at the top.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2 + 0.3;
+      k.add(new THREE.CylinderGeometry(0.045, 0.045, 1.3, 4), 0x7a5533, x + Math.cos(a) * 0.2, h + 0.25, z + Math.sin(a) * 0.2, 0, {}, Math.sin(a) * 0.36, -Math.cos(a) * 0.36);
+    }
+    // The way in faces the fire.
+    const door = k.add(new THREE.ConeGeometry(r * 0.3, h * 0.42, 3), 0x5a4030, x, h * 0.21, z + r * 0.78, 0);
+    door.scale.z = 0.35;
+  }
+  // Fire: stones, crossed logs, flames, the kettle on its three legs.
+  for (let i = 0; i < 9; i++) k.ball(0.2 + rng() * 0.08, 0x8d9096, Math.cos((i / 9) * PI * 2) * 0.95, 0.12, 2 + Math.sin((i / 9) * PI * 2) * 0.95);
+  for (let i = 0; i < 3; i++) k.log(0.11, 1.3, 0x6b4a2c, 0, 2, (i * PI) / 3, 6);
+  k.cone(0.42, 0.95, 0xff8a2a, 0, 2, 0.15, 6);
+  k.cone(0.24, 0.7, 0xffd23f, 0.1, 2.1, 0.2, 5);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI * 2;
+    k.add(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 4), 0x4a4f57, Math.cos(a) * 0.5, 1.08, 2 + Math.sin(a) * 0.5, 0, {}, -Math.sin(a) * 0.42, Math.cos(a) * 0.42);
+  }
+  k.ball(0.27, 0x2a2e35, 0, 1.35, 2);
+  // Logs to sit on.
+  for (const [x, z, ry] of [[-2.1, 2.5, 1.3], [2.1, 2.3, -1.2], [0.2, 4.1, 0.1]]) k.log(0.28, 2, pickOf(rng, [0x7a5533, 0x8a6238]), x, z, ry, 7);
+  return k.g;
+};
+
 export const MORE_SCENES: Record<string, Scene[]> = {
   kinderzimmer: [kidsDrawing, ringStacker, xylophone],
   kueche: [cuttingBoard, eggCarton, doughAndCutters],
@@ -317,4 +398,7 @@ export const MORE_SCENES: Record<string, Scene[]> = {
   bad: [towelStack, spongeAndBrush, bucketAndMop],
   weihnachten: [adventWreath, gingerbreadHouse, candyCanes],
   waldpark: [camp, flowerBed, benchAndHive],
+  eifelschleife: [camp, benchAndHive],
+  deutschlandring: [camp, benchAndHive],
+  karlmayring: [benchAndHive],
 };

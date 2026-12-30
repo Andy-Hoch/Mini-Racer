@@ -53,7 +53,7 @@ describe("Replay", () => {
       expect(again.ghost.best!.samples).toEqual(run.ghost.best!.samples);
       // Changes when physics, tracks or computer drivers change. It must never differ between browsers.
       expect(checksum(run.world)).toMatchSnapshot();
-    });
+    }, 60_000);
 
   it("wer aufgibt, bekommt keine Münzen, behält aber den Rundenrekord", () => {
     const { run } = drive(setup(), 1);

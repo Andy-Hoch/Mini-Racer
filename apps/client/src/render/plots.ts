@@ -1,4 +1,4 @@
-import { closestSample, corridorClearance, type Track, type Vec2 } from "@mini-racer/sim";
+import { closestSample, corridorClearance, projectOnPath, type Track, type Vec2 } from "@mini-racer/sim";
 
 /**
  * Building plots beside a race track: where a box may stand without reaching
@@ -105,17 +105,22 @@ export interface RaceSite {
 /** A row of grandstands beside the road between two points, on its left (1) or right (-1), `back` metres further away than needed. */
 export type StandRow = [from: [number, number], to: [number, number], side: 1 | -1, back?: number];
 
-/** Garages wherever there is room behind the pit lane, then the grandstands; both keep off `taken` and `keepOut`. */
+/** Garages wherever there is room behind the pit lane (seen from the main road), then the grandstands; both keep off `taken` and `keepOut`. */
 export function planRaceSite(t: Track, land: Land, taken: Block[], rows: StandRow[], keepOut: Circle[] = []): RaceSite {
   const { add } = plots(t, land, [...taken], keepOut);
 
   const garages: Block[] = [];
   const pit = t.shortcuts.find((s) => s.def.pit);
-  if (pit)
+  if (pit) {
+    const mid = pit.count >> 1;
+    // Their doors face the pit lane: on its left they are turned round.
+    const left = projectOnPath(t, pit.xs[mid], pit.ys[mid]).lat > 0;
+    const side = left ? 1 : -1;
     for (let k = 20; k < pit.count - 30; k += 3) {
       const off = pit.hw[k] + pit.ro[k] + BARRIER_SPACE + 3;
-      add(garages, { x: pit.xs[k] - pit.nx[k] * off, y: pit.ys[k] - pit.ny[k] * off, yaw: Math.atan2(pit.ty[k], pit.tx[k]), w: 5.9, d: 6, h: 5 }, BARRIER_SPACE - 0.4, 1, -0.3);
+      add(garages, { x: pit.xs[k] + pit.nx[k] * off * side, y: pit.ys[k] + pit.ny[k] * off * side, yaw: Math.atan2(pit.ty[k], pit.tx[k]) + (left ? Math.PI : 0), w: 5.9, d: 6, h: 5 }, BARRIER_SPACE - 0.4, 1, -0.3);
     }
+  }
 
   const stands: Block[] = [];
   for (const [from, to, side, back = 0] of rows) {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { slipSpeed, type Racer, type Track, type ZoneLook } from "@mini-racer/sim";
+import { isVast, slipSpeed, type Racer, type Track, type ZoneLook } from "@mini-racer/sim";
 
 /**
  * Permanent tyre marks. Every tick each car stamps short strips under its rear
@@ -7,6 +7,10 @@ import { slipSpeed, type Racer, type Track, type ZoneLook } from "@mini-racer/si
  * rubber wherever cars drive (it builds up into a dark racing line over the
  * laps), strong black marks while drifting or braking, and coloured prints
  * after driving through milk, coffee, soap or flour.
+ *
+ * On a huge track one texture would be far too coarse. There, square tiles
+ * follow the cars instead: the one nobody has driven on for longest moves to
+ * where a new one is needed.
  */
 
 /** Tunables (debug panel). */
@@ -22,6 +26,10 @@ export const markTuning = {
 
 const PX_PER_UNIT = 5;
 const MAX_SIDE = 2048;
+/** Tiles on huge tracks: side in metres, pixels per metre, and how many there are. */
+const TILE = 160;
+const TILE_PX = 4;
+export const MAX_TILES = 14;
 const Y = 0.035;
 /** Stamps per draw call; longer queues are flushed in several passes. */
 const CHUNK = 4096;
@@ -50,21 +58,35 @@ interface Stamp {
   soft: boolean;
 }
 
+/** A piece of floor with its own texture. */
+interface Tile {
+  minX: number;
+  minY: number;
+  w: number;
+  h: number;
+  target: THREE.WebGLRenderTarget;
+  plane: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  queue: Stamp[];
+  needsClear: boolean;
+  /** When it was last driven on. */
+  used: number;
+}
+
 type Wheels = { lx: number; ly: number; rx: number; ry: number };
 
 export class Skidmarks {
-  /** Add this to the scene once; the per-track plane lives inside. */
+  /** Add this to the scene once; the per-track planes live inside. */
   readonly group = new THREE.Group();
 
-  private target: THREE.WebGLRenderTarget | null = null;
-  private plane: THREE.Mesh | null = null;
+  /** One for the whole track, or on a huge one those in use, by place. */
+  private tiles = new Map<string, Tile>();
+  private huge = false;
+  private clock = 0;
   private stampScene = new THREE.Scene();
   private stampCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 50);
   private stampMesh: THREE.Mesh;
   private positions = new Float32Array(CHUNK * VPS * 3);
   private colors = new Float32Array(CHUNK * VPS * 4);
-  private queue: Stamp[] = [];
-  private needsClear = true;
   private last = new Map<number, Wheels>();
   private tmp = new THREE.Color();
 
@@ -102,8 +124,19 @@ export class Skidmarks {
     this.stampCam.lookAt(0, 0, 0);
   }
 
-  /** Builds the mark texture covering `track` (call when the track changes). */
+  /** Gets ready for `track` (call when the track changes). */
   setTrack(track: Track): void {
+    for (const t of this.tiles.values()) {
+      t.target.dispose();
+      this.group.remove(t.plane);
+      t.plane.geometry.dispose();
+      t.plane.material.dispose();
+    }
+    this.tiles.clear();
+    this.last.clear();
+    this.huge = isVast(track);
+    if (this.huge) return;
+
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -115,54 +148,69 @@ export class Skidmarks {
       minY = Math.min(minY, track.ys[i]);
       maxY = Math.max(maxY, track.ys[i]);
     }
-    minX -= pad;
-    maxX += pad;
-    minY -= pad;
-    maxY += pad;
-    const w = maxX - minX;
-    const h = maxY - minY;
-    const scale = Math.min(PX_PER_UNIT, MAX_SIDE / w, MAX_SIDE / h);
+    const w = maxX - minX + pad * 2;
+    const h = maxY - minY + pad * 2;
+    this.addTile("all", minX - pad, minY - pad, w, h, Math.min(PX_PER_UNIT, MAX_SIDE / w, MAX_SIDE / h));
+  }
 
-    this.target?.dispose();
-    if (this.plane) {
-      this.group.remove(this.plane);
-      this.plane.geometry.dispose();
-      (this.plane.material as THREE.Material).dispose();
-    }
-    this.target = new THREE.WebGLRenderTarget(Math.round(w * scale), Math.round(h * scale), {
+  private addTile(key: string, minX: number, minY: number, w: number, h: number, scale: number): Tile {
+    const target = new THREE.WebGLRenderTarget(Math.round(w * scale), Math.round(h * scale), {
       type: THREE.HalfFloatType,
       depthBuffer: false,
       generateMipmaps: false,
     });
-    this.target.texture.minFilter = THREE.LinearFilter;
-    this.target.texture.magFilter = THREE.LinearFilter;
-
-    this.stampCam.left = minX;
-    this.stampCam.right = maxX;
-    this.stampCam.top = maxY;
-    this.stampCam.bottom = minY;
-    this.stampCam.updateProjectionMatrix();
-
+    target.texture.minFilter = THREE.LinearFilter;
+    target.texture.magFilter = THREE.LinearFilter;
     const plane = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({
-        map: this.target.texture,
+        map: target.texture,
         transparent: true,
         premultipliedAlpha: true,
         depthWrite: false,
       }),
     );
-    plane.position.set((minX + maxX) / 2, Y, -(minY + maxY) / 2);
+    plane.position.set(minX + w / 2, Y, -(minY + h / 2));
     plane.renderOrder = 1;
-    this.plane = plane;
     this.group.add(plane);
-    this.clear();
+    const tile: Tile = { minX, minY, w, h, target, plane, queue: [], needsClear: true, used: this.clock };
+    this.tiles.set(key, tile);
+    return tile;
+  }
+
+  /** The tile in a column and row of a huge track, taking one from far behind if there are enough already. */
+  private tileAt(cx: number, cy: number): Tile {
+    const key = `${cx}:${cy}`;
+    let tile = this.tiles.get(key);
+    if (!tile && this.tiles.size < MAX_TILES) tile = this.addTile(key, cx * TILE, cy * TILE, TILE, TILE, TILE_PX);
+    if (!tile) {
+      const [oldKey, old] = [...this.tiles].reduce((a, b) => (b[1].used < a[1].used ? b : a));
+      this.tiles.delete(oldKey);
+      this.tiles.set(key, (tile = old));
+      Object.assign(tile, { minX: cx * TILE, minY: cy * TILE, queue: [], needsClear: true });
+      tile.plane.position.set(tile.minX + TILE / 2, Y, -(tile.minY + TILE / 2));
+    }
+    tile.used = ++this.clock;
+    return tile;
+  }
+
+  private add(stamp: Stamp): void {
+    if (!this.huge) {
+      this.tiles.get("all")?.queue.push(stamp);
+      return;
+    }
+    // At a seam it belongs to both sides.
+    const at = (v: number) => Math.floor(v / TILE);
+    for (let cx = at(Math.min(stamp.ax, stamp.bx) - 0.5); cx <= at(Math.max(stamp.ax, stamp.bx) + 0.5); cx++)
+      for (let cy = at(Math.min(stamp.ay, stamp.by) - 0.5); cy <= at(Math.max(stamp.ay, stamp.by) + 0.5); cy++) this.tileAt(cx, cy).queue.push(stamp);
   }
 
   /** Wipes all marks (new race). */
   clear(): void {
-    this.needsClear = true;
-    this.queue.length = 0;
+    for (const t of this.tiles.values()) {
+      t.needsClear = true;
+      t.queue.length = 0;
+    }
     this.last.clear();
   }
 
@@ -217,10 +265,8 @@ export class Skidmarks {
       }
       this.tmp.setHex(colour);
       const { r: cr, g: cg, b: cb } = this.tmp;
-      this.queue.push(
-        { ax: prev.lx, ay: prev.ly, bx: now.lx, by: now.ly, width, r: cr, g: cg, b: cb, a: alpha, soft },
-        { ax: prev.rx, ay: prev.ry, bx: now.rx, by: now.ry, width, r: cr, g: cg, b: cb, a: alpha, soft },
-      );
+      this.add({ ax: prev.lx, ay: prev.ly, bx: now.lx, by: now.ly, width, r: cr, g: cg, b: cb, a: alpha, soft });
+      this.add({ ax: prev.rx, ay: prev.ry, bx: now.rx, by: now.ry, width, r: cr, g: cg, b: cb, a: alpha, soft });
     }
   }
 
@@ -260,29 +306,35 @@ export class Skidmarks {
 
   /** Call once per frame before rendering the main scene. */
   flush(renderer: THREE.WebGLRenderer): void {
-    if (!this.target || (!this.needsClear && this.queue.length === 0)) return;
+    for (const t of this.tiles.values()) if (t.needsClear || t.queue.length) this.flushTile(renderer, t);
+  }
+
+  private flushTile(renderer: THREE.WebGLRenderer, tile: Tile): void {
     const prevTarget = renderer.getRenderTarget();
     const prevAuto = renderer.autoClear;
     const prevColor = renderer.getClearColor(new THREE.Color());
     const prevAlpha = renderer.getClearAlpha();
-    renderer.setRenderTarget(this.target);
-    if (this.needsClear) {
+    renderer.setRenderTarget(tile.target);
+    if (tile.needsClear) {
       renderer.setClearColor(0x000000, 0);
       renderer.clear(true, false, false);
       renderer.setClearColor(prevColor, prevAlpha);
-      this.needsClear = false;
+      tile.needsClear = false;
     }
     renderer.autoClear = false;
+    Object.assign(this.stampCam, { left: tile.minX, right: tile.minX + tile.w, bottom: tile.minY, top: tile.minY + tile.h });
+    this.stampCam.updateProjectionMatrix();
+    const { queue } = tile;
     const geo = this.stampMesh.geometry;
-    for (let start = 0; start < this.queue.length; start += CHUNK) {
-      const n = Math.min(CHUNK, this.queue.length - start);
-      for (let i = 0; i < n; i++) this.writeStamp(i, this.queue[start + i]);
+    for (let start = 0; start < queue.length; start += CHUNK) {
+      const n = Math.min(CHUNK, queue.length - start);
+      for (let i = 0; i < n; i++) this.writeStamp(i, queue[start + i]);
       geo.attributes.position.needsUpdate = true;
       geo.attributes.color.needsUpdate = true;
       geo.setDrawRange(0, n * 18);
       renderer.render(this.stampScene, this.stampCam);
     }
-    this.queue.length = 0;
+    queue.length = 0;
     renderer.autoClear = prevAuto;
     renderer.setRenderTarget(prevTarget);
   }

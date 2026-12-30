@@ -5,7 +5,7 @@ import { rulesVersion } from "../../packages/sim/scripts/version.mjs";
 const watch = process.argv.includes("--watch");
 const options = {
   absWorkingDir: import.meta.dirname,
-  entryPoints: { main: "src/main.ts", replayWorker: "src/replayWorker.ts", backup: "src/backup.ts" },
+  entryPoints: { main: "src/main.ts", replayWorker: "src/replayWorker.ts", backup: "src/backup.ts", links: "src/links.ts" },
   outdir: "dist",
   outExtension: { ".js": ".mjs" },
   bundle: true,

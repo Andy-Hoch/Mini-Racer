@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
-import { planBeach, type BeachLandmarkKind, type Dune, type Spot } from "./beachLayout";
+import { planBeach, type BeachLandmarkKind, type Dune } from "./beachLayout";
 import { SAILS } from "./boats";
 import { bakeGeometry, bakeStill, Kit, pickOf, type Rng } from "./kit";
 import type { Block } from "./plots";
 import { decorPlan } from "./themeDecor";
-import { boats, crowd, gantry, garage, houses, stand } from "./townKit";
+import { boats, crowd, gantry, garage, houses, many, person, stand, truck } from "./townKit";
 
 /**
  * The beach, the dunes and the resort around Beach-City, purely visual (see
@@ -20,20 +20,6 @@ const HOLIDAY = [0xf47a1c, 0xf4f1ea, 0x2fb7b0, 0xf2d06a, 0xe8452c, 0x4f8fd0, 0xf
 const CLOTH = [0xe8452c, 0xf47a1c, 0x2f8fc0, 0xf2c94c, 0x2fb7b0, 0xf4f1ea];
 
 const UP = new THREE.Vector3(0, 1, 0);
-
-/** One model at many spots; `tints` colour its white parts. */
-function many(model: THREE.BufferGeometry, spots: Spot[], tints?: number[], shadow = true): THREE.InstancedMesh {
-  const mesh = new THREE.InstancedMesh(model, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true }), spots.length);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  spots.forEach((p, i) => {
-    mesh.setMatrixAt(i, m.compose(new THREE.Vector3(p.x, p.z, -p.y), q.setFromAxisAngle(UP, p.rot), new THREE.Vector3(p.s, p.s, p.s)));
-    if (tints) mesh.setColorAt(i, new THREE.Color(tints[(i * 5) % tints.length]));
-  });
-  mesh.castShadow = shadow;
-  mesh.receiveShadow = true;
-  return mesh;
-}
 
 /** A dune of radius and height 1 with the profile of duneHeight; sand at the foot, grass on top. */
 function duneModel(seed: number): THREE.BufferGeometry {
@@ -139,14 +125,6 @@ const parasol = () => {
   return k.g;
 };
 
-const person = () => {
-  const k = new Kit();
-  k.box(0.26, 0.75, 0.36, 0x4a5a72, 0, 0);
-  k.box(0.32, 0.68, 0.5, 0xffffff, 0, 0, 0.72);
-  k.ball(0.2, 0xe6b68e, 0, 1.6, 0);
-  return k.g;
-};
-
 // ---------- Landmarks (x along the block, z towards its back) ----------
 
 const LANDMARKS: Record<BeachLandmarkKind, (b: Block, rng: Rng) => THREE.Group> = {
@@ -239,16 +217,7 @@ const LANDMARKS: Record<BeachLandmarkKind, (b: Block, rng: Rng) => THREE.Group> 
     k.box(0.9, 0.5, 0.05, 0xd8322a, 1.45, 1, 5.4);
     return k.g;
   },
-  truck(b, rng) {
-    const k = new Kit();
-    const c = pickOf(rng, [0xd8322a, 0x2456a6, 0x2fb7b0, 0xf47a1c, 0x3f9b4b]);
-    k.box(b.w - 2.6, 2.9, 2.5, 0xf4f1ea, -1.3, 0, 0.8);
-    k.box(b.w - 2.5, 0.8, 2.55, c, -1.3, 0, 1.5);
-    k.box(2, 2.6, 2.4, c, b.w / 2 - 1, 0, 0.6);
-    k.box(0.1, 0.9, 2, 0x2f4555, b.w / 2 + 0.02, 0, 1.9);
-    for (const x of [-4, -2.8, 1.4, 4.2]) for (const s of [-1, 1]) k.add(new THREE.CylinderGeometry(0.5, 0.5, 0.35, 10), 0x26262b, x, 0.5, s * 1.15, 0, {}, PI / 2);
-    return k.g;
-  },
+  truck,
 };
 
 export function buildBeach(t: Track): THREE.Group {

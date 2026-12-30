@@ -1,4 +1,4 @@
-import type { Racer, World } from "@mini-racer/sim";
+import { driven, type World } from "@mini-racer/sim";
 import type { Highlight } from "../net/watchRace";
 
 /**
@@ -47,16 +47,6 @@ const MARGIN = 12;
 const TIRED = { duel: 11, solo: 7 };
 /** With nothing better to show, the same again from another angle after this long. */
 const NEW_ANGLE = 14;
-
-/** Metres a car has driven since the start line, negative on the grid. Even across the line, unlike gate counting. */
-export function driven(w: World, r: Racer): number {
-  const t = w.track;
-  let s = t.s[r.nearest];
-  // The next gate tells which side of the line it is on.
-  if (r.nextGate === 0 && s < t.length / 2) s += t.length;
-  if (r.nextGate === 1 && s > t.length / 2) s -= t.length;
-  return (r.lap === 0 ? -t.length : (r.lap - 1) * t.length) + s;
-}
 
 /** How a car is doing, smoothed over about a second. */
 interface Form {
@@ -207,7 +197,8 @@ export class Director {
     const least = shot.kind === "solo" && best.kind === "solo" && best.why === null ? MIN_SOLO : MIN_SHOT;
     if (!stale && shot.age < least && !(best.kind === "finish" && best.score > 90)) return;
     if (current && best.score < current.score + MARGIN) {
-      if (shot.age > NEW_ANGLE) this.cut(shot.kind, shot.cars);
+      // Not when somebody is about to finish: that shot would be over before it began.
+      if (shot.age > NEW_ANGLE && next > MIN_SHOT + 3) this.cut(shot.kind, shot.cars);
       return;
     }
     this.cut(best.kind, best.cars, best.why);

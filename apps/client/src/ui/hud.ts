@@ -1,6 +1,6 @@
 import type { World } from "@mini-racer/sim";
 import { VIEW_LABELS, type ViewMode } from "../prefs";
-import { el, formatTime } from "./format";
+import { el, formatTime, kmLeft } from "./format";
 import { TrackMap } from "./trackMap";
 
 /** In-race overlay: position, laps, times, speed, countdown, minimap. */
@@ -134,7 +134,7 @@ export class Hud {
         record;
     } else {
       this.place.innerHTML = `${me.place}<span>/${n}</span>`;
-      this.lap.textContent = me.finished ? "Ziel!" : `Runde ${lapNow}/${world.totalLaps}`;
+      this.lap.textContent = me.finished ? "Ziel!" : world.totalLaps === 1 ? kmLeft(world, me) : `Runde ${lapNow}/${world.totalLaps}`;
       this.times.innerHTML =
         `<div><span>Runde</span>${formatTime(me.lap === 0 ? world.time : lapTime)}</div>` +
         `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +

@@ -1,4 +1,4 @@
-import { corridorClearance, projectOnPath, type Track, type Vec2 } from "@mini-racer/sim";
+import { corridorClearance, isVast, projectOnPath, type PlacedProp, type Track, type Vec2 } from "@mini-racer/sim";
 
 /**
  * Where the purely decorative extras go: small flat details in the runoff
@@ -67,13 +67,19 @@ export function isScatterDecor(t: Track, index: number): boolean {
   return index >= (t.def.props?.length ?? 0) && !t.props[index].reachable;
 }
 
+const fixed = new WeakMap<Track, PlacedProp[]>();
+
+/** The props that stay where they are, whatever decoration comes: a handful, among thousands of trees. */
+function fixedProps(t: Track): PlacedProp[] {
+  let list = fixed.get(t);
+  if (!list) fixed.set(t, (list = t.props.filter((p, k) => !isScatterDecor(t, k) && (p.solid || p.kind === "bridge" || p.kind === "stream"))));
+  return list;
+}
+
 /** Distance to the nearest solid prop (except movable scatter decor) or puddle. */
 export function thingClearance(t: Track, x: number, y: number): number {
   let best = Infinity;
-  for (let k = 0; k < t.props.length; k++) {
-    const p = t.props[k];
-    if (isScatterDecor(t, k)) continue;
-    if (!p.solid && p.kind !== "bridge" && p.kind !== "stream") continue;
+  for (const p of fixedProps(t)) {
     for (const c of p.colliders) best = Math.min(best, Math.hypot(c.x - x, c.y - y) - c.r);
     if (!p.colliders.length) best = Math.min(best, Math.hypot(p.x - x, p.y - y) - 6);
   }
@@ -142,11 +148,12 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
   }
   if (!motif) {
     let best = 0;
-    for (let x = minX; x <= maxX; x += 3)
-      for (let y = minY; y <= maxY; y += 3) {
-        if (!insidePolygon(poly, x, y)) continue;
+    // Coarser on huge tracks: their infield is nothing but room.
+    const step = Math.max(3, Math.hypot(maxX - minX, maxY - minY) / 250);
+    for (let x = minX; x <= maxX; x += step)
+      for (let y = minY; y <= maxY; y += step) {
         const room = roomAt(t, x, y);
-        if (room > best) {
+        if (room > best && insidePolygon(poly, x, y)) {
           best = room;
           motif = { x, y, rot: (rng() - 0.5) * 0.6, r: Math.min(room, 28) };
         }
@@ -159,8 +166,18 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
   const sceneR = 7.5;
   const tryScene = (inside: boolean) => {
     for (let guard = 0; guard < 400; guard++) {
-      const x = inside ? minX + rng() * (maxX - minX) : t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
-      const y = inside ? minY + rng() * (maxY - minY) : t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
+      let x: number;
+      let y: number;
+      if (isVast(t)) {
+        // Beside the road, where somebody comes past.
+        const i = Math.floor(rng() * t.count);
+        const off = (t.hw[i] + t.ro[i] + 4.5 + sceneR + rng() * 14) * (rng() < 0.5 ? 1 : -1);
+        x = t.xs[i] + t.nx[i] * off;
+        y = t.ys[i] + t.ny[i] * off;
+      } else {
+        x = inside ? minX + rng() * (maxX - minX) : t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
+        y = inside ? minY + rng() * (maxY - minY) : t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
+      }
       if (insidePolygon(poly, x, y) !== inside) continue;
       if (roomAt(t, x, y) < sceneR || blocked(x, y, sceneR)) continue;
       if (!inside && corridorClearance(t, x, y) > pad) continue;

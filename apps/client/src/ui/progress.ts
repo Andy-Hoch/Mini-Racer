@@ -20,6 +20,8 @@ function progressOf(xp: number): number {
 
 function nextText(xp: number): string {
   const next = nextUnlock(xp);
+  // Opened early by an unlock link: only the title is still to come.
+  if (next && getProfile().tracks.includes(next.track.id)) return `noch ${formatCoins(next.missing)} EP bis <b>${driverTitle(next.at)}</b>`;
   if (next) return `noch ${formatCoins(next.missing)} EP bis <b>${next.track.name}</b>`;
   // What is left costs coins.
   const premium = TRACKS.filter((t) => trackAccess(t.id, xp, getProfile().tracks) === "buyable").map((t) => t.name);
@@ -56,6 +58,7 @@ export function xpBlock(gain: XpGain | null, onPickTrack: (trackId: string) => v
   if (driverLevel(after) > driverLevel(gain.before))
     box.append(el("div", "xp-unlock title", `<span>🏁 Neuer Titel: <b>${driverTitle(after)}</b></span>`));
   for (const t of gain.unlocked) {
+    if (getProfile().tracks.includes(t.id)) continue;
     const banner = el("div", "xp-unlock", `<span>🔓 Neue Strecke frei: <b>${t.name}</b></span>`);
     const btn = el("button", "btn small", "Hinfahren");
     btn.type = "button";

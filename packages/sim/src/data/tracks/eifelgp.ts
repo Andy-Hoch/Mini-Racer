@@ -9,13 +9,13 @@ import type { TrackDef } from "../../track";
  * Copyright (c) 2019-2025 Tomislav Bacinger.
  */
 
-const PIT_SPEED = 60 / 3.6;
+const PIT_SPEED = 80 / 3.6;
 
 export const EIFELGP: TrackDef = {
   id: "eifelgp",
   version: 1,
   name: "Eifel Grand Prix",
-  description: "Moderner Rundkurs in den Eifelbergen: Arena, schnelles S und Schikane, dazu viel Kies. In der Boxengasse gilt Tempo 60.",
+  description: "Moderner Rundkurs in den Eifelbergen: Arena, schnelles S und Schikane, dazu viel Kies. Im Grand Prix mit Tankstopp.",
   points: [
     // Start and finish, downhill to the arena.
     [200.1, 252.3, 7.6, 1.2],

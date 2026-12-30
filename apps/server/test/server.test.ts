@@ -236,7 +236,7 @@ describe("Premium-Strecke", () => {
     expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(200);
   });
 
-  it.each(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
+  it.each(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: allein ist die Boxengasse zu, und die Runde zählt", async (trackId) => {
     const { id: user } = await p.join();
     db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
     const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId })).body;
@@ -244,12 +244,12 @@ describe("Premium-Strecke", () => {
     const bot = botDriver();
     const log = new CommandLog();
     const pit = run.world.track.shortcuts[0];
-    let inPit = 0;
-    while (run.player.lapTimes.length < 1 && log.length < 60 * 120) {
-      const { state: s, lap, nearest, shortcut } = run.player;
+    while (run.player.lapTimes.length < 1 && log.length < 60 * 150) {
+      const { state: s, lap, nearest } = run.player;
       let c = bot(run.world, run.playerId);
-      if (shortcut >= 0) inPit++;
-      if (lap === 1 && (shortcut >= 0 || nearest >= pit.from - 2)) {
+      // Tries to turn in and scrapes along the pylons.
+      const past = (nearest - pit.from + run.world.track.count) % run.world.track.count;
+      if (lap === 1 && past < 25) {
         const k = Math.min(pit.count - 1, projectOnPath(pit, s.x, s.y).i + 5);
         const want = Math.atan2(pit.ys[k] - s.y, pit.xs[k] - s.x) - s.heading;
         const err = Math.atan2(Math.sin(want), Math.cos(want));
@@ -257,9 +257,9 @@ describe("Premium-Strecke", () => {
       }
       log.push(c);
       run.step(c);
+      expect(run.player.shortcut).toBe(-1);
     }
-    // Several seconds up to the line, which lies beside it.
-    expect(inPit).toBeGreaterThan(200);
+    expect(run.player.fuel).toBe(1);
     pass((log.length / 60) * 1000);
     const done = await p.call("POST", `/runs/${id}/finish`, { log: log.encode() });
     expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);

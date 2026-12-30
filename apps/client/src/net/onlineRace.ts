@@ -50,7 +50,7 @@ export class OnlineRace {
     track: Track,
     private send: (firstTick: number, commands: Command[]) => void,
   ) {
-    this.sim = createOnlineWorld(track, start.entrants, start.seed);
+    this.sim = createOnlineWorld(track, start.entrants, start.seed, start.cup !== null);
     this.sim.predicted = true;
     this.playerId = start.you;
     this.offsets = this.sim.racers.map(() => ({ x: 0, y: 0, heading: 0 }));

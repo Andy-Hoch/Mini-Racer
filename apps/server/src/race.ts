@@ -26,8 +26,9 @@ export class OnlineRace {
   private winnerTick = -1;
   private clock: number;
 
-  constructor(trackId: string, drivers: OnlineDriver[], seed: number, now: number) {
-    this.world = createOnlineWorld(getTrack(trackId), drivers, seed);
+  /** `fuelStop`: a race of a grand prix. */
+  constructor(trackId: string, drivers: OnlineDriver[], seed: number, now: number, fuelStop = false) {
+    this.world = createOnlineWorld(getTrack(trackId), drivers, seed, fuelStop);
     this.ghosts = drivers.map((_, i) => new GhostRecorder(i));
     this.pending = drivers.map(() => new Map());
     this.held = drivers.map(() => 0);

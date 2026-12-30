@@ -395,7 +395,7 @@ export class Lobbies {
       return { userId: m.id, name: this.accounts.profile(m.id).name, carId: m.carId, color: car.paint, tuning: car.tuning };
     });
     const seed = randomInt(1, 2 ** 31);
-    const race = new OnlineRace(lobby.trackId, entrants, seed, this.now());
+    const race = new OnlineRace(lobby.trackId, entrants, seed, this.now(), lobby.cup !== null);
     lobby.running = { id: randomUUID(), seed, race, entrants, startedAt: Date.now() };
     for (const m of lobby.members.values()) m.ready = false;
     this.broadcast(lobby);

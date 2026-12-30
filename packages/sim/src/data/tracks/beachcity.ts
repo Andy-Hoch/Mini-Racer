@@ -11,13 +11,13 @@ import type { TrackDef } from "../../track";
  * Copyright (c) 2019-2025 Tomislav Bacinger.
  */
 
-const PIT_SPEED = 60 / 3.6;
+const PIT_SPEED = 80 / 3.6;
 
 export const BEACHCITY: TrackDef = {
   id: "beachcity",
   version: 1,
   name: "Beach-City",
-  description: "Schnell durch die Dünen am Meer: lange Zielgerade am Strand und zwei Steilkurven. In der Boxengasse gilt Tempo 60.",
+  description: "Schnell durch die Dünen am Meer: lange Zielgerade am Strand und zwei Steilkurven. Im Grand Prix mit Tankstopp.",
   points: [
     // Start and finish, parallel to the beach.
     [-170.3, 39.9, 7.6, 1.2],

@@ -16,7 +16,7 @@ export const MONACO: TrackDef = {
   id: "monaco",
   version: 1,
   name: "Monaco",
-  description: "Durch die engen Straßen am Hafen: Casino, Haarnadel, Tunnel, Schwimmbad. In der Boxengasse gilt Tempo 60.",
+  description: "Durch die engen Straßen am Hafen: Casino, Haarnadel, Tunnel, Schwimmbad. Im Grand Prix mit Tankstopp.",
   points: [
     // Start and finish on the harbour front.
     [-166, -106],

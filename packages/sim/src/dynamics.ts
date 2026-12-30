@@ -1,5 +1,5 @@
 import { datan2, dcos, dexp, dhypot, dsin } from "./dmath";
-import { boxCircleContact, collideCircle, collisionTuning, resolveContact, type BoxBody, type StaticCircle, type WallSegment } from "./collision";
+import { boxCircleContact, collideCircle, collisionTuning, resolveContact, type BoxBody, type SpatialGrid, type StaticCircle, type WallSegment } from "./collision";
 import { closestOnSegment } from "./math";
 import { PROP_SHAPES, type PropKind } from "./props";
 import type { PlacedProp, Track } from "./track";
@@ -217,10 +217,10 @@ export function collideCarPinned(car: BoxBody, d: DynProp): number {
 }
 
 /** A loose object against barriers and fixed props (from the track's grid). True if it touches one. */
-export function collideDynStatic(t: Track, d: DynProp): boolean {
+export function collideDynStatic(grid: SpatialGrid, d: DynProp): boolean {
   if (d.asleep) return false;
   let touching = false;
-  const near = t.grid.query(d.x, d.y, d.radius + 1);
+  const near = grid.query(d.x, d.y, d.radius + 1);
   for (let pass = 0; pass < 2; pass++) {
     for (const c of dynCircles(d)) {
       for (const s of near.circles) {

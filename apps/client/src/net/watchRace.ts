@@ -96,8 +96,8 @@ export class WatchRace {
     readonly start: RaceStart,
     track: Track,
   ) {
-    this.world = createOnlineWorld(track, start.entrants, start.seed);
-    this.scratch = createOnlineWorld(track, start.entrants, start.seed);
+    this.world = createOnlineWorld(track, start.entrants, start.seed, start.cup !== null);
+    this.scratch = createOnlineWorld(track, start.entrants, start.seed, start.cup !== null);
   }
 
   /** Everything the server sent has been shown. */
@@ -189,7 +189,7 @@ export class Replay {
     private frames: Frame[],
     private speed: number,
   ) {
-    this.world = createOnlineWorld(world.track, start.entrants, start.seed);
+    this.world = createOnlineWorld(world.track, start.entrants, start.seed, start.cup !== null);
     this.at = frames[0].tick;
     this.show();
     this.show();

@@ -1,5 +1,5 @@
 import type { CupState, LobbyState } from "@mini-racer/protocol";
-import { FINAL_FACTOR, TRACKS } from "@mini-racer/sim";
+import { FINAL_FACTOR, hasPitLane, TRACKS } from "@mini-racer/sim";
 import { button, dialog, type Dialog } from "./dialog";
 import { el, esc, hex } from "./format";
 import { coinChip } from "./garage";
@@ -8,6 +8,9 @@ import { podium } from "./screens";
 /** What players and TVs see of a grand prix: tracks, standings, the clock, the ceremony. */
 
 const trackName = (id: string) => TRACKS.find((t) => t.id === id)?.name ?? id;
+/** Marks the tracks of a grand prix where the tank does not last. */
+export const FUEL_STOP = "⛽";
+export const hasFuelStop = (id: string) => TRACKS.some((t) => t.id === id && hasPitLane(t));
 export const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** "Rennen 2/4", for the last one "Finale". */
@@ -23,7 +26,7 @@ export function cupTracks({ tracks, race, phase, complete }: CupState): HTMLElem
     const done = complete || i < race;
     const now = !done && i === race && phase !== "planned" && phase !== "over";
     const line = el("li", done ? "done" : now ? "now" : "");
-    line.innerHTML = `<i>${done ? "✓" : i + 1}</i><span>${trackName(id)}</span>${i === tracks.length - 1 ? `<small>Finale · ${FINAL_NOTE}</small>` : ""}`;
+    line.innerHTML = `<i>${done ? "✓" : i + 1}</i><span>${trackName(id)}${hasFuelStop(id) ? ` <span title="mit Tankstopp">${FUEL_STOP}</span>` : ""}</span>${i === tracks.length - 1 ? `<small>Finale · ${FINAL_NOTE}</small>` : ""}`;
     list.append(line);
   });
   return list;

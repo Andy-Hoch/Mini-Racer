@@ -7,6 +7,7 @@ export class TrackMap {
   private track: Track | null = null;
   private path: Path2D | null = null;
   private shortcuts: Path2D | null = null;
+  private pit: Path2D | null = null;
   private scale = 1;
   private offX = 0;
   private offY = 0;
@@ -32,15 +33,18 @@ export class TrackMap {
       else p.lineTo(x, y);
     }
     this.path = p;
-    const sc = new Path2D();
+    const side = new Path2D();
+    const pit = new Path2D();
     for (const s of t.shortcuts) {
+      const sc = s.def.pit ? pit : side;
       for (let i = 0; i < s.count; i++) {
         const [x, y] = this.toMap(s.xs[i], s.ys[i]);
         if (i === 0) sc.moveTo(x, y);
         else sc.lineTo(x, y);
       }
     }
-    this.shortcuts = sc;
+    this.shortcuts = side;
+    this.pit = pit;
     this.track = t;
   }
 
@@ -68,6 +72,12 @@ export class TrackMap {
       ctx.setLineDash([9, 7]);
       ctx.stroke(this.shortcuts!);
       ctx.setLineDash([]);
+      // Only when it is open, and then easy to find.
+      if (world.fuelStop) {
+        ctx.strokeStyle = "#ffc93c";
+        ctx.lineWidth = 7;
+        ctx.stroke(this.pit!);
+      }
     }
     // Start line, just across the drawn road (the gate itself may reach across a pit lane, too).
     const i0 = t.gates[0].sample;

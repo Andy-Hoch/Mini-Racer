@@ -2,7 +2,7 @@ import { CODE_LENGTH, LOBBY_SIZE, type ClientMessage, type LobbyState, type Publ
 import { CARS, carById, CUP_MAX_RACES, CUP_MIN_RACES, drawTracks, MAX_TUNING_LEVEL, TRACKS, TUNING_PARTS } from "@mini-racer/sim";
 import { api } from "../net/api";
 import { canDrive, getProfile, owns, trackUnlocked } from "../profile";
-import { CupPanel, cupTracks, FINAL_NOTE } from "./cup";
+import { CupPanel, cupTracks, FINAL_NOTE, FUEL_STOP, hasFuelStop } from "./cup";
 import { button, dialog, form, type Dialog } from "./dialog";
 import { el, esc, hex } from "./format";
 
@@ -112,6 +112,7 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
   };
   const car = picker("Dein Auto", CARS.filter((c) => canDrive(c.id)).map((c) => [c.id, owns(c.id) ? c.name : `🎁 ${c.name}`, false]), (carId) => send({ t: "car", carId }));
   const trackOptions = TRACKS.map((t): [string, string, boolean] => [t.id, trackUnlocked(t.id) ? t.name : `🔒 ${t.name}`, !trackUnlocked(t.id)]);
+  const cupOptions = trackOptions.map(([id, name, off]): [string, string, boolean] => [id, hasFuelStop(id) ? `${name} ${FUEL_STOP}` : name, off]);
   const track = picker("Strecke", trackOptions, (trackId) => send({ t: "track", trackId }));
   const picks = el("div", "picks");
   picks.append(track.box, car.box);
@@ -139,7 +140,7 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
     const change = (next: string[]) => send({ t: "cup", tracks: next });
     const rows = tracks.map((id, i) => {
       const last = i === tracks.length - 1;
-      const { box, select } = picker(last ? `Finale · ${FINAL_NOTE}` : `Rennen ${i + 1}`, trackOptions, (v) => change(tracks.map((t, j) => (j === i ? v : t))));
+      const { box, select } = picker(last ? `Finale · ${FINAL_NOTE}` : `Rennen ${i + 1}`, cupOptions, (v) => change(tracks.map((t, j) => (j === i ? v : t))));
       select.value = id;
       return box;
     });
@@ -193,6 +194,7 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
       list.classList.toggle("compact", running);
       plan.append(list);
     }
+    if (!running && cup.tracks.some(hasFuelStop)) plan.append(el("p", "hint", `${FUEL_STOP} Tankstopp: Der Tank reicht nicht bis ins Ziel. Fahrt nach Runde 1, 2 oder 3 einmal durch die Boxengasse.`));
     if (host && (cup.phase === "break" || cup.phase === "paused")) plan.append(clockTools(cup.phase === "paused"));
     if (at >= 0) plan.querySelectorAll<HTMLElement>("select, button")[at]?.focus();
   };

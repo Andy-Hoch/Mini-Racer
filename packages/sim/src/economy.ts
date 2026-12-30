@@ -27,7 +27,7 @@ export const economyTuning = {
 
 export const START_COINS = economyTuning.startCoins;
 
-/** Every race: 4 laps, 6 drivers (in single player: you plus 5 computer drivers). */
+/** Every race: 4 laps (unless the track says otherwise, see raceLaps), 6 drivers (in single player: you plus 5 computer drivers). */
 export const RACE_LAPS = 4;
 export const RACE_FIELD = 6;
 
@@ -151,12 +151,16 @@ export function raceReward(r: RaceRewardInput): Reward {
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };
 }
 
-/** Coins for a time-trial session: a few per lap (up to ten laps), more for a record. */
-export function timeTrialReward(laps: number, newRecord: boolean): Reward {
+/**
+ * Coins for a time-trial session: a few per lap (up to ten laps), more for a
+ * record. `worth`: how many ordinary laps one of these counts as (see lapWorth).
+ */
+export function timeTrialReward(laps: number, newRecord: boolean, worth = 1): Reward {
   const lines: RewardLine[] = [];
-  const counted = Math.min(economyTuning.timeTrialMaxLaps, laps);
+  const counted = Math.min(economyTuning.timeTrialMaxLaps, laps * worth);
+  const driven = Math.ceil(counted / worth);
   if (counted > 0)
-    lines.push({ label: `${counted} ${counted === 1 ? "Runde" : "Runden"}`, coins: counted * economyTuning.timeTrialLapCoins });
+    lines.push({ label: `${driven} ${driven === 1 ? "Runde" : "Runden"}`, coins: Math.round(counted * economyTuning.timeTrialLapCoins) });
   if (newRecord) lines.push({ label: "Neuer Rekord", coins: economyTuning.timeTrialRecordCoins });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };
 }

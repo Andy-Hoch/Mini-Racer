@@ -128,6 +128,28 @@ const SHOTS: Record<string, Shot> = {
       { car: "eiswagen", t: 0.9589, off: -2.6, drift: 0.25 },
     ],
   },
+  // Out of the last corner, the garages on one side, the grandstand on the other.
+  eifelgp: {
+    from: [214.5, 263, 2.3],
+    at: [226, 279, 2.5],
+    fov: 46,
+    roll: -0.04,
+    cars: [
+      { car: "rakete", t: 0.9868, off: 1.2, drift: 0.55 },
+      { car: "muscle", t: 0.9828, off: -2.6, drift: 0.2 },
+    ],
+  },
+  // Through the Karussell, everybody watching.
+  eifelschleife: {
+    from: [497.5, 538.5, 3.1],
+    at: [490, 560, 1.6],
+    fov: 52,
+    roll: 0.05,
+    cars: [
+      { car: "flitzer", t: 0.6613, off: 0.4, drift: -0.5 },
+      { car: "brummi", t: 0.6588, off: -1.6, drift: -0.25 },
+    ],
+  },
 };
 
 /** Takes all photos (or one) and hands them to `save`; without it they land in the downloads folder. */

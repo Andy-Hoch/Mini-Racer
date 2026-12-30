@@ -7,6 +7,7 @@ import {
   DT,
   NO_INPUT,
   projectOnPath,
+  raceLaps,
   roadClearance,
   stepWorld,
   TRACKS,
@@ -15,8 +16,8 @@ import {
 } from "../src";
 
 /** Metres and seconds per lap; the others lie between 400 and 700 m, 8 and 45 s. */
-const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250] };
-const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100] };
+const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250], eifelgp: [2400, 2750], eifelschleife: [6500, 7500] };
+const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100], eifelgp: [60, 120], eifelschleife: [150, 300] };
 
 describe("tracks", () => {
   for (const def of TRACKS) {
@@ -62,6 +63,29 @@ describe("tracks", () => {
       }
     });
   }
+});
+
+describe("finding the nearest road", () => {
+  it("skipping what is far away gives exactly the same answer as looking at everything", () => {
+    for (const id of ["kinderzimmer", "eifelschleife"]) {
+      const t = buildTrack(TRACKS.find((d) => d.id === id)!);
+      for (const path of [t as Path, ...t.shortcuts]) {
+        const segs = path.closed ? path.count : path.count - 1;
+        for (let k = 0; k < 300; k++) {
+          const x = t.bounds.minX - 50 + ((k * 0.618) % 1) * (t.bounds.maxX - t.bounds.minX + 100);
+          const y = t.bounds.minY - 50 + ((k * 0.377) % 1) * (t.bounds.maxY - t.bounds.minY + 100);
+          let d = Infinity;
+          for (let i = 0; i < segs; i++) {
+            const j = (i + 1) % path.count;
+            const [dx, dy] = [path.xs[j] - path.xs[i], path.ys[j] - path.ys[i]];
+            const u = Math.max(0, Math.min(1, ((x - path.xs[i]) * dx + (y - path.ys[i]) * dy) / (dx * dx + dy * dy || 1)));
+            d = Math.min(d, Math.sqrt((x - path.xs[i] - dx * u) ** 2 + (y - path.ys[i] - dy * u) ** 2));
+          }
+          expect(projectOnPath(path, x, y).d, `${id} ${x}/${y}`).toBeCloseTo(d, 9);
+        }
+      }
+    }
+  });
 });
 
 describe("lap counting", () => {
@@ -126,11 +150,11 @@ describe("lap counting", () => {
 
 describe("computer drivers", () => {
   for (const def of TRACKS) {
-    it(`${def.name}: every car type finishes 3 laps on its own`, () => {
+    it(`${def.name}: every car type finishes a race on its own`, () => {
       const track = buildTrack(def);
       const world = createWorld({
         track,
-        totalLaps: 3,
+        totalLaps: Math.min(3, raceLaps(def)),
         seed: 7,
         racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.6 })),
       });

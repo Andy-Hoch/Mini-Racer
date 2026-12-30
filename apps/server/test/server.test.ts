@@ -196,7 +196,7 @@ describe("Premium-Strecke", () => {
     expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(200);
   });
 
-  it.each(["monaco", "beachcity"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
+  it.each(["monaco", "beachcity", "eifelgp"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
     const { id: user } = await p.join();
     db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
     const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId })).body;
@@ -218,7 +218,8 @@ describe("Premium-Strecke", () => {
       log.push(c);
       run.step(c);
     }
-    expect(inPit).toBeGreaterThan(300);
+    // Several seconds up to the line, which lies beside it.
+    expect(inPit).toBeGreaterThan(200);
     pass((log.length / 60) * 1000);
     const done = await p.call("POST", `/runs/${id}/finish`, { log: log.encode() });
     expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);

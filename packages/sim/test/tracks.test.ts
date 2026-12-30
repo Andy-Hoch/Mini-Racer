@@ -7,6 +7,7 @@ import {
   DT,
   NO_INPUT,
   PROP_ROOFS,
+  raceLaps,
   stepWorld,
   TRACKS,
   type Shortcut,
@@ -115,7 +116,7 @@ describe("shortcuts", () => {
       const t = buildTrack(def);
       const world = createWorld({
         track: t,
-        totalLaps: 3,
+        totalLaps: Math.min(3, raceLaps(def)),
         seed: 3,
         racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.9 })),
       });

@@ -324,6 +324,7 @@ export class Game {
       indoor: { sky: 0xfff8ee, floor: 0x8a7a66, hemi: 1.9, sun: 0xfff1dc, sunI: 2.0, exp: 1.0 },
       riviera: { sky: 0xe6f3ff, floor: 0xa8977c, hemi: 1.75, sun: 0xfff0d2, sunI: 2.9, exp: 1.0 },
       beach: { sky: 0xe4f4ff, floor: 0xcdb98a, hemi: 1.6, sun: 0xfff3dc, sunI: 2.8, exp: 0.98 },
+      eifel: { sky: 0xe8f1f6, floor: 0x3f5a30, hemi: 1.65, sun: 0xfff0d8, sunI: 2.5, exp: 1.02 },
       cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
     }[mode];
     this.hemi.color.setHex(L.sky);
@@ -393,7 +394,9 @@ export class Game {
 
   /** Computer-only race running behind the menu. */
   startAttract(): void {
-    const track = this.loadTrack(TRACKS[Math.floor(Math.random() * TRACKS.length)].id);
+    // Not the huge one: it would take its time on every visit.
+    const tracks = TRACKS.filter((d) => !d.laps);
+    const track = this.loadTrack(tracks[Math.floor(Math.random() * tracks.length)].id);
     const racers: RacerSetup[] = CARS.map((car, i) => ({
       name: car.name,
       isPlayer: false,

@@ -1,8 +1,8 @@
 import { carById, CARS } from "./data/cars";
 import type { CarTuning } from "./car";
 import { DIFFICULTY_MUL, RACE_FIELD, RACE_LAPS, rivalTuning, uniformTuning, type Difficulty } from "./economy";
-import type { Track } from "./track";
-import { createWorld, type RacerSetup, type World } from "./world";
+import { EXTREME_LENGTH, type Track, type TrackDef } from "./track";
+import { createWorld, TICK_RATE, type RacerSetup, type World } from "./world";
 
 export type GameMode = "race" | "timeTrial";
 
@@ -54,6 +54,21 @@ const RIVALS = [
 
 export const TIME_TRIAL_LAPS = 99;
 
+/** Laps of a race on this track. */
+export function raceLaps(def: Pick<TrackDef, "laps">): number {
+  return def.laps ?? RACE_LAPS;
+}
+
+/** How many ordinary laps one lap here counts as: a whole race is always worth RACE_LAPS of them. */
+export function lapWorth(def: Pick<TrackDef, "laps">): number {
+  return RACE_LAPS / raceLaps(def);
+}
+
+/** A race among people ends this long after the winner, even if somebody is still driving. */
+export function afterWinnerTicks(track: Track): number {
+  return (track.length >= EXTREME_LENGTH ? 120 : 60) * TICK_RATE;
+}
+
 /** The world of a single-player run; the player is always the last racer. */
 export function createRunWorld(s: RunSetup, track: Track): World {
   const player: RacerSetup = { name: "Du", isPlayer: true, car: carById(s.carId), color: s.color, tuning: s.tuning };
@@ -76,7 +91,7 @@ export function createRunWorld(s: RunSetup, track: Track): World {
     });
   }
   racers.push(player);
-  return createWorld({ track, racers, totalLaps: RACE_LAPS, seed: s.seed, rubberBand: diff.rubber });
+  return createWorld({ track, racers, totalLaps: raceLaps(track.def), seed: s.seed, rubberBand: diff.rubber });
 }
 
 export interface OnlineDriver {
@@ -89,5 +104,5 @@ export interface OnlineDriver {
 /** An online race: only humans, in grid order, nobody gets catch-up help. */
 export function createOnlineWorld(track: Track, drivers: OnlineDriver[], seed: number): World {
   const racers = drivers.map((d): RacerSetup => ({ name: d.name, isPlayer: true, car: carById(d.carId), color: d.color, tuning: d.tuning }));
-  return createWorld({ track, racers, totalLaps: RACE_LAPS, seed, rubberBand: 0 });
+  return createWorld({ track, racers, totalLaps: raceLaps(track.def), seed, rubberBand: 0 });
 }

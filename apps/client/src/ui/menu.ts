@@ -1,4 +1,4 @@
-import { CARS, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
+import { CARS, EXTREME_LENGTH, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
 import { ACCOUNTS } from "../features";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { connectedPads } from "../gamepad";
@@ -186,7 +186,7 @@ export function showMenu(
     else duelBox.classList.toggle("show");
   };
   const kindCards: Record<LocalKind, HTMLButtonElement> = {
-    race: kindCard("race", "Rennen starten", "4 Runden gegen 5 Computergegner. Bringt Münzen und Erfahrung."),
+    race: kindCard("race", "Rennen starten", "Gegen 5 Computergegner, meist über 4 Runden. Bringt Münzen und Erfahrung."),
     duel,
     timeTrial: kindCard("timeTrial", "Zeitfahren", "Allein, so viele Runden du willst. Deine beste Runde fährt als Geist mit."),
   };
@@ -234,7 +234,7 @@ export function showMenu(
       card.setAttribute("aria-pressed", String(def.id === s.trackId));
       if (!open && !buyable) card.setAttribute("aria-disabled", "true");
       const t = getTrack(def.id);
-      const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : "lang";
+      const size = t.length < 520 ? "kurz" : t.length < 700 ? "mittel" : t.length < EXTREME_LENGTH ? "lang" : "extrem lang";
       const photo = el("img", "track-photo");
       photo.alt = "";
       photo.width = 440;

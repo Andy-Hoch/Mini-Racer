@@ -26,13 +26,22 @@ const FAR = 999;
 /** Cells per side of a block that shares one list of samples to look at. */
 const BLOCK = 16;
 
-/** Samples that can be the nearest one (by distance to their edge) somewhere within `r` of a point. */
-function samplesNear(p: Path, x: number, y: number, r: number): number[] {
-  const d = Array.from({ length: p.count }, (_, i) => Math.hypot(p.xs[i] - x, p.ys[i] - y) - p.hw[i]);
-  const reach = Math.min(...d) + 2 * r + 1e-6;
-  const out: number[] = [];
-  for (let i = 0; i < p.count; i++) if (d[i] <= reach) out.push(i);
-  return out;
+/** Blocks with no road within this many metres are only worked out at their corners: out there nothing depends on it. */
+const REMOTE = 45;
+
+/** Samples that can be the nearest one (by distance to their edge) somewhere within `r` of a point, and the distance to that edge. */
+function samplesNear(p: Path, x: number, y: number, r: number, d: Float64Array): { near: number[]; edge: number } {
+  let edge = Infinity;
+  for (let i = 0; i < p.count; i++) {
+    const dx = p.xs[i] - x;
+    const dy = p.ys[i] - y;
+    d[i] = Math.sqrt(dx * dx + dy * dy) - p.hw[i];
+    if (d[i] < edge) edge = d[i];
+  }
+  const reach = edge + 2 * r + 1e-6;
+  const near: number[] = [];
+  for (let i = 0; i < p.count; i++) if (d[i] <= reach) near.push(i);
+  return { near, edge };
 }
 
 /** Signed distance to the road edge and to the barrier line of one path, looking only at the samples in `near`. */
@@ -78,29 +87,43 @@ export function buildGroundField(t: Track, cell = 1, pad = FIELD_PAD): GroundFie
   const h = Math.ceil((b.maxY - b.minY + pad * 2) / cell) + 1;
   const data = new Float32Array(w * h * 3);
   const r = (BLOCK / 2) * cell * Math.SQRT2;
+  const scratch = new Float64Array(Math.max(t.count, ...t.shortcuts.map((sc) => sc.count)));
+  const corners = new Float64Array(12);
   for (let by = 0; by < h; by += BLOCK)
     for (let bx = 0; bx < w; bx += BLOCK) {
       const mx = x0 + (bx + (BLOCK - 1) / 2) * cell;
       const my = y0 + (by + (BLOCK - 1) / 2) * cell;
-      const near = samplesNear(t, mx, my, r);
-      const nearSide = t.shortcuts.map((sc) => samplesNear(sc, mx, my, r));
+      const main = samplesNear(t, mx, my, r, scratch);
+      const near = main.near;
+      const sides = t.shortcuts.map((sc) => samplesNear(sc, mx, my, r, scratch));
+      const nearSide = sides.map((s) => s.near);
+      const at = (x: number, y: number, out: Float32Array | Float64Array, o: number) => {
+        const [road, mainWall] = pathDistance(t, near, x, y);
+        let side = FAR;
+        let wall = mainWall;
+        t.shortcuts.forEach((sc, k) => {
+          const [rd, wl] = pathDistance(sc, nearSide[k], x, y);
+          side = Math.min(side, rd);
+          wall = Math.min(wall, wl);
+        });
+        out[o] = road;
+        out[o + 1] = side;
+        out[o + 2] = wall;
+      };
+      if (Math.min(main.edge, ...sides.map((s) => s.edge)) - r > REMOTE) {
+        // Shared corners, so neighbouring blocks meet without a step.
+        for (let c = 0; c < 4; c++) at(x0 + (bx + (c & 1) * BLOCK) * cell, y0 + (by + (c >> 1) * BLOCK) * cell, corners, c * 3);
+        for (let iy = by; iy < Math.min(h, by + BLOCK); iy++)
+          for (let ix = bx; ix < Math.min(w, bx + BLOCK); ix++) {
+            const u = (ix - bx) / BLOCK;
+            const v = (iy - by) / BLOCK;
+            for (let c = 0; c < 3; c++)
+              data[(iy * w + ix) * 3 + c] = (corners[c] * (1 - u) + corners[c + 3] * u) * (1 - v) + (corners[c + 6] * (1 - u) + corners[c + 9] * u) * v;
+          }
+        continue;
+      }
       for (let iy = by; iy < Math.min(h, by + BLOCK); iy++)
-        for (let ix = bx; ix < Math.min(w, bx + BLOCK); ix++) {
-          const x = x0 + ix * cell;
-          const y = y0 + iy * cell;
-          const [road, mainWall] = pathDistance(t, near, x, y);
-          let side = FAR;
-          let wall = mainWall;
-          t.shortcuts.forEach((sc, k) => {
-            const [rd, wl] = pathDistance(sc, nearSide[k], x, y);
-            side = Math.min(side, rd);
-            wall = Math.min(wall, wl);
-          });
-          const o = (iy * w + ix) * 3;
-          data[o] = road;
-          data[o + 1] = side;
-          data[o + 2] = wall;
-        }
+        for (let ix = bx; ix < Math.min(w, bx + BLOCK); ix++) at(x0 + ix * cell, y0 + iy * cell, data, (iy * w + ix) * 3);
     }
   return { x0, y0, cell, w, h, data };
 }

@@ -375,6 +375,9 @@ function locate(world: World, r: Racer): void {
   r.nearest = nearestSample(t, r.state.x, r.state.y, r.nearest);
 }
 
+/** Catch-up help goes by the gap in laps. On a very long lap it goes by this many metres instead, or it would hardly be felt. */
+const CATCH_UP_LENGTH = 2600;
+
 /** Progress in metres along the race (for ranking and catch-up). */
 export function raceProgress(world: World, r: Racer): number {
   const t = world.track;
@@ -386,6 +389,16 @@ export function raceProgress(world: World, r: Racer): number {
   // Each passed gate is worth one sector; within a sector, closer to the next gate is better.
   const sector = t.length / t.gates.length;
   return r.gatesPassed * sector - toGate;
+}
+
+/** Metres a car has driven since the start line, negative on the grid. Even across the line, unlike gate counting. */
+export function driven(w: World, r: Racer): number {
+  const t = w.track;
+  let s = t.s[r.nearest];
+  // The next gate tells which side of the line it is on.
+  if (r.nextGate === 0 && s < t.length / 2) s += t.length;
+  if (r.nextGate === 1 && s > t.length / 2) s -= t.length;
+  return (r.lap === 0 ? -t.length : (r.lap - 1) * t.length) + s;
 }
 
 function updateRanking(world: World): void {
@@ -477,7 +490,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
 
     r.speedMul = 1;
     if (r.ai && !r.isPlayer && humanProgress !== null && world.rubberBand > 0) {
-      const gap = (humanProgress - raceProgress(world, r)) / t.length;
+      const gap = (humanProgress - raceProgress(world, r)) / Math.min(t.length, CATCH_UP_LENGTH);
       r.speedMul = 1 + clamp(gap * 0.35, -0.06, 0.08) * world.rubberBand;
     }
 

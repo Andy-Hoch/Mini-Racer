@@ -1,13 +1,10 @@
-import { createOnlineWorld, NO_TUNING, stepCommands, TICK_RATE, type CarTuning, type Command, type Track, type World } from "@mini-racer/sim";
+import { afterWinnerTicks, createOnlineWorld, NO_TUNING, stepCommands, type CarTuning, type Command, type Track, type World } from "@mini-racer/sim";
 
 /** Same car for both, only the paint tells them apart. */
 export const DUEL_SIDES = [
   { name: "Links", color: 0xe8452c },
   { name: "Rechts", color: 0x2d6cdf },
 ] as const;
-
-/** Ticks the slower driver has left once the winner is through (as online). */
-const AFTER_WINNER_TICKS = 60 * TICK_RATE;
 
 export interface DuelSetup {
   trackId: string;
@@ -42,6 +39,6 @@ export class Duel {
     const w = this.world;
     stepCommands(w, { [this.players[0]]: left, [this.players[1]]: right });
     if (this.winnerTick < 0 && w.finishOrder.length) this.winnerTick = w.tick;
-    this.ended = w.phase === "done" || (this.winnerTick >= 0 && w.tick - this.winnerTick >= AFTER_WINNER_TICKS);
+    this.ended = w.phase === "done" || (this.winnerTick >= 0 && w.tick - this.winnerTick >= afterWinnerTicks(w.track));
   }
 }

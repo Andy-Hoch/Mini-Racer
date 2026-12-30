@@ -28,8 +28,8 @@ const speed = (r: Racer) => Math.hypot(r.state.vx, r.state.vy);
 /** The tracks with a pit lane. */
 const PITS = TRACKS.filter((d) => d.shortcuts?.some((s) => s.pit));
 
-it("Monaco and Beach-City have a pit lane", () => {
-  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity"]);
+it("Monaco, Beach-City and Eifel Grand Prix have a pit lane", () => {
+  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity", "eifelgp"]);
 });
 
 describe.each(PITS.map((def) => ({ name: def.name, def })))("$name", ({ def }) => {

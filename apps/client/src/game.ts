@@ -325,6 +325,8 @@ export class Game {
       riviera: { sky: 0xe6f3ff, floor: 0xa8977c, hemi: 1.75, sun: 0xfff0d2, sunI: 2.9, exp: 1.0 },
       beach: { sky: 0xe4f4ff, floor: 0xcdb98a, hemi: 1.6, sun: 0xfff3dc, sunI: 2.8, exp: 0.98 },
       eifel: { sky: 0xe8f1f6, floor: 0x3f5a30, hemi: 1.65, sun: 0xfff0d8, sunI: 2.5, exp: 1.02 },
+      kurpfalz: { sky: 0xeaf5ff, floor: 0x4f6538, hemi: 1.6, sun: 0xfff2da, sunI: 2.75, exp: 1.02 },
+      sachsen: { sky: 0xe9f4fb, floor: 0x52703a, hemi: 1.65, sun: 0xfff1d6, sunI: 2.65, exp: 1.02 },
       cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
     }[mode];
     this.hemi.color.setHex(L.sky);

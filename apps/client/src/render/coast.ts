@@ -1,6 +1,6 @@
 import type { Track } from "@mini-racer/sim";
 import * as beach from "./beachLayout";
-import * as eifel from "./eifelLayout";
+import * as circuit from "./circuitLayout";
 import * as monaco from "./monacoLayout";
 import type { Circle, Land } from "./plots";
 
@@ -22,7 +22,7 @@ const COASTS: Record<string, Coast> = {
 
 /** Circles around everything built beside a track, at the coast or inland. */
 export function builtOn(t: Track): Circle[] {
-  return COASTS[t.def.id]?.built(t) ?? eifel.builtCircles(t);
+  return COASTS[t.def.id]?.built(t) ?? circuit.builtCircles(t);
 }
 
 /** The coast a track lies at, or null inland. */

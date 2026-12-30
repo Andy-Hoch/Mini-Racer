@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EXTREME_LENGTH, type Track } from "@mini-racer/sim";
+import { isVast, type Track } from "@mini-racer/sim";
 
 /**
  * Sim space is 2D with y pointing north. Three.js is y-up, so sim (x, y)
@@ -33,7 +33,7 @@ const REGION = 240;
  * in one piece: fewer meshes are worth more there.
  */
 export function regions<T>(t: Track, items: T[], at: (item: T) => { x: number; y: number }): T[][] {
-  if (t.length < EXTREME_LENGTH) return items.length ? [items] : [];
+  if (!isVast(t)) return items.length ? [items] : [];
   const out = new Map<string, T[]>();
   for (const item of items) {
     const { x, y } = at(item);

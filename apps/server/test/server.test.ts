@@ -196,7 +196,7 @@ describe("Premium-Strecke", () => {
     expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(200);
   });
 
-  it.each(["monaco", "beachcity", "eifelgp"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
+  it.each(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: wertet eine Runde, die durch die Boxengasse geht", async (trackId) => {
     const { id: user } = await p.join();
     db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
     const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId })).body;

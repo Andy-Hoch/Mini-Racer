@@ -2789,6 +2789,11 @@ html.touch .hud.half .hud-view span {
   text-transform: uppercase;
 }
 
+/* Typed while streaming. Not a password field: the browser would offer to save it. */
+.code-input.secret {
+  -webkit-text-security: disc;
+}
+
 .public-lobbies,
 .members {
   display: grid;
@@ -3017,14 +3022,16 @@ html.tv.idle * {
   cursor: none;
 }
 
-.tv-full {
+.tv-tools {
   position: fixed;
   right: 16px;
   bottom: 16px;
+  display: flex;
+  gap: 8px;
   transition: opacity 0.3s;
 }
 
-html.idle .tv-full:not(:focus-visible) {
+html.idle .tv-tools:not(:has(:focus-visible)) {
   opacity: 0;
 }
 
@@ -3283,7 +3290,7 @@ html.idle .tv-full:not(:focus-visible) {
 
 @media (prefers-reduced-motion: reduce) {
   .tv-caption,
-  .tv-full {
+  .tv-tools {
     transition: none;
   }
 }

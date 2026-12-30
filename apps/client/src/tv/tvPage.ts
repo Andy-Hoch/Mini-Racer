@@ -9,6 +9,7 @@ import { button, dialog, form, notice } from "../ui/dialog";
 import { el, esc, hex } from "../ui/format";
 import { podium, standings } from "../ui/screens";
 import { TvShow } from "./show";
+import { isStream, tvPath } from "./stream";
 import { TvHud } from "./tvHud";
 
 /** The results stay this long, then the code is back for whoever wants to join. */
@@ -20,6 +21,8 @@ const CEREMONY_MS = 60_000;
 /** A TV runs unattended: after an update it reloads by itself, but not over and over. */
 const RELOADED = "mini-racer.tv-reloaded";
 const RELOAD_PAUSE_MS = 60_000;
+/** While streaming the code is not in the address; this brings the TV back after a reload. */
+const STREAM_CODE = "mini-racer.tv-code";
 
 /** The TV mode: a screen without a driver that follows a lobby from race to race. */
 export class TvPage {
@@ -33,6 +36,13 @@ export class TvPage {
   private timer = 0;
   private clock = new CupClock();
   private wantsNew = false;
+  /** The picture goes out to strangers: never show the code. */
+  private stream = isStream(location.search);
+  private hideCode = button("Code verbergen", "small", () => {
+    this.setStream(true);
+    if (this.pageKind === "lobby") this.openLobby();
+  });
+  private copyLink = button("Einladungslink kopieren", "small", () => void this.copyInvitation());
 
   constructor(
     private ui: HTMLElement,
@@ -40,6 +50,7 @@ export class TvPage {
     private code: string | null,
   ) {
     document.documentElement.classList.add("tv");
+    if (this.stream) this.code ??= sessionStorage.getItem(STREAM_CODE);
     this.socket = new Socket("/tv");
     this.socket.onMessage = (m) => this.take(m);
     this.socket.onFrame = (b) => this.show?.race.receive(b);
@@ -52,8 +63,34 @@ export class TvPage {
     game.onShow = (show) => this.drawn(show);
     game.startTvAttract();
     this.addTools();
+    this.saveAddress();
     stayAwake();
-    if (!code) this.openStart();
+    if (!this.code) this.openStart();
+  }
+
+  private setStream(on: boolean): void {
+    this.stream = on;
+    this.saveAddress();
+  }
+
+  /** Keeps what a reload needs to come back to the same lobby, and the tools that go with it. */
+  private saveAddress(): void {
+    const { code, stream } = this;
+    history.replaceState(null, "", tvPath(code, stream));
+    if (stream && code) sessionStorage.setItem(STREAM_CODE, code);
+    else sessionStorage.removeItem(STREAM_CODE);
+    this.hideCode.classList.toggle("hidden", stream || !code);
+    this.copyLink.classList.toggle("hidden", !stream || !code);
+  }
+
+  /** The way to invite somebody while streaming. The link itself must not appear, not even if this fails. */
+  private async copyInvitation(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}/l/${this.code}`);
+      notice(this.ui, "Einladungslink kopiert. Schick ihn nur deinen Freunden.");
+    } catch {
+      notice(this.ui, "Kopieren geht in diesem Browser nicht. Lade Freunde von einem Gerät ein, das nicht im Stream zu sehen ist.", 8000);
+    }
   }
 
   private take(m: ServerMessage): void {
@@ -63,7 +100,7 @@ export class TvPage {
         this.clock.set(m.lobby.cup);
         this.code = m.lobby.code;
         this.wantsNew = false;
-        history.replaceState(null, "", `/tv/${m.lobby.code}`);
+        this.saveAddress();
         // The next one is being planned: enough celebrated.
         if (this.page?.dataset.ceremony && m.lobby.cup?.phase !== "over" && !m.lobby.racing) {
           this.clearPage();
@@ -87,7 +124,7 @@ export class TvPage {
         this.wantsNew = false;
         this.lobby = null;
         this.endShow();
-        history.replaceState(null, "", "/tv");
+        this.saveAddress();
         return this.openStart();
       case "bye":
         this.socket.close();
@@ -149,9 +186,21 @@ export class TvPage {
       this.socket.send({ t: "watch", code: clean });
     });
     watch.classList.add("join-form");
-    watch.querySelector("input")!.classList.add("code-input");
+    const input = watch.querySelector("input")!;
+    input.classList.add("code-input");
+    input.classList.toggle("secret", this.stream);
+    const stream = el("label", "check");
+    const streamBox = el("input");
+    streamBox.type = "checkbox";
+    streamBox.checked = this.stream;
+    streamBox.onchange = () => {
+      this.setStream(streamBox.checked);
+      input.classList.toggle("secret", streamBox.checked);
+    };
+    stream.append(streamBox, el("span", "", "Streaming-Modus: Der Code wird nirgends angezeigt"));
     d.panel.append(
       el("p", "hint", "Dieser Bildschirm zeigt das Online-Rennen deiner Freunde. Gefahren wird auf den anderen Geräten."),
+      stream,
       open,
       watch,
       button("Zum Spiel", "", () => location.assign("/")),
@@ -163,18 +212,14 @@ export class TvPage {
 
   private openLobby(): void {
     const lobby = this.lobby!;
-    if (this.pageKind !== "lobby" || this.page?.dataset.code !== lobby.code) {
+    // While streaming there is no code on the page, so nothing about it changes with the code.
+    const shown = this.stream ? "" : lobby.code;
+    if (this.pageKind !== "lobby" || this.page?.dataset.code !== shown) {
       this.clearPage();
       this.page = el("div", "screen tv-lobby");
-      this.page.dataset.code = lobby.code;
-      const link = `${location.origin}/l/${lobby.code}`;
-      const invite = el("div", "panel tv-invite");
-      const qr = el("div", "tv-qr");
-      qr.setAttribute("role", "img");
-      qr.setAttribute("aria-label", `QR-Code: ${link}`);
-      invite.append(el("h2", "", "Fahr mit!"), qr, el("div", "invite-code", lobby.code), el("p", "hint", `Code scannen oder <b>${esc(location.host)}</b> öffnen, „Online“ wählen und den Code eingeben.`));
-      void import("uqr").then(({ renderSVG }) => (qr.innerHTML = renderSVG(link, { border: 2 })));
-      this.page.append(invite, el("div", "panel tv-drivers"));
+      this.page.dataset.code = shown;
+      if (shown) this.page.append(this.invitation(shown));
+      this.page.append(el("div", "panel tv-drivers"));
       this.ui.append(this.page);
       this.pageKind = "lobby";
     }
@@ -204,6 +249,18 @@ export class TvPage {
         .join("") +
       `</div><p class="hint" role="status">${status}</p><p class="hint">${lobby.members.length}/${LOBBY_SIZE} Fahrer</p>`;
     if (cup) panel.querySelector("h2")!.after(cupTracks(cup));
+  }
+
+  /** The code to scan or to type. */
+  private invitation(code: string): HTMLElement {
+    const link = `${location.origin}/l/${code}`;
+    const invite = el("div", "panel tv-invite");
+    const qr = el("div", "tv-qr");
+    qr.setAttribute("role", "img");
+    qr.setAttribute("aria-label", `QR-Code: ${link}`);
+    invite.append(el("h2", "", "Fahr mit!"), qr, el("div", "invite-code", code), el("p", "hint", `Code scannen oder <b>${esc(location.host)}</b> öffnen, „Online“ wählen und den Code eingeben.`));
+    void import("uqr").then(({ renderSVG }) => (qr.innerHTML = renderSVG(link, { border: 2 })));
+    return invite;
   }
 
   private openResults(result: Standing[]): void {
@@ -251,12 +308,14 @@ export class TvPage {
   // ---------- The screen itself ----------
 
   private addTools(): void {
-    const full = button("Vollbild", "small tv-full", () => void document.documentElement.requestFullscreen().catch(() => undefined));
+    const full = button("Vollbild", "small", () => void document.documentElement.requestFullscreen().catch(() => undefined));
     const check = () => full.classList.toggle("hidden", !document.fullscreenEnabled || document.fullscreenElement !== null);
     document.addEventListener("fullscreenchange", check);
     check();
-    document.body.append(full);
-    // Nobody needs the pointer or the button while watching.
+    const tools = el("div", "tv-tools");
+    tools.append(this.hideCode, this.copyLink, full);
+    document.body.append(tools);
+    // Nobody needs the pointer or the buttons while watching.
     let idle = 0;
     const wake = () => {
       document.documentElement.classList.remove("idle");

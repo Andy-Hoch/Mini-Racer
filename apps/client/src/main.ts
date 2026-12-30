@@ -6,10 +6,10 @@ import { Game, type RaceSettings } from "./game";
 import { cleanCode } from "@mini-racer/protocol";
 import { Online } from "./online";
 import { isOnline, onConnection, ServerError } from "./net/api";
-import { connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf, unlock } from "./profile";
+import { adoptOldSave, connect, getProfile, isOutdated, isSignedIn, setProfile, tuningOf, unlock } from "./profile";
 import { getRecord, loadGhost } from "./records";
 import { finishRun, sendPending, startRun, type Run } from "./runs";
-import { dropOldSaves } from "./storage";
+import { dropOldRecords } from "./storage";
 import { TvPage } from "./tv/tvPage";
 import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
@@ -267,7 +267,12 @@ async function redeem(): Promise<void> {
   }
   // Not for the next screenshot or bookmark.
   history.replaceState(null, "", location.pathname);
-  await new Promise<void>((resolve) => {
+  await tell(title, text);
+}
+
+/** A message with one button. Done when it is closed. */
+function tell(title: string, text: string): Promise<void> {
+  return new Promise((resolve) => {
     const close = () => {
       d.close();
       resolve();
@@ -275,6 +280,12 @@ async function redeem(): Promise<void> {
     const d = dialog(ui, title, close);
     d.panel.append(el("p", "hint", text), button("Weiter", "primary", close));
   });
+}
+
+/** What waits for the server to know the player: a save from before there was one, then an unlock link. */
+async function collect(): Promise<void> {
+  if (await adoptOldSave()) await tell("Alter Spielstand übernommen", "Deine Autos und Tuning-Teile von früher sind wieder da. Du findest sie in der Werkstatt.");
+  await redeem();
 }
 
 /** Finds out who is playing: known browser, new guest, or offline with the last known state. */
@@ -297,11 +308,11 @@ async function enter(): Promise<void> {
     const code = invitation;
     invitation = null;
     // The lobby would cover the message.
-    await redeem();
+    await collect();
     goOnline(code);
   } else {
     showMenuOnly();
-    void redeem();
+    void collect();
   }
 }
 
@@ -314,14 +325,14 @@ setInterval(() => {
   connect().then((known) => {
     if (known) {
       void sendPending();
-      void redeem();
+      void collect();
     } else if (closeMenu) void enter();
   }, () => undefined);
 }, 8000);
 
 if (tv) new TvPage(ui, game, cleanCode(tv[1]));
 else {
-  dropOldSaves();
+  dropOldRecords();
   game.startAttract();
   void enter();
 }

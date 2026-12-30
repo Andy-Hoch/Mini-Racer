@@ -169,6 +169,11 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           garage.unlock(req.userId, found);
           return profile(req.userId);
         });
+        // Progress from before there was a server, sent by the browser that still has it.
+        own.post<Body>("/me/old-save", limit(20, "1 hour"), async (req) => {
+          garage.adopt(req.userId, req.body ?? {});
+          return profile(req.userId);
+        });
         own.post<Body & { Params: { car: string } }>("/cars/:car/workshop", async (req) => {
           garage.workshop(req.userId, req.params.car, req.body?.tuning, req.body?.paint);
           return profile(req.userId);

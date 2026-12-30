@@ -1,4 +1,4 @@
-import type { Me, Preferences, Profile, RecoveredAccount, SecuredAccount, SignedIn } from "@mini-racer/protocol";
+import type { Me, OldSave, Preferences, Profile, RecoveredAccount, SecuredAccount, SignedIn } from "@mini-racer/protocol";
 import {
   BADGES,
   CARS,
@@ -16,7 +16,7 @@ import {
 import { api, OfflineError, ServerError } from "./net/api";
 import { setToken } from "./net/token";
 import { getPrefs, onPrefsChange, setPrefs } from "./prefs";
-import { readStored, writeStored } from "./storage";
+import { OLD_SAVE_KEY, readStored, writeStored } from "./storage";
 
 /**
  * The player's progress. It lives on the server; this is the copy the menus
@@ -199,6 +199,32 @@ export async function unlock(key: string): Promise<string[]> {
     ...TRACKS.filter((t) => next.tracks.includes(t.id) && !had.includes(t.id)),
     ...CARS.filter((c) => next.owned.includes(c.id) && !owned.includes(c.id)),
   ].map((x) => x.name);
+}
+
+let adopting = false;
+/**
+ * Moves cars and tuning from a save of the time before the server into the account. Returns whether
+ * that brought anything. The save goes only once the server has given its final answer; until then
+ * (offline, server not updated yet) it stays for the next try.
+ */
+export async function adoptOldSave(): Promise<boolean> {
+  if (adopting || !signedIn) return false;
+  const save = readStored<OldSave>(OLD_SAVE_KEY);
+  if (!save) return false;
+  adopting = true;
+  try {
+    const before = profile;
+    const next = await api<Profile>("POST", "/me/old-save", { owned: save.owned, tuning: save.tuning, paint: save.paint });
+    writeStored(OLD_SAVE_KEY, null);
+    setProfile(next);
+    return [next.owned, next.maxTuning].some((v, i) => JSON.stringify(v) !== JSON.stringify([before.owned, before.maxTuning][i]));
+  } catch (e) {
+    // This account already took one over.
+    if (e instanceof ServerError && e.code === "conflict") writeStored(OLD_SAVE_KEY, null);
+    return false;
+  } finally {
+    adopting = false;
+  }
 }
 
 /** What the workshop changes cost in total: levels in `target` not paid for yet plus an optional new paint. */

@@ -65,6 +65,14 @@ export interface Profile {
   preferences: Preferences;
 }
 
+/** What is taken over from a save of the time when progress lived in the browser. Nobody checked it: any field may be anything. */
+export interface OldSave {
+  owned?: unknown;
+  /** Levels bought, by car. */
+  tuning?: unknown;
+  paint?: unknown;
+}
+
 /** Everything the client needs at start. */
 export interface Me {
   profile: Profile;

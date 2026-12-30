@@ -167,7 +167,7 @@ describe("Werkstatt", () => {
       old.exec("INSERT INTO records VALUES (1, 'kueche@4', 'flitzer', 12.345678901234567, '{}', 7)");
       old.close();
       const migrated = openDb(path);
-      expect(new Accounts(migrated).profile(1)).toMatchObject({ name: "Tina", coins: 321, xp: 4000, tracks: ["monaco"], trophies: [0, 0, 0], records: { "kueche@4:flitzer": 12.345678901234567 } });
+      expect(new Accounts(migrated).profile(1)).toMatchObject({ name: "Tina", coins: 321, xp: 4000, tracks: ["monaco"], trophies: [0, 0, 0], records: { "kueche:flitzer": 12.345678901234567 } });
       migrated.close();
       // The way back: a copy an older server can still open. Starting again does not touch it.
       openDb(path).close();
@@ -263,7 +263,7 @@ describe("Premium-Strecke", () => {
     pass((log.length / 60) * 1000);
     const done = await p.call("POST", `/runs/${id}/finish`, { log: log.encode() });
     expect(done.body.result.lapTimes).toEqual(run.player.lapTimes);
-    expect(done.body.profile.records[`${trackId}@1:flitzer`]).toBe(run.player.bestLap);
+    expect(done.body.profile.records[`${trackId}:flitzer`]).toBe(run.player.bestLap);
   });
 
   it("ist an Weihnachten für alle offen, danach wieder zu", async () => {
@@ -330,7 +330,7 @@ describe("Rennen", () => {
     expect(done.profile.coins).toBe(START_COINS + done.result.reward.total);
     expect(done.profile.xp).toBe(done.result.xp);
     const key = trackKey(TRACKS[0]);
-    expect(done.profile.records[`${key}:flitzer`]).toBe(run.player.bestLap);
+    expect(done.profile.records[`${TRACKS[0].id}:flitzer`]).toBe(run.player.bestLap);
     expect((await p.call("GET", `/ghosts/${encodeURIComponent(key)}/flitzer`)).body.lapTime).toBe(run.player.bestLap);
 
     const again = (await p.call("POST", `/runs/${id}/finish`, { log })).body;
@@ -394,5 +394,39 @@ describe("Bestenliste", () => {
     expect((await p.call("GET", `${url}?car=flitzer`)).body.entries[0]).toMatchObject({ name: "F0", rank: 1 });
     expect((await p.call("GET", `${url}?car=rakete`)).body).toMatchObject({ entries: [{ name: "F3" }], me: null });
     expect((await p.call("GET", `/ghosts/${encodeURIComponent(track)}/flitzer?user=${drivers[0]}`)).body).toEqual({ von: drivers[0] });
+  });
+
+  it("Zeiten von früheren Fassungen einer Strecke zählen genauso", async () => {
+    const [{ id: track }, other] = TRACKS;
+    const put = db.prepare("INSERT INTO records (user_id, track, car, time, ghost, at) VALUES (?, ?, 'flitzer', ?, ?, ?)");
+    const { id: rival } = await new Player(app).join("Otto");
+    const { id } = await p.join();
+    put.run(rival, `${track}@4`, 20, "{}", 1);
+    // My fastest lap is from before two rebuilds, driven when keys had no version yet.
+    put.run(id, track, 5, '{"alt":1}', 2);
+    put.run(id, `${track}@3`, 21, "{}", 3);
+    put.run(id, `${track}@4`, 30, "{}", 4);
+    // Another track whose name begins the same way.
+    put.run(id, `${track}2@4`, 1, "{}", 5);
+    put.run(id, `${other.id}@3`, 40, "{}", 6);
+
+    const { profile } = (await p.call("GET", "/me")).body;
+    expect(profile.records[`${track}:flitzer`]).toBe(5);
+    expect(profile.records[`${other.id}:flitzer`]).toBe(40);
+    for (const key of [track, trackKey(TRACKS[0])]) {
+      const board = (await p.call("GET", `/leaderboards/${encodeURIComponent(key)}`)).body;
+      expect(board.entries.map((e: { userId: number; time: number }) => [e.userId, e.time])).toEqual([[id, 5], [rival, 20]]);
+      expect((await p.call("GET", `/ghosts/${encodeURIComponent(key)}/flitzer`)).body).toEqual({ alt: 1 });
+    }
+    expect(profile.badges.streckenkoenig).toBe(1);
+
+    // A slower lap today is no new record, and takes nothing away.
+    const { id: run, setup } = (await p.call("POST", "/runs", RACE)).body;
+    const { log, ticks } = driveRun(setup, 1);
+    pass((ticks / 60) * 1000);
+    const done = (await p.call("POST", `/runs/${run}/finish`, { log })).body;
+    expect(done.result.newRecord).toBe(false);
+    expect(done.profile.records[`${track}:flitzer`]).toBe(5);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM records WHERE user_id = ?").get(id)).toEqual({ n: 5 });
   });
 });

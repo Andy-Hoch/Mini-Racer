@@ -140,7 +140,7 @@ Statt eines einzelnen Rennens kann der Host in der Lobby einen **Grand Prix** w�
 
 ### Pokale und Abzeichen
 
-Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde. Dort steht je Strecke die schnellste Runde mit Platz, darunter alle weiteren aus der Datenbank: mit anderen Autos und von früheren Fassungen der Strecke. Letztere zählen nicht für Platz und Abzeichen, weil der Verlauf ein anderer war. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
+Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde. Dort steht je Strecke die schnellste Runde mit Platz, darunter alle weiteren aus der Datenbank. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
 
 | Abzeichen | Wofür |
 |---|---|
@@ -273,7 +273,7 @@ Jede Strecke hat ihre eigene Signatur, wechselnde Breiten und Hindernisse, die z
 | Deutschlandring (Premium) | schnell, mit Stadion und Wald | der heutige Hockenheimring in halber Größe, 2,2 km: Parabolika, Spitzkehre, Motodrom mit Tribünen auf beiden Seiten, Boxengasse mit Tempo 80. Geradeaus in den Wald geht es auf den alten Kurs bis zur Ostkurve, 1,2 km länger und je nach Auto 26 bis 41 Sekunden langsamer |
 | Karl-May-Ring (Premium) | schmal, kurvig, fast immer links herum | der Sachsenring in drei Fünfteln seiner Größe, 2,2 km: enge erste Kurve, Omega, blinde Kuppen, Bergab-Gerade, die Boxengasse mit Tempo 80 liegt links |
 
-Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). `cutCorners` schrägt dort die Bande an den Gabelungen ab, damit sie nicht über die Klötze hinausragt. Wird eine Strecke umgebaut, setzt eine höhere `version` die Rekorde zurück.
+Strecken liegen als Daten in `packages/sim/src/data/tracks/`. Jeder Kontrollpunkt kann eigene Breite und eigenen Bandenabstand haben (`[x, y, halbeBreite, runoff]`). Dazu kommen Inseln (`island: true`), Dächer (Requisiten in `PROP_ROOFS`) und Abkürzungen (`shortcuts`). `cutCorners` schrägt dort die Bande an den Gabelungen ab, damit sie nicht über die Klötze hinausragt. Wird eine Strecke umgebaut, bekommt sie eine höhere `version`. Rekorde von früheren Fassungen zählen überall weiter: im HUD, in der Bestenliste, für Platz und Abzeichen. Auch ihre Geister fahren mit.
 
 Das Menü teilt die Strecken nach Länge ein: kurz, mittel (ab 520 m), lang (ab 700 m), extrem lang (ab 4.000 m, `EXTREME_LENGTH`). Mit `laps` bekommt eine Strecke eine eigene Rundenzahl. Ein Rennen bringt trotzdem überall gleich viele Münzen und EP (`lapWorth` in `raceSetup.ts`). Damit extrem lange Strecken schnell laden und flüssig laufen, stehen Bäume nur nahe der Bande (`scatter.band`), und Banden, Zäune und Bäume werden in Abschnitten gezeichnet (`regions` in `util.ts`).
 

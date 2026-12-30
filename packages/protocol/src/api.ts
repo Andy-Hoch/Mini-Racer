@@ -56,7 +56,7 @@ export interface Profile {
   /** Highest level paid for, by car. Anything up to it can be fitted for free. */
   maxTuning: Record<string, CarTuning>;
   paint: Record<string, number>;
-  /** Best lap in seconds by "track:car" (see recordKey). */
+  /** Best lap in seconds by "track:car", on whatever layout of the track. */
   records: Record<string, number>;
   /** Grands prix finished first, second and third. */
   trophies: [number, number, number];
@@ -128,15 +128,13 @@ export interface TrackRecord {
   drivers: number;
 }
 
-/** Any other record of the player: with a slower car, or on an earlier layout of the track. */
+/** Any other record of the player: with another car, or on another layout of the track. */
 export interface OtherRecord {
   /** May be a track or a car the game no longer has. */
   trackId: string;
   car: string;
   time: number;
   at: number;
-  /** Driven before the track was rebuilt: it says nothing about the track of today. */
-  old: boolean;
 }
 
 export interface BadgeState {

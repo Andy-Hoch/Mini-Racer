@@ -134,7 +134,7 @@ export interface TrackDef {
   id: string;
   name: string;
   description: string;
-  /** Bump when the layout changes: old records and ghosts no longer count. */
+  /** Bump when the layout changes. Records on earlier layouts stay valid; this only notes which one they were driven on. */
   version?: number;
   /** Laps of a race (default: RACE_LAPS). A race pays the same whatever their number. */
   laps?: number;
@@ -1167,9 +1167,14 @@ export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
   return (sc.from + Math.round(Math.max(0, Math.min(1, u / (sc.exit?.u ?? 1))) * span)) % t.count;
 }
 
-/** Track id plus layout version: a rebuilt track starts with fresh records. */
+/** Track id plus layout version, as stored with a record. Records of all versions count alike. */
 export function trackKey(def: Pick<TrackDef, "id" | "version">): string {
   return def.version ? `${def.id}@${def.version}` : def.id;
+}
+
+/** The track a stored key belongs to, whatever its version. */
+export function trackOfKey(key: string): string {
+  return key.split("@")[0];
 }
 
 /** Whether a grand prix race here has a fuel stop. */

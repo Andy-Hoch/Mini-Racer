@@ -1,6 +1,7 @@
 import type { Awards, BadgeState, OtherRecord, TrackRecord, Trophy } from "@mini-racer/protocol";
-import { BADGES, trackKey, TRACKS, TUNING_PARTS, type BadgeId, type CarTuning } from "@mini-racer/sim";
+import { BADGES, trackOfKey, TRACKS, TUNING_PARTS, type BadgeId, type CarTuning } from "@mini-racer/sim";
 import type { Db } from "./db";
+import { onTrack } from "./records";
 
 /** How far a driver is: the number that counts, and when it reached 1, 2, 3 ... as far as that is known. */
 interface Progress {
@@ -9,29 +10,27 @@ interface Progress {
   when: (goal: number) => number | undefined;
 }
 
-/** Own best lap on each track, and how it compares. Laps on earlier layouts of a track do not count. */
+/** Own best lap on each track, and how it compares. A lap counts whatever the layout was when it was driven. */
 function trackRecords(db: Db, userId: number): TrackRecord[] {
-  const best = db.prepare("SELECT car, time, at FROM records WHERE user_id = ? AND track = ? ORDER BY time LIMIT 1");
+  const best = db.prepare(`SELECT car, time, at FROM records WHERE user_id = ?1 AND ${onTrack(2)} ORDER BY time, at LIMIT 1`);
   const field = db.prepare(
     `SELECT COUNT(*) AS drivers, COALESCE(SUM(time < ?2 OR (time = ?2 AND at < ?3)), 0) + 1 AS rank
-     FROM (SELECT MIN(time) AS time, at FROM records WHERE track = ?1 GROUP BY user_id)`,
+     FROM (SELECT MIN(time) AS time, at FROM records WHERE ${onTrack(1)} GROUP BY user_id)`,
   );
-  return TRACKS.flatMap((t) => {
-    const key = trackKey(t);
-    const mine = best.get(userId, key) as { car: string; time: number; at: number } | undefined;
+  return TRACKS.flatMap(({ id }) => {
+    const mine = best.get(userId, id) as { car: string; time: number; at: number } | undefined;
     if (!mine) return [];
-    const { drivers, rank } = field.get(key, mine.time, mine.at) as { drivers: number; rank: number };
-    return [{ trackId: t.id, ...mine, rank, drivers }];
+    const { drivers, rank } = field.get(id, mine.time, mine.at) as { drivers: number; rank: number };
+    return [{ trackId: id, ...mine, rank, drivers }];
   });
 }
 
 /** All records that are not among `best`: nothing in the database stays hidden. */
 function otherRecords(db: Db, userId: number, best: TrackRecord[]): OtherRecord[] {
-  const now = new Map(TRACKS.map((t) => [trackKey(t), t.id]));
   const rows = db.prepare("SELECT track, car, time, at FROM records WHERE user_id = ? ORDER BY time, at").all(userId) as { track: string; car: string; time: number; at: number }[];
-  return rows
-    .map(({ track, ...r }) => ({ trackId: now.get(track) ?? track.split("@")[0], ...r, old: !now.has(track) }))
-    .filter((r) => r.old || !best.some((b) => b.trackId === r.trackId && b.car === r.car));
+  const top = new Set(best.map((b) => b.trackId));
+  // The first one of each of these tracks is its best lap.
+  return rows.map(({ track, ...r }) => ({ trackId: trackOfKey(track), ...r })).filter((r) => !top.delete(r.trackId));
 }
 
 /** Fastest of several; alone on a track there is nobody to beat. */

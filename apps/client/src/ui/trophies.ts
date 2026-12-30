@@ -71,11 +71,11 @@ function cupRow({ place, races, drivers, at }: Trophy): HTMLElement {
 // Old records may be about something the game no longer has.
 const carName = (id: string) => CARS.find((c) => c.id === id)?.name ?? esc(id);
 
-/** One track: the best lap of today, below it all the others. `r` is missing if there are only laps from before a rebuild. */
+/** One track: the best lap, below it all the others. `r` is missing if the game no longer has the track. */
 function recordRow(trackId: string, r: TrackRecord | undefined, others: OtherRecord[]): HTMLElement {
   const track = TRACKS.find((t) => t.id === trackId);
   const first = r !== undefined && r.rank === 1 && r.drivers > 1;
-  const note = r ? `${carName(r.car)}, ${r.drivers === 1 ? "noch ohne Konkurrenz" : `Platz\u00a0${r.rank}\u00a0von\u00a0${r.drivers}`}` : track ? "Seit dem Umbau noch keine Bestzeit" : "Diese Strecke gibt es nicht mehr";
+  const note = r ? `${carName(r.car)}, ${r.drivers === 1 ? "noch ohne Konkurrenz" : `Platz\u00a0${r.rank}\u00a0von\u00a0${r.drivers}`}` : "Diese Strecke gibt es nicht mehr";
   const row = el(
     "li",
     `record${first ? " first" : ""}`,
@@ -84,7 +84,7 @@ function recordRow(trackId: string, r: TrackRecord | undefined, others: OtherRec
   );
   if (track) row.querySelector("img")!.src = trackPhoto(trackId);
   if (others.length)
-    row.append(el("ul", "record-more", others.map((o) => `<li>${carName(o.car)}${o.old ? ' <em title="Gefahren, bevor die Strecke umgebaut wurde">frühere Strecke</em>' : ""}<b>${formatTime(o.time)}</b></li>`).join("")));
+    row.append(el("ul", "record-more", others.map((o) => `<li>${carName(o.car)}<b>${formatTime(o.time)}</b></li>`).join("")));
   return row;
 }
 
@@ -152,8 +152,7 @@ export function showTrophies(root: HTMLElement, open?: BadgeId): void {
     const ids = new Set([...TRACKS.map((t) => t.id), ...others.map((o) => o.trackId)]);
     for (const id of ids) {
       const best = mine.find((r) => r.trackId === id);
-      // Today's track first, then the laps from before.
-      const more = others.filter((o) => o.trackId === id).sort((a, b) => Number(a.old) - Number(b.old));
+      const more = others.filter((o) => o.trackId === id);
       if (best || more.length) list.append(recordRow(id, best, more));
     }
     const missing = TRACKS.filter((t) => !mine.some((r) => r.trackId === t.id)).map((t) => t.name);

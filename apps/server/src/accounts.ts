@@ -209,11 +209,13 @@ export class Accounts {
     this.db.prepare("UPDATE users SET preferences = ? WHERE id = ?").run(JSON.stringify({ prefs: flat(p.prefs), settings: flat(p.settings) }), userId);
   }
 
-  /** Forgets old sessions, old runs and guests who never drove. */
+  /** Forgets old sessions, old runs and guests who never drove. A best lap counts even without EP: given up races bring none. */
   cleanUp(): void {
     const now = Date.now();
     this.db.prepare("DELETE FROM sessions WHERE seen_at < ?").run(now - SESSION_DAYS * DAY);
     this.db.prepare("DELETE FROM runs WHERE started_at < ?").run(now - 7 * DAY);
-    this.db.prepare("DELETE FROM users WHERE username IS NULL AND xp = 0 AND seen_at < ?").run(now - EMPTY_GUEST_DAYS * DAY);
+    this.db
+      .prepare("DELETE FROM users WHERE username IS NULL AND xp = 0 AND seen_at < ? AND id NOT IN (SELECT user_id FROM records)")
+      .run(now - EMPTY_GUEST_DAYS * DAY);
   }
 }

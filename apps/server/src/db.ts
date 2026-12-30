@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -123,12 +123,22 @@ export function openDb(path: string): Db {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version > MIGRATIONS.length) throw new Error("Die Datenbank ist neuer als dieser Server.");
+  // An older server cannot open the database afterwards, so the way back is a copy from before.
+  if (user_version > 0 && user_version < MIGRATIONS.length && path !== ":memory:") keepCopy(db, `${path}.stand-${user_version}`);
   for (let v = user_version; v < MIGRATIONS.length; v++)
     tx(db, () => {
       db.exec(MIGRATIONS[v]);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     });
   return db;
+}
+
+/** Without a complete copy the update does not go on: this throws, and nothing has been changed. */
+function keepCopy(db: Db, target: string): void {
+  const partial = `${target}.partial`;
+  rmSync(partial, { force: true });
+  db.prepare("VACUUM INTO ?").run(partial);
+  renameSync(partial, target);
 }
 
 /** Runs `fn` in a transaction. Everything in it is synchronous, so nothing can slip in between. */

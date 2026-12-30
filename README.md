@@ -46,6 +46,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 
 - **HTTPS:** Öffentlich gehört das Spiel hinter einen Proxy mit HTTPS, zum Beispiel ONCE. Er muss WebSockets (`/api/ws`) durchlassen und den Host-Namen unverändert weitergeben.
 - **Sicherung:** [pre-backup](deploy/hooks/pre-backup) legt eine saubere Kopie der laufenden Datenbank an, [post-restore](deploy/hooks/post-restore) spielt sie zurück. ONCE ruft beide selbst auf.
+- **Zurück zu einer älteren Version:** Bringt ein Update neue Tabellen mit, legt der Server vorher eine Kopie neben die Datenbank, zum Beispiel `mini-racer.db.stand-4`. Klappt das nicht, startet er nicht und ändert nichts. Eine ältere Version kann die erweiterte Datenbank nicht öffnen. Für den Rückweg den Server anhalten, `mini-racer.db`, `mini-racer.db-wal` und `mini-racer.db-shm` beiseitelegen und die Kopie in `mini-racer.db` umbenennen. Was nach dem Update gefahren wurde, fehlt dann.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|

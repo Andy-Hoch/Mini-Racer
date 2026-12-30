@@ -59,6 +59,12 @@ export interface ShortcutDef {
    * never choose it.
    */
   pit?: { speedLimit: number };
+  /**
+   * Much longer than what it skips: a way round for the fun of it. Computer
+   * drivers never choose it. No checkpoint lies on the stretch it skips, so
+   * the ranking goes by the distance driven instead (see raceProgress).
+   */
+  detour?: boolean;
 }
 
 /** A covered stretch of the main road, between the road points nearest to `from` and `to`. */
@@ -96,7 +102,7 @@ export interface Zone {
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
 export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
-export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen";
 
 export interface TrackTheme {
   grass: number;
@@ -233,6 +239,8 @@ export interface Shortcut extends Path {
   /** Main-loop samples skipped (to − from, wrapped). */
   span: number;
   surface: SurfaceId;
+  /** Detours only: how far along (0..1) it runs into the main road's corridor again, and the main sample there. */
+  exit?: { u: number; sample: number };
 }
 
 /** A continuous piece of barrier (barriers are cut where side roads pass). */
@@ -275,6 +283,11 @@ export const SAMPLE_SPACING = 2;
 
 /** From this length on (metres) a track counts as extremely long. */
 export const EXTREME_LENGTH = 4000;
+
+/** Whether there is so much road, detours included, that drawing and waiting have to allow for it. */
+export function isVast(t: Track): boolean {
+  return t.shortcuts.reduce((sum, sc) => sum + (sc.def.detour ? sc.length : 0), t.length) >= EXTREME_LENGTH;
+}
 
 /**
  * Turns a polygon of corners into control points with round corners of
@@ -720,7 +733,13 @@ export function buildTrack(def: TrackDef): Track {
     ];
     const smp = samplePoints(pts, false);
     const path = makePath(smp.pts, smp.hw, smp.ro, false);
-    return { ...path, def: sd, index, from, to, span: (to - from + count) % count, surface: sd.surface ?? "road" };
+    const out: Shortcut = { ...path, def: sd, index, from, to, span: (to - from + count) % count, surface: sd.surface ?? "road" };
+    if (sd.detour) {
+      let k = path.count - 1;
+      while (k > 0 && insideCorridor(main, path.xs[k], path.ys[k], 0.5)) k--;
+      out.exit = { u: path.s[k] / path.length, sample: closestSample(main, path.xs[k], path.ys[k]) };
+    }
+    return out;
   });
 
   // Barriers: offset lines on both sides, cut open where side roads pass.
@@ -1013,16 +1032,20 @@ function placeProps(t: Track): PlacedProp[] {
         if (cells.get(`${cx}:${cy}`)?.some((o) => dhypot(o.x - x, o.y - y) < ext + propExtent(o.kind, o.scale) + 0.6)) return true;
     return false;
   };
+  const beside: Path[] = [t, ...t.shortcuts.filter((s) => s.def.detour)];
+  const samples = beside.reduce((n, p) => n + p.count, 0);
   let placed = 0;
   let guard = 0;
   while (placed < sc.outside && guard++ < sc.outside * 30) {
     let x: number;
     let y: number;
     if (sc.band) {
-      const i = Math.floor(rng() * t.count);
-      const off = (t.hw[i] + t.ro[i] + sc.margin + rng() * rng() * sc.band) * (rng() < 0.5 ? 1 : -1);
-      x = t.xs[i] + t.nx[i] * off;
-      y = t.ys[i] + t.ny[i] * off;
+      let i = Math.floor(rng() * samples);
+      // Along the main road, then along the detours.
+      const p = beside.find((q) => i < q.count || ((i -= q.count), false))!;
+      const off = (p.hw[i] + p.ro[i] + sc.margin + rng() * rng() * sc.band) * (rng() < 0.5 ? 1 : -1);
+      x = p.xs[i] + p.nx[i] * off;
+      y = p.ys[i] + p.ny[i] * off;
     } else {
       x = t.bounds.minX - pad + rng() * (t.bounds.maxX - t.bounds.minX + pad * 2);
       y = t.bounds.minY - pad + rng() * (t.bounds.maxY - t.bounds.minY + pad * 2);
@@ -1124,7 +1147,9 @@ export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { 
 
 /** Main-loop sample that corresponds to a position `u` along a side road. */
 export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
-  return (sc.from + Math.round(Math.max(0, Math.min(1, u)) * sc.span)) % t.count;
+  // Coming back at an angle, it reaches the main road well before `to`: no jump back there.
+  const span = sc.exit ? (sc.exit.sample - sc.from + t.count) % t.count : sc.span;
+  return (sc.from + Math.round(Math.max(0, Math.min(1, u / (sc.exit?.u ?? 1))) * span)) % t.count;
 }
 
 /** Track id plus layout version: a rebuilt track starts with fresh records. */

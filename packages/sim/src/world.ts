@@ -288,9 +288,18 @@ function rawDraft(world: World, r: Racer): number {
   return best;
 }
 
-/** Puts a car back on the centreline at its nearest point, facing forward. */
+/** Puts a car back on the centreline at its nearest point, facing forward: on a detour that of the detour, not of the main road far away. */
 export function resetRacer(world: World, r: Racer): void {
   const t = world.track;
+  const side = r.shortcut >= 0 && t.shortcuts[r.shortcut].def.detour ? t.shortcuts[r.shortcut] : null;
+  if (side) {
+    const k = projectOnPath(side, r.state.x, r.state.y).i;
+    Object.assign(r.state, { x: side.xs[k], y: side.ys[k], vx: 0, vy: 0, heading: datan2(side.ty[k], side.tx[k]), spin: 0 });
+    r.prev = { x: r.state.x, y: r.state.y, heading: r.state.heading };
+    r.wrongWay = false;
+    r.wrongTime = 0;
+    return;
+  }
   const i = r.nearest;
   // Next to an island instead of on top of it.
   let off = 0;
@@ -382,6 +391,8 @@ const CATCH_UP_LENGTH = 2600;
 export function raceProgress(world: World, r: Racer): number {
   const t = world.track;
   if (r.finished) return Infinity;
+  // Beside a detour the gates are too far apart to go by.
+  if (t.shortcuts.some((s) => s.def.detour)) return driven(world, r);
   const gate = t.gates[r.nextGate];
   let toGate = t.s[gate.sample] - t.s[r.nearest];
   if (toGate < -t.length / 2) toGate += t.length;

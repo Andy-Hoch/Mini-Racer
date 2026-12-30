@@ -1,4 +1,4 @@
-import { corridorClearance, EXTREME_LENGTH, projectOnPath, type PlacedProp, type Track, type Vec2 } from "@mini-racer/sim";
+import { corridorClearance, isVast, projectOnPath, type PlacedProp, type Track, type Vec2 } from "@mini-racer/sim";
 
 /**
  * Where the purely decorative extras go: small flat details in the runoff
@@ -168,7 +168,7 @@ export function planDecor(t: Track, counts: DecorCounts, rng: () => number, moti
     for (let guard = 0; guard < 400; guard++) {
       let x: number;
       let y: number;
-      if (t.length >= EXTREME_LENGTH) {
+      if (isVast(t)) {
         // Beside the road, where somebody comes past.
         const i = Math.floor(rng() * t.count);
         const off = (t.hw[i] + t.ro[i] + 4.5 + sceneR + rng() * 14) * (rng() < 0.5 ? 1 : -1);

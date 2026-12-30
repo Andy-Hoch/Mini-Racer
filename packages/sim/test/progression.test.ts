@@ -71,7 +71,7 @@ describe("track unlocks", () => {
     expect(trackAccess("beachcity", 3999, [])).toBe("locked");
     expect(trackAccess("beachcity", 4000, ["monaco"])).toBe("buyable");
     expect(trackAccess("beachcity", 4000, ["beachcity"])).toBe("open");
-    for (const id of ["eifelgp", "eifelschleife"]) {
+    for (const id of ["eifelgp", "eifelschleife", "deutschlandring", "karlmayring"]) {
       expect(trackPrice(id), id).toBe(trackPrice("monaco"));
       expect(trackAccess(id, 3999, []), id).toBe("locked");
       expect(trackAccess(id, 4000, ["monaco"]), id).toBe("buyable");

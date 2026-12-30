@@ -1,7 +1,7 @@
 import { carById, CARS } from "./data/cars";
 import type { CarTuning } from "./car";
 import { DIFFICULTY_MUL, RACE_FIELD, RACE_LAPS, rivalTuning, uniformTuning, type Difficulty } from "./economy";
-import { EXTREME_LENGTH, type Track, type TrackDef } from "./track";
+import { isVast, type Track, type TrackDef } from "./track";
 import { createWorld, TICK_RATE, type RacerSetup, type World } from "./world";
 
 export type GameMode = "race" | "timeTrial";
@@ -66,7 +66,7 @@ export function lapWorth(def: Pick<TrackDef, "laps">): number {
 
 /** A race among people ends this long after the winner, even if somebody is still driving. */
 export function afterWinnerTicks(track: Track): number {
-  return (track.length >= EXTREME_LENGTH ? 120 : 60) * TICK_RATE;
+  return (isVast(track) ? 120 : 60) * TICK_RATE;
 }
 
 /** The world of a single-player run; the player is always the last racer. */

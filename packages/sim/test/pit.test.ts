@@ -28,8 +28,14 @@ const speed = (r: Racer) => Math.hypot(r.state.vx, r.state.vy);
 /** The tracks with a pit lane. */
 const PITS = TRACKS.filter((d) => d.shortcuts?.some((s) => s.pit));
 
-it("Monaco, Beach-City and Eifel Grand Prix have a pit lane", () => {
-  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity", "eifelgp"]);
+it("the race circuits have a pit lane, on the Karl-May-Ring on the left", () => {
+  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"]);
+  for (const d of PITS) {
+    const t = buildTrack(d);
+    const pit = t.shortcuts.find((s) => s.def.pit)!;
+    const k = Math.round(pit.count / 2);
+    expect(projectOnPath(t, pit.xs[k], pit.ys[k]).lat > 0, d.id).toBe(d.id === "karlmayring");
+  }
 });
 
 describe.each(PITS.map((def) => ({ name: def.name, def })))("$name", ({ def }) => {
@@ -84,7 +90,9 @@ describe.each(PITS.map((def) => ({ name: def.name, def })))("$name", ({ def }) =
       const g = track.gates[0];
       expect(g.sample).toBe(0);
       expect((track.count - pit.from) % track.count).toBeLessThan(pit.span);
-      const q = projectOnPath(pit, g.b.x, g.b.y);
+      const left = projectOnPath(track, pit.xs[pit.count >> 1], pit.ys[pit.count >> 1]).lat > 0;
+      const end = left ? g.a : g.b;
+      const q = projectOnPath(pit, end.x, end.y);
       expect(q.d).toBeGreaterThan(pit.hw[q.i] + pit.ro[q.i]);
       expect(q.d).toBeLessThan(pit.hw[q.i] + pit.ro[q.i] + 2);
     });

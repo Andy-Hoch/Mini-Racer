@@ -18,17 +18,18 @@ function rgb(hex: number): string {
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 }
 
-/** Road of the race circuits: tarmac with white edge lines, and the pit lane. */
-const RACE_ROAD = `// Tarmac: long streaks and patches where the street was mended.
+/** Road of the race circuits: tarmac with white edge lines, and the pit lane. `other`: GLSL, 1 where a side road is none. */
+const raceRoad = (other?: string) => `// Tarmac: long streaks and patches where the street was mended.
     vec3 tar = ${rgb(0x54575d)} * (0.9 + 0.13 * nB.a + 0.1 * nC.a);
     tar = mix(tar, ${rgb(0x464950)}, 0.6 * smoothstep(0.6, 0.63, nA.b + (nC.g - 0.5) * 0.04));
     tar = mix(tar, ${rgb(0xf0efe9)}, 0.92 * stripe(dm, -0.45, 0.12) * step(0.4, ds));
     // Pit lane: lighter concrete with a line on both sides.
     vec3 pit = ${rgb(0x85888c)} * (0.94 + 0.1 * nC.b);
     pit = mix(pit, ${rgb(0xf7f6f0)}, stripe(ds, -0.4, 0.11));
-    tar = mix(tar, pit, smoothstep(0.1, -0.1, ds) * smoothstep(-0.2, 0.6, dm));
+    tar = mix(tar, pit, smoothstep(0.1, -0.1, ds) * smoothstep(-0.2, 0.6, dm)${other ? ` * (1.0 - ${other})` : ""});
     col = mix(col, tar, smoothstep(0.08, -0.08, d));
 `;
+const RACE_ROAD = raceRoad();
 
 /** Meadows and forest floor of the Eifel; `gravel` GLSL paints the strip between road and barrier over `col`. */
 const eifel = (forest: string, gravel: string) => `
@@ -48,6 +49,15 @@ const eifel = (forest: string, gravel: string) => `
     col = mix(land0, needles, ${forest});
     ${gravel}
 `;
+
+/** The raked gravel of a run-off area, with a mown verge behind the barrier. `keep`: GLSL, 1 where the ground stays as it is. */
+const gravelTraps = (keep?: string) => `
+    float mown = smoothstep(9.0, 7.0, wl) * smoothstep(0.0, 0.5, wl)${keep ? ` * (1.0 - ${keep})` : ""};
+    col = mix(col, lawn * (0.94 + 0.12 * step(0.5, fract(d / 6.0))), mown);
+    vec3 gravel = mix(${rgb(0xa89a7c)}, ${rgb(0xd0c4a4)}, smoothstep(0.15, 0.7, cells(w * 2.1)));
+    gravel *= 0.94 + 0.09 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(d * 5.2 + nC.b * 1.5));
+    gravel = mix(gravel, lawn, smoothstep(1.3, 0.5, d + (nB.g - 0.5) * 0.8) * 0.9);
+    col = mix(gravel, col, ${keep ? `max(${keep}, smoothstep(0.2, 0.7, wl))` : "smoothstep(0.2, 0.7, wl)"});`;
 
 /**
  * Theme snippets. They get: `w` position in metres, `dm`/`ds`/`d` distance to
@@ -388,13 +398,38 @@ const THEMES: Record<string, string> = {
 
   // Raked gravel in the run-off areas, a mown verge behind the barrier, then meadows and copses.
   eifelgp: `
-    ${eifel("smoothstep(0.55, 0.68, nA.g + fuzz) * smoothstep(6.0, 14.0, wl)", `
-    float mown = smoothstep(9.0, 7.0, wl) * smoothstep(0.0, 0.5, wl);
-    col = mix(col, lawn * (0.94 + 0.12 * step(0.5, fract(d / 6.0))), mown);
-    vec3 gravel = mix(${rgb(0xa89a7c)}, ${rgb(0xd0c4a4)}, smoothstep(0.15, 0.7, cells(w * 2.1)));
-    gravel *= 0.94 + 0.09 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(d * 5.2 + nC.b * 1.5));
-    gravel = mix(gravel, lawn, smoothstep(1.3, 0.5, d + (nB.g - 0.5) * 0.8) * 0.9);
-    col = mix(gravel, col, smoothstep(0.2, 0.7, wl));`)}
+    ${eifel("smoothstep(0.55, 0.68, nA.g + fuzz) * smoothstep(6.0, 14.0, wl)", gravelTraps())}
+    ${RACE_ROAD}
+  `,
+
+  // Gravel around today's course. The old one lies in the pine forest beyond
+  // (everything east of the pits that is nearer to a side road): nobody has
+  // mended it for years, grass grows in the cracks, needles drift across.
+  deutschlandring: `
+    float old = smoothstep(-236.0, -228.0, w.x) * smoothstep(1.0, -1.0, ds - dm);
+    ${eifel("max(old * (0.35 + 0.5 * smoothstep(0.35, 0.6, nB.r)), smoothstep(5.0, 12.0, wl + (nB.r - 0.5) * 5.0) * (0.35 + 0.65 * smoothstep(0.42, 0.58, nA.g + fuzz)))", gravelTraps("old"))}
+    ${raceRoad("old")}
+    vec3 worn = ${rgb(0x6d6c68)} * (0.86 + 0.16 * nB.a + 0.14 * nC.a);
+    worn = mix(worn, ${rgb(0x57575a)}, 0.7 * smoothstep(0.58, 0.61, nA.b + (nC.g - 0.5) * 0.04));
+    float crack = smoothstep(0.03, 0.008, abs(nC.b - 0.5)) * smoothstep(0.4, 0.56, nB.g);
+    crack = max(crack, smoothstep(0.022, 0.006, abs(nB.b - 0.5)));
+    worn = mix(worn, mix(${rgb(0x35353a)}, ${rgb(0x5c7a3c)}, smoothstep(0.42, 0.6, nA.a)), crack * 0.85);
+    // What is left of the white lines, and the drift of needles along the edge.
+    worn = mix(worn, ${rgb(0xe4e2d8)}, 0.6 * stripe(ds, -0.5, 0.12) * smoothstep(0.42, 0.58, nC.r));
+    worn = mix(worn, needles, 0.75 * smoothstep(-1.9, 0.1, ds + (nB.r - 0.5) * 2.6 + (blade - 0.5) * 0.8));
+    vec2 lf = floor(w * 1.6);
+    float litter = smoothstep(0.2, 0.12, length(fract(w * 1.6) - 0.3 - 0.4 * vec2(hash(lf + 1.7), hash(lf + 5.2)))) * step(0.86, hash(lf));
+    worn = mix(worn, hash(lf + 9.1) < 0.5 ? ${rgb(0xa8642c)} : ${rgb(0x7d5a30)}, litter);
+    col = mix(col, worn, old * smoothstep(0.25, -0.25, ds + (nC.r - 0.5) * 0.8) * smoothstep(-0.3, 0.7, dm));
+  `,
+
+  // Gravel, mown verges, then rolling meadows with a few copses and ripe fields.
+  karlmayring: `
+    ${eifel("smoothstep(0.62, 0.72, nA.g + fuzz) * smoothstep(8.0, 16.0, wl)", gravelTraps())}
+    float field1 = smoothstep(0.6, 0.63, nA.a + (nB.g - 0.5) * 0.08) * smoothstep(12.0, 15.0, wl);
+    vec3 corn = mix(${rgb(0xc9ab55)}, ${rgb(0xe0c878)}, clamp(blade * 0.7 + nC.g * 0.4, 0.0, 1.0));
+    corn *= 0.93 + 0.09 * smoothstep(0.35, 0.65, 0.5 + 0.5 * sin(dot(w, vec2(0.8, 0.6)) * 2.6));
+    col = mix(col, corn, field1);
     ${RACE_ROAD}
   `,
 

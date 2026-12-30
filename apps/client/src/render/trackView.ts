@@ -4,7 +4,7 @@ import { buildGridMarks } from "./gridMarks";
 import { buildGround, type Ground } from "./groundShader";
 import { buildBanks } from "./banking";
 import { buildBeach } from "./beach";
-import { buildEifel } from "./eifel";
+import { buildCircuit } from "./circuit";
 import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
@@ -385,7 +385,14 @@ function kerbSamples(t: Track, side: number): boolean[] {
 }
 
 /** Tracks with a whole place built around them. */
-const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = { monaco: buildMonaco, beachcity: buildBeach, eifelgp: buildEifel, eifelschleife: buildEifel };
+const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = {
+  monaco: buildMonaco,
+  beachcity: buildBeach,
+  eifelgp: buildCircuit,
+  eifelschleife: buildCircuit,
+  deutschlandring: buildCircuit,
+  karlmayring: buildCircuit,
+};
 
 export class TrackView {
   readonly group = new THREE.Group();

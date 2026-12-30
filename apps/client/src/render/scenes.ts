@@ -354,6 +354,43 @@ export const grill: Scene = (rng) => {
   return k.g;
 };
 
+// ---------- Karl-May-Ring ----------
+
+/** Two tents of poles and hides around a camp fire, the kettle is on. */
+export const tipis: Scene = (rng) => {
+  const k = new Kit();
+  for (const [x, z, r, stripe] of [[-2.6, -1.6, 2, 0xc8502e], [1.9, -2.6, 1.6, 0x2f7f86]] as const) {
+    const h = r * 2.1;
+    k.cone(r, h, 0xf0e2c2, x, z, 0, 9);
+    // Painted bands, a little wider than the cone at their height.
+    for (const [at, c] of [[0.16, stripe], [0.52, 0xe0a93a]] as const) {
+      const top = r * (1 - at - 0.09) + 0.03;
+      k.add(new THREE.CylinderGeometry(top, r * (1 - at) + 0.03, h * 0.09, 9), c, x, h * (at + 0.045), z);
+    }
+    // The poles stick out at the top.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2 + 0.3;
+      k.add(new THREE.CylinderGeometry(0.045, 0.045, 1.3, 4), 0x7a5533, x + Math.cos(a) * 0.2, h + 0.25, z + Math.sin(a) * 0.2, 0, {}, Math.sin(a) * 0.36, -Math.cos(a) * 0.36);
+    }
+    // The way in faces the fire.
+    const door = k.add(new THREE.ConeGeometry(r * 0.3, h * 0.42, 3), 0x5a4030, x, h * 0.21, z + r * 0.78, 0);
+    door.scale.z = 0.35;
+  }
+  // Fire: stones, crossed logs, flames, the kettle on its three legs.
+  for (let i = 0; i < 9; i++) k.ball(0.2 + rng() * 0.08, 0x8d9096, Math.cos((i / 9) * PI * 2) * 0.95, 0.12, 2 + Math.sin((i / 9) * PI * 2) * 0.95);
+  for (let i = 0; i < 3; i++) k.log(0.11, 1.3, 0x6b4a2c, 0, 2, (i * PI) / 3, 6);
+  k.cone(0.42, 0.95, 0xff8a2a, 0, 2, 0.15, 6);
+  k.cone(0.24, 0.7, 0xffd23f, 0.1, 2.1, 0.2, 5);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * PI * 2;
+    k.add(new THREE.CylinderGeometry(0.04, 0.04, 2.3, 4), 0x4a4f57, Math.cos(a) * 0.5, 1.08, 2 + Math.sin(a) * 0.5, 0, {}, -Math.sin(a) * 0.42, Math.cos(a) * 0.42);
+  }
+  k.ball(0.27, 0x2a2e35, 0, 1.35, 2);
+  // Logs to sit on.
+  for (const [x, z, ry] of [[-2.1, 2.5, 1.3], [2.1, 2.3, -1.2], [0.2, 4.1, 0.1]]) k.log(0.28, 2, pickOf(rng, [0x7a5533, 0x8a6238]), x, z, ry, 7);
+  return k.g;
+};
+
 export const MORE_SCENES: Record<string, Scene[]> = {
   kinderzimmer: [kidsDrawing, ringStacker, xylophone],
   kueche: [cuttingBoard, eggCarton, doughAndCutters],
@@ -362,4 +399,6 @@ export const MORE_SCENES: Record<string, Scene[]> = {
   weihnachten: [adventWreath, gingerbreadHouse, candyCanes],
   waldpark: [camp, flowerBed, benchAndHive],
   eifelschleife: [camp, benchAndHive],
+  deutschlandring: [camp, benchAndHive],
+  karlmayring: [benchAndHive],
 };

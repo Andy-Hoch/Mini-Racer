@@ -16,8 +16,8 @@ import {
 } from "../src";
 
 /** Metres and seconds per lap; the others lie between 400 and 700 m, 8 and 45 s. */
-const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250], eifelgp: [2400, 2750], eifelschleife: [6500, 7500] };
-const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100], eifelgp: [60, 120], eifelschleife: [150, 300] };
+const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250], eifelgp: [2400, 2750], eifelschleife: [6500, 7500], deutschlandring: [2100, 2400], karlmayring: [2050, 2300] };
+const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100], eifelgp: [60, 120], eifelschleife: [150, 300], deutschlandring: [50, 110], karlmayring: [50, 110] };
 
 describe("tracks", () => {
   for (const def of TRACKS) {

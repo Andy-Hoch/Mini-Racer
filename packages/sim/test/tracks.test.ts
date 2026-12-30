@@ -16,8 +16,8 @@ import {
 } from "../src";
 
 const WIDEST_CAR_RADIUS = 1.9;
-// Pit lanes are no shortcuts, see pit.test.ts.
-const withShortcuts = TRACKS.filter((d) => d.shortcuts?.some((s) => !s.pit));
+// Pit lanes and detours are no shortcuts, see pit.test.ts and detour.test.ts.
+const withShortcuts = TRACKS.filter((d) => d.shortcuts?.some((s) => !s.pit && !s.detour));
 
 /** True if main sample i lies strictly inside the stretch a shortcut skips. */
 function skipped(t: Track, sc: Shortcut, i: number): boolean {

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { EXTREME_LENGTH, slipSpeed, type Racer, type Track, type ZoneLook } from "@mini-racer/sim";
+import { isVast, slipSpeed, type Racer, type Track, type ZoneLook } from "@mini-racer/sim";
 
 /**
  * Permanent tyre marks. Every tick each car stamps short strips under its rear
@@ -134,7 +134,7 @@ export class Skidmarks {
     }
     this.tiles.clear();
     this.last.clear();
-    this.huge = track.length >= EXTREME_LENGTH;
+    this.huge = isVast(track);
     if (this.huge) return;
 
     let minX = Infinity;

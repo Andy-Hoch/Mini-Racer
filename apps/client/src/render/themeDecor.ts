@@ -3,11 +3,11 @@ import { mulberry32, type Track } from "@mini-racer/sim";
 import { planDecor, type DecorPlan, type Spot } from "./decorLayout";
 import { ambientAfloat, ambientRadii, buildAmbient, TREE_TRAIN, type Ambient } from "./ambientView";
 import { builtOn, coastOf } from "./coast";
-import { builtCircles } from "./eifelLayout";
+import { builtCircles } from "./circuitLayout";
 import { seaCircles } from "./plots";
 import { planAmbient, type ActorSpot } from "./ambientLayout";
 import { bakeStill, Kit, pickOf, TOY, type Rng } from "./kit";
-import { fanCamp, grill, MORE_SCENES } from "./scenes";
+import { fanCamp, grill, MORE_SCENES, tipis } from "./scenes";
 import { waterCircles, type GroundWater } from "./water";
 
 /**
@@ -690,6 +690,29 @@ const RECIPES: Record<string, Recipe> = {
     floor: 1100,
     scenesIn: 22,
     scenesOut: 34,
+  },
+  deutschlandring: {
+    details: [
+      { geo: GEO.flower, colors: [0xf2cf3e, 0xffffff, 0xd9a0d0], y: 0.016, where: "floor" },
+      { geo: GEO.crumb, colors: [0xb9ab8c, 0xd8ccae, 0x9c9078], y: 0.06, where: "runoff" },
+      { geo: GEO.leaf, colors: [0xb5602a, 0x8a6a35, 0xc98a3a], y: 0.016, where: "floor" },
+    ],
+    scenes: [fanCamp, iceCart, grill, logs, picnic],
+    runoff: 160,
+    floor: 620,
+    scenesIn: 8,
+    scenesOut: 18,
+  },
+  karlmayring: {
+    details: [
+      { geo: GEO.flower, colors: [0xe8452c, 0xffffff, 0x6f8fe0], y: 0.016, where: "floor" },
+      { geo: GEO.crumb, colors: [0xb9ab8c, 0xd8ccae, 0x9c9078], y: 0.06, where: "runoff" },
+    ],
+    scenes: [tipis, fanCamp, grill, iceCart, picnic],
+    runoff: 160,
+    floor: 420,
+    scenesIn: 9,
+    scenesOut: 18,
   },
 };
 

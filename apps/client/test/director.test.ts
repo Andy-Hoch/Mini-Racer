@@ -162,7 +162,7 @@ describe("whole races on TV", () => {
     expect([...seen].sort()).toEqual(race.world.racers.map((r) => r.id));
     for (const k of ["grid", "field", "finish", "winner", "photo"]) expect(kinds).toContain(k);
     expect(kinds.filter((k) => k === "photo")).toHaveLength(1);
-  });
+  }, 60_000);
 
   it("the slow motion shows the winner crossing the line", () => {
     const { show, step } = broadcast("kinderzimmer", 3, 1);

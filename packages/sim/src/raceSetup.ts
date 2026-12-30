@@ -101,8 +101,8 @@ export interface OnlineDriver {
   tuning: CarTuning;
 }
 
-/** An online race: only humans, in grid order, nobody gets catch-up help. */
-export function createOnlineWorld(track: Track, drivers: OnlineDriver[], seed: number): World {
+/** An online race: only humans, in grid order, nobody gets catch-up help. `fuelStop`: a race of a grand prix. */
+export function createOnlineWorld(track: Track, drivers: OnlineDriver[], seed: number, fuelStop = false): World {
   const racers = drivers.map((d): RacerSetup => ({ name: d.name, isPlayer: true, car: carById(d.carId), color: d.color, tuning: d.tuning }));
-  return createWorld({ track, racers, totalLaps: raceLaps(track.def), seed, rubberBand: 0 });
+  return createWorld({ track, racers, totalLaps: raceLaps(track.def), seed, rubberBand: 0, fuelStop });
 }

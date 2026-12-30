@@ -5,7 +5,7 @@ import { collideCarProp, collideDynPair, collideCarPinned, collideDynStatic, cre
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
-import { headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
+import { hasPitLane, headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
 
 export const TICK_RATE = 60;
@@ -69,6 +69,8 @@ export interface Racer {
   wrongWay: boolean;
   /** Seconds the car has been pointing the wrong way (or the right way again). */
   wrongTime: number;
+  /** 0..1: how full the tank is. Only races with a fuel stop use it up. */
+  fuel: number;
 }
 
 export interface TyreCoat {
@@ -91,6 +93,18 @@ export const raceTuning = {
   coatFlourTime: 2.5,
 };
 
+/** The fuel stop: a drive through the pit lane, without halting. */
+export const fuelTuning = {
+  /** Laps a full tank lasts. With 4 laps to go, one stop after any of the first three is enough. */
+  laps: 3.3,
+  /** The last bit of the tank (0..1): the engine fades. */
+  reserve: 0.03,
+  /** What is left of the top speed without fuel. */
+  emptySpeed: 0.5,
+  /** The tank is full after this share of the pit lane's length. */
+  refill: 0.6,
+};
+
 export type WorldPhase = "countdown" | "racing" | "done";
 
 export interface WorldEvent {
@@ -111,6 +125,8 @@ export interface World {
   events: WorldEvent[];
   finishOrder: number[];
   rubberBand: number;
+  /** Tanks run empty and the pit lane is open to fill them. Otherwise it is closed. */
+  fuelStop: boolean;
   /** Loose objects (marbles, blocks, ...): they start where the track puts them every race. */
   props: DynProp[];
   /** Obstacles on the road for the computer drivers: fixed islands plus wherever loose things lie now. */
@@ -130,6 +146,8 @@ export interface WorldOptions {
   seed?: number;
   /** 0 = off, 1 = normal catch-up help for computer drivers. */
   rubberBand?: number;
+  /** A race with a fuel stop, if the track has a pit lane. */
+  fuelStop?: boolean;
   /** Skip the countdown (tests). */
   skipCountdown?: boolean;
 }
@@ -228,6 +246,7 @@ export function createWorld(opts: WorldOptions): World {
       scHalf: 0,
       wrongWay: false,
       wrongTime: 0,
+      fuel: 1,
     };
   });
   const props = createDynProps(opts.track);
@@ -242,6 +261,7 @@ export function createWorld(opts: WorldOptions): World {
     events: [],
     finishOrder: [],
     rubberBand: opts.rubberBand ?? 1,
+    fuelStop: (opts.fuelStop ?? false) && hasPitLane(opts.track.def),
     props,
     islands: opts.track.islands,
     blocked: opts.track.blocked,
@@ -288,10 +308,11 @@ function rawDraft(world: World, r: Racer): number {
   return best;
 }
 
-/** Puts a car back on the centreline at its nearest point, facing forward: on a detour that of the detour, not of the main road far away. */
+/** Puts a car back on the centreline at its nearest point, facing forward: on a detour that of the detour, not of the main road far away. Nor is it a way out of the pit lane. */
 export function resetRacer(world: World, r: Racer): void {
   const t = world.track;
-  const side = r.shortcut >= 0 && t.shortcuts[r.shortcut].def.detour ? t.shortcuts[r.shortcut] : null;
+  const on = r.shortcut >= 0 ? t.shortcuts[r.shortcut] : null;
+  const side = on && (on.def.detour || on.def.pit) ? on : null;
   if (side) {
     const k = projectOnPath(side, r.state.x, r.state.y).i;
     Object.assign(r.state, { x: side.xs[k], y: side.ys[k], vx: 0, vy: 0, heading: datan2(side.ty[k], side.tx[k]), spin: 0 });
@@ -412,6 +433,26 @@ export function driven(w: World, r: Racer): number {
   return (r.lap === 0 ? -t.length : (r.lap - 1) * t.length) + s;
 }
 
+/** Metres the car can still drive before the engine fades. */
+export function fuelRange(world: World, r: Racer): number {
+  const T = fuelTuning;
+  return Math.max(0, r.fuel - T.reserve) * T.laps * world.track.length;
+}
+
+/** Whether the tank does not last to the finish: there is still a stop to make. */
+export function needsFuel(world: World, r: Racer): boolean {
+  return world.fuelStop && !r.finished && fuelRange(world, r) < world.totalLaps * world.track.length - driven(world, r);
+}
+
+/** Burns fuel by the metre and fills the tank in the pit lane. */
+function updateFuel(world: World, r: Racer, dt: number): void {
+  const T = fuelTuning;
+  const metres = dhypot(r.state.vx, r.state.vy) * dt;
+  const side = r.shortcut >= 0 ? world.track.shortcuts[r.shortcut] : null;
+  if (side?.def.pit) r.fuel = Math.min(1, r.fuel + metres / (T.refill * side.length));
+  else r.fuel = Math.max(0, r.fuel - metres / (T.laps * world.track.length));
+}
+
 function updateRanking(world: World): void {
   const order = [...world.racers].sort((a, b) => {
     if (a.finished && b.finished) return a.finishTime - b.finishTime;
@@ -509,6 +550,10 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
     const raw = drafts[r.id];
     r.draft = raw > r.draft ? Math.min(raw, r.draft + dt / T.draftRise) : Math.max(raw, r.draft - dt * 3);
     r.speedMul *= 1 + T.draftBoost * r.draft;
+    if (world.fuelStop) {
+      if (!r.finished) updateFuel(world, r, dt);
+      r.speedMul *= fuelTuning.emptySpeed + (1 - fuelTuning.emptySpeed) * Math.min(1, r.fuel / fuelTuning.reserve);
+    }
 
     const offroad = t.def.offroad ?? "grass";
     let roadSurface: SurfaceId = "road";
@@ -540,7 +585,8 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   // Collisions, a few rounds so a bunched-up field settles: car vs car, then
   // every car against barriers and props (a push never ends inside a wall).
   const impacts = new Array<number>(world.racers.length).fill(0);
-  const near = world.racers.map((r) => t.grid.query(r.state.x, r.state.y, r.state.radius + 3));
+  const grid = world.fuelStop ? t.grid : t.closedGrid;
+  const near = world.racers.map((r) => grid.query(r.state.x, r.state.y, r.state.radius + 3));
   for (let round = 0; round < COLLISION_ROUNDS; round++) {
     for (let i = 0; i < world.racers.length; i++) {
       for (let j = i + 1; j < world.racers.length; j++) {
@@ -563,7 +609,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
   for (let i = 0; i < world.props.length; i++)
     for (let j = i + 1; j < world.props.length; j++) collideDynPair(world.props[i], world.props[j]);
   for (const d of world.props) {
-    if (!collideDynStatic(t, d)) continue;
+    if (!collideDynStatic(grid, d)) continue;
     world.racers.forEach((r, i) => {
       const hit = collideCarPinned(r.state, d);
       if (!hit) return;

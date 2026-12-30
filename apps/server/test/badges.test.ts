@@ -33,7 +33,7 @@ const rival = async () => (await new Player(app).join("Otto")).id as number;
 it("wer neu ist, hat keine Abzeichen", async () => {
   expect((await new Player(app).call("GET", "/me/awards")).status).toBe(401);
   const a = (await p.call("GET", "/me/awards")).body as Awards;
-  expect(a).toMatchObject({ cups: [], records: [] });
+  expect(a).toMatchObject({ cups: [], records: [], others: [] });
   expect(a.badges.map((b) => b.id)).toEqual(BADGES.map((b) => b.id));
   expect(a.badges.every((b) => !b.earned.length)).toBe(true);
   expect((await p.call("GET", "/me")).body.profile.badges).toEqual({});
@@ -48,7 +48,7 @@ it("Pokale: nur die eigenen, die neuesten zuerst", async () => {
   expect(awardsOf(db, me).cups).toEqual([{ place: 1, races: 5, drivers: 6, at: 300 }, { place: 2, races: 3, drivers: 4, at: 100 }]);
 });
 
-it("Rekorde: die beste Runde je Strecke mit Rang, ohne frühere Streckenversionen", async () => {
+it("Rekorde: die beste Runde je Strecke mit Rang, darunter alle anderen", async () => {
   const other = await rival();
   lap(me, 0, 20, 1);
   lap(me, 0, 19, 2, "rakete");
@@ -56,9 +56,18 @@ it("Rekorde: die beste Runde je Strecke mit Rang, ohne frühere Streckenversione
   lap(other, 0, 18.5, 4, "rakete");
   lap(me, 1, 30, 5);
   db.prepare("INSERT INTO records VALUES (?, ?, 'flitzer', 1, '{}', 9)").run(me, `${TRACKS[2].id}@0`);
-  expect(awardsOf(db, me).records).toEqual([
+  db.prepare("INSERT INTO records VALUES (?, 'mondbasis@2', 'ufo', 7, '{}', 10)").run(me);
+  const { records, others } = awardsOf(db, me);
+  // Nothing in the database stays hidden, not even what the game no longer has.
+  const { n } = db.prepare("SELECT COUNT(*) AS n FROM records WHERE user_id = ?").get(me) as { n: number };
+  expect(records.length + others.length).toBe(n);
+  expect(others).toEqual([{ trackId: "mondbasis", car: "ufo", time: 7, at: 10 }, { trackId: TRACKS[0].id, car: "flitzer", time: 20, at: 1 }]);
+  // A lap from before a rebuild counts like any other.
+  expect(badge("weltenbummler").value).toBe(3);
+  expect(records).toEqual([
     { trackId: TRACKS[0].id, car: "rakete", time: 19, at: 2, rank: 2, drivers: 2 },
     { trackId: TRACKS[1].id, car: "flitzer", time: 30, at: 5, rank: 1, drivers: 1 },
+    { trackId: TRACKS[2].id, car: "flitzer", time: 1, at: 9, rank: 1, drivers: 1 },
   ]);
 });
 

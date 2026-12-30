@@ -9,6 +9,7 @@ import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { Tunnels } from "./tunnel";
+import { buildPylons } from "./pylons";
 import { regions, std } from "./util";
 
 const H = {
@@ -399,6 +400,7 @@ export class TrackView {
   private readonly ground: Ground;
   private readonly decor: ThemeDecor;
   private readonly tunnels: Tunnels | null;
+  private readonly pylons: THREE.InstancedMesh | null;
   private bulbs: THREE.InstancedMesh | null = null;
   private bulbColors: THREE.Color[] = [];
   private nextTwinkle = 0;
@@ -449,6 +451,8 @@ export class TrackView {
     this.decor = buildThemeDecor(t);
     group.add(this.decor.group);
     for (const sc of t.shortcuts) if (sc.def.pit) group.add(buildPitMarks(t, sc, sc.def.pit.speedLimit));
+    this.pylons = buildPylons(t);
+    if (this.pylons) group.add(this.pylons);
     this.tunnels = t.def.tunnels ? new Tunnels(t) : null;
     if (this.tunnels) group.add(this.tunnels.group);
     if (t.def.banks) group.add(buildBanks(t, H.line - 0.012));
@@ -486,6 +490,11 @@ export class TrackView {
   /** Frees the per-track textures (the next track builds its own). */
   dispose(): void {
     this.ground.dispose();
+  }
+
+  /** Pylons stand in front of the pit lane unless the race has a fuel stop. */
+  openPitLane(open: boolean): void {
+    if (this.pylons) this.pylons.visible = !open;
   }
 
   /** Tunnel roofs give way to the top view while one of `cars` is underneath. */

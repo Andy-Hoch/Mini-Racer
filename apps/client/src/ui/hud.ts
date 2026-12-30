@@ -1,4 +1,4 @@
-import type { World } from "@mini-racer/sim";
+import { fuelRange, needsFuel, projectOnPath, type Racer, type Track, type World } from "@mini-racer/sim";
 import { VIEW_LABELS, type ViewMode } from "../prefs";
 import { el, formatTime, kmLeft } from "./format";
 import { TrackMap } from "./trackMap";
@@ -27,11 +27,23 @@ const HELP: Record<HudSide | "full", string> = {
   right: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>Enter</b> zurück auf die Strecke",
 };
 
+/** Metres before the way into the pit lane at which the display points to it. */
+const PIT_NOTICE = 260;
+
+/** Which side of the road the pit lane is on, and how far it is to the way in. */
+function pitAhead(t: Track, r: Racer): { side: "links" | "rechts"; metres: number } | null {
+  const pit = t.shortcuts.find((s) => s.def.pit);
+  if (!pit) return null;
+  const k = pit.count >> 1;
+  return { side: projectOnPath(t, pit.xs[k], pit.ys[k]).lat > 0 ? "links" : "rechts", metres: ((pit.from - r.nearest + t.count) % t.count) * t.spacing };
+}
+
 export class Hud {
   readonly root = el("div", "hud hidden");
   private place = el("div", "hud-place");
   private lap = el("div", "hud-lap");
   private times = el("div", "hud-times");
+  private fuel = el("div", "hud-fuel", `<div><span>Tank</span><b></b></div><i><i></i></i>`);
   private speed = el("div", "hud-speed");
   private center = el("div", "hud-center");
   private warn = el(
@@ -52,7 +64,7 @@ export class Hud {
 
   constructor(parent: HTMLElement, touchPads: HTMLElement, actions: HudActions) {
     const tl = el("div", "hud-tl");
-    tl.append(this.place, this.lap, this.times);
+    tl.append(this.place, this.lap, this.times, this.fuel);
     const button = (b: HTMLButtonElement, action: () => void) => {
       b.type = "button";
       b.onclick = () => {
@@ -145,16 +157,14 @@ export class Hud {
     const kmh = Math.round(Math.hypot(me.state.vx, me.state.vy) * 3.6);
     this.speed.innerHTML = `${kmh}<span>km/h</span>`;
 
-    const limit = me.shortcut >= 0 && !me.finished ? world.track.shortcuts[me.shortcut].def.pit?.speedLimit : undefined;
-    this.pit.classList.toggle("on", limit !== undefined);
-    if (limit !== undefined && !this.pit.childElementCount) this.pit.innerHTML = `<b>${Math.round(limit * 3.6)}</b><span>Boxengasse</span>`;
+    this.updateFuel(world, me);
 
     if (world.phase === "countdown") {
       const n = Math.ceil(-world.time);
       const text = String(Math.max(1, n));
       if (this.center.dataset.count !== text) {
         this.center.dataset.count = text;
-        this.message(`<div class="count">${text}</div>`, 1100);
+        this.message(`<div class="count">${text}</div>${world.fuelStop ? "<small>⛽ Heute mit Tankstopp in der Boxengasse</small>" : ""}`, 1100);
       }
     } else {
       delete this.center.dataset.count;
@@ -164,4 +174,45 @@ export class Hud {
     // Cars turn into arrows where the world turns around them.
     this.map.draw(world, [playerId], this.view === "chase");
   }
+  /** The tank, the way to the pit lane, and the speed limit in it. */
+  private updateFuel(world: World, me: Racer): void {
+    const needed = needsFuel(world, me);
+    const laps = fuelRange(world, me) / world.track.length;
+    this.fuel.classList.toggle("on", world.fuelStop);
+    if (world.fuelStop) {
+      this.fuel.classList.toggle("needed", needed);
+      this.fuel.classList.toggle("low", needed && laps < 0.5);
+      const left = laps > 0 ? `${(Math.floor(laps * 10) / 10).toFixed(1).replace(".", ",")} Runden` : "leer";
+      this.text(this.fuel.querySelector("b")!, needed ? left : "reicht");
+      (this.fuel.querySelector("i > i") as HTMLElement).style.transform = `scaleX(${me.fuel.toFixed(3)})`;
+    }
+
+    const limit = me.shortcut >= 0 && !me.finished ? world.track.shortcuts[me.shortcut].def.pit?.speedLimit : undefined;
+    let html = "";
+    if (limit !== undefined) {
+      html = `<b>${Math.round(limit * 3.6)}</b><span>Boxengasse</span>`;
+      // Said once, even if the server corrects the last drop.
+      if (me.fuel < 0.9) this.filling = true;
+      else if (this.filling && me.fuel === 1) {
+        this.filling = false;
+        this.message("Vollgetankt!", 1400);
+      }
+    } else if (needed && me.lap >= 1 && me.lap < world.totalLaps) {
+      // In the last lap it is too late: the finish line comes before the end of the pit lane.
+      const pit = pitAhead(world.track, me)!;
+      if (pit.metres > 0 && pit.metres < PIT_NOTICE) html = `<span class="hud-pit-way">⛽ ${laps < 1 ? "Jetzt tanken" : "Zum Tanken"}: ${pit.side}${pit.side === "links" ? " ⬅" : " ➡"}</span>`;
+    }
+    if (limit === undefined) this.filling = false;
+    this.pit.classList.toggle("on", html !== "");
+    if (html) this.text(this.pit, html);
+  }
+  private filling = false;
+
+  /** Writes only what changed: this runs with every picture. */
+  private text(e: HTMLElement, html: string): void {
+    if (this.shown.get(e) === html) return;
+    this.shown.set(e, html);
+    e.innerHTML = html;
+  }
+  private shown = new Map<HTMLElement, string>();
 }

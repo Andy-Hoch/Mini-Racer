@@ -1,11 +1,11 @@
-import { BADGES, carById, CUP_MAX_RACES, CUP_MIN_RACES, TRACKS, type BadgeDef, type BadgeId } from "@mini-racer/sim";
-import type { Awards, BadgeState, TrackRecord, Trophy } from "@mini-racer/protocol";
+import { BADGES, CARS, CUP_MAX_RACES, CUP_MIN_RACES, TRACKS, type BadgeDef, type BadgeId } from "@mini-racer/sim";
+import type { Awards, BadgeState, OtherRecord, TrackRecord, Trophy } from "@mini-racer/protocol";
 import { api } from "../net/api";
 import { onNewBadge } from "../profile";
 import { renderMedals, type MedalLook, type Metal } from "../render/medals";
 import { MEDALS } from "./cup";
 import { button, dialog } from "./dialog";
-import { el, formatTime } from "./format";
+import { el, esc, formatTime } from "./format";
 import { bar, showMedal, type MedalStep } from "./medalDialog";
 import { trackPhoto } from "./trackPhoto";
 
@@ -68,16 +68,23 @@ function cupRow({ place, races, drivers, at }: Trophy): HTMLElement {
   );
 }
 
-function recordRow(r: TrackRecord): HTMLElement {
-  const track = TRACKS.find((t) => t.id === r.trackId)!;
-  const first = r.rank === 1 && r.drivers > 1;
+// Old records may be about something the game no longer has.
+const carName = (id: string) => CARS.find((c) => c.id === id)?.name ?? esc(id);
+
+/** One track: the best lap, below it all the others. `r` is missing if the game no longer has the track. */
+function recordRow(trackId: string, r: TrackRecord | undefined, others: OtherRecord[]): HTMLElement {
+  const track = TRACKS.find((t) => t.id === trackId);
+  const first = r !== undefined && r.rank === 1 && r.drivers > 1;
+  const note = r ? `${carName(r.car)}, ${r.drivers === 1 ? "noch ohne Konkurrenz" : `Platz\u00a0${r.rank}\u00a0von\u00a0${r.drivers}`}` : "Diese Strecke gibt es nicht mehr";
   const row = el(
     "li",
     `record${first ? " first" : ""}`,
-    `<img alt="" width="88" height="56"><span>${track.name}<small>${carById(r.car).name}, ${r.drivers === 1 ? "noch ohne Konkurrenz" : `Platz\u00a0${r.rank}\u00a0von\u00a0${r.drivers}`}</small></span>` +
-      `<b class="time">${first ? '<i title="Schnellste Runde aller Fahrer">👑</i> ' : ""}${formatTime(r.time)}</b>`,
+    `${track ? '<img alt="" width="88" height="56">' : "<span></span>"}<span>${track?.name ?? esc(trackId)}<small>${note}</small></span>` +
+      `<b class="time">${r ? `${first ? '<i title="Schnellste Runde aller Fahrer">👑</i> ' : ""}${formatTime(r.time)}` : ""}</b>`,
   );
-  row.querySelector("img")!.src = trackPhoto(r.trackId);
+  if (track) row.querySelector("img")!.src = trackPhoto(trackId);
+  if (others.length)
+    row.append(el("ul", "record-more", others.map((o) => `<li>${carName(o.car)}<b>${formatTime(o.time)}</b></li>`).join("")));
   return row;
 }
 
@@ -140,12 +147,17 @@ export function showTrophies(root: HTMLElement, open?: BadgeId): void {
     return { box, slots, more };
   };
 
-  const records = (mine: TrackRecord[]): Node[] => {
+  const records = (mine: TrackRecord[], others: OtherRecord[]): Node[] => {
     const list = el("ul", "records");
-    list.append(...mine.map(recordRow));
+    const ids = new Set([...TRACKS.map((t) => t.id), ...others.map((o) => o.trackId)]);
+    for (const id of ids) {
+      const best = mine.find((r) => r.trackId === id);
+      const more = others.filter((o) => o.trackId === id);
+      if (best || more.length) list.append(recordRow(id, best, more));
+    }
     const missing = TRACKS.filter((t) => !mine.some((r) => r.trackId === t.id)).map((t) => t.name);
     const rest = el("p", "awards-line", !missing.length ? "" : mine.length ? `Noch ohne Bestzeit: ${missing.join(", ")}.` : "Deine schnellste Runde auf jeder Strecke steht hier, sobald du eine gefahren bist.");
-    return [...(mine.length ? [list] : []), ...(missing.length ? [rest] : [])];
+    return [...(list.childElementCount ? [list] : []), ...(missing.length ? [rest] : [])];
   };
 
   void api<Awards>("GET", "/me/awards").then(
@@ -153,7 +165,7 @@ export function showTrophies(root: HTMLElement, open?: BadgeId): void {
       if (!d.screen.isConnected) return;
       const b = badges(a.badges);
       const c = cups(a.cups);
-      hint.replaceWith(section("Abzeichen", b.box), section("Grand Prix", c.box, ...c.more), section("Rekorde", ...records(a.records)));
+      hint.replaceWith(section("Abzeichen", b.box), section("Grand Prix", c.box, ...c.more), section("Rekorde", ...records(a.records, a.others)));
       void fill([...b.slots, ...c.slots]);
     },
     (e: Error) => (hint.textContent = e.message),

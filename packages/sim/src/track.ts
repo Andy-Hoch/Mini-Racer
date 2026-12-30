@@ -56,7 +56,8 @@ export interface ShortcutDef {
   /**
    * A pit lane: it runs beside the start line, so laps count in it, too. Cars
    * are braked to `speedLimit` (m/s) as hard as possible. Computer drivers
-   * never choose it.
+   * never choose it. Closed off with pylons unless the race has a fuel stop
+   * (see WorldOptions.fuelStop).
    */
   pit?: { speedLimit: number };
   /**
@@ -133,7 +134,7 @@ export interface TrackDef {
   id: string;
   name: string;
   description: string;
-  /** Bump when the layout changes: old records and ghosts no longer count. */
+  /** Bump when the layout changes. Records on earlier layouts stay valid; this only notes which one they were driven on. */
   version?: number;
   /** Laps of a race (default: RACE_LAPS). A race pays the same whatever their number. */
   laps?: number;
@@ -267,6 +268,8 @@ export interface Track extends Path {
   /** Which barrier runs around the outside of the loop. */
   outerWall: "left" | "right";
   shortcuts: Shortcut[];
+  /** Where the pit lane leaves the main road and comes back: the pieces of the main road's barrier line that close it. Empty without one. */
+  pitGates: Vec2[][];
   /** Outlines of the cut-off corners: drivable, though outside every corridor. */
   cutCorners: Vec2[][];
   props: PlacedProp[];
@@ -276,6 +279,8 @@ export interface Track extends Path {
   islands: StaticCircle[];
   zones: Zone[];
   grid: SpatialGrid;
+  /** The same with the pit lane closed. */
+  closedGrid: SpatialGrid;
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
@@ -758,6 +763,9 @@ export function buildTrack(def: TrackDef): Track {
     }
   }
   const mainRuns = wallRuns.slice();
+  const pits = shortcuts.filter((sc) => sc.def.pit);
+  const besidePit = (p: Vec2) => !pits.some((sc) => insideCorridor(sc, p.x, p.y));
+  const pitGates = pits.length ? [leftWall, rightWall].flatMap((line) => cutLine(line, true, besidePit)) : [];
   const cutCorners: Vec2[][] = [];
   for (const sc of shortcuts) {
     const inMain = (p: Vec2) => insideCorridor(main, p.x, p.y, -0.05);
@@ -830,6 +838,7 @@ export function buildTrack(def: TrackDef): Track {
       maxY = Math.max(maxY, p.y);
     }
 
+  const grid = new SpatialGrid(8);
   const track: Track = {
     ...main,
     def,
@@ -841,12 +850,14 @@ export function buildTrack(def: TrackDef): Track {
     rightWall,
     outerWall,
     shortcuts,
+    pitGates,
     cutCorners,
     props: [],
     blocked: new Array(count).fill(null),
     islands: [],
     zones: [],
-    grid: new SpatialGrid(8),
+    grid,
+    closedGrid: grid,
     bounds: { minX, minY, maxX, maxY },
   };
 
@@ -858,8 +869,12 @@ export function buildTrack(def: TrackDef): Track {
   // Fixed islands only: loose ones move, the world keeps track of those.
   track.islands = track.props.filter((p) => p.island && !p.dynamic).flatMap((p) => p.colliders);
   track.blocked = islandRanges(track, track.islands);
-  for (const w of walls) track.grid.addWall(w);
-  for (const p of track.props) if (!p.dynamic) for (const c of p.colliders) track.grid.addCircle(c);
+  if (pitGates.length) track.closedGrid = new SpatialGrid(8);
+  for (const grid of new Set([track.grid, track.closedGrid])) {
+    for (const w of walls) grid.addWall(w);
+    for (const p of track.props) if (!p.dynamic) for (const c of p.colliders) grid.addCircle(c);
+  }
+  for (const line of pitGates) for (let i = 1; i < line.length; i++) track.closedGrid.addWall({ ax: line[i - 1].x, ay: line[i - 1].y, bx: line[i].x, by: line[i].y });
   return track;
 }
 
@@ -1152,7 +1167,17 @@ export function shortcutToMain(t: Track, sc: Shortcut, u: number): number {
   return (sc.from + Math.round(Math.max(0, Math.min(1, u / (sc.exit?.u ?? 1))) * span)) % t.count;
 }
 
-/** Track id plus layout version: a rebuilt track starts with fresh records. */
+/** Track id plus layout version, as stored with a record. Records of all versions count alike. */
 export function trackKey(def: Pick<TrackDef, "id" | "version">): string {
   return def.version ? `${def.id}@${def.version}` : def.id;
+}
+
+/** The track a stored key belongs to, whatever its version. */
+export function trackOfKey(key: string): string {
+  return key.split("@")[0];
+}
+
+/** Whether a grand prix race here has a fuel stop. */
+export function hasPitLane(def: Pick<TrackDef, "shortcuts">): boolean {
+  return def.shortcuts?.some((s) => s.pit) ?? false;
 }

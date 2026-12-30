@@ -15,7 +15,7 @@ const SURFACE_IDS: SurfaceId[] = ["road", "grass", "carpet", "mat", "tiles", "wo
 const LOOKS: (ZoneLook | null)[] = [null, "milk", "coffee", "water", "soap", "flour"];
 
 const HEADER = 12;
-const CAR = 72;
+const CAR = 76;
 const PROP = 34;
 
 /** Where loose objects start, per track (never changed). */
@@ -53,7 +53,7 @@ export function writeSnapshot(w: World): Uint8Array {
     const s = r.state;
     for (const n of [s.x, s.y, s.vx, s.vy, s.heading, s.spin]) f32(n);
     for (const n of [r.lapStart, r.finishTime, r.bestLap, r.lapTimes[r.lapTimes.length - 1] ?? 0]) f32(n);
-    for (const n of [r.draft, r.coat.amount, r.scLat, r.scHalf, r.wrongTime]) f32(n);
+    for (const n of [r.draft, r.coat.amount, r.scLat, r.scHalf, r.wrongTime, r.fuel]) f32(n);
     u16(r.nearest);
     u16(r.gatesPassed);
     u8(r.nextGate);
@@ -110,6 +110,7 @@ export function applySnapshot(w: World, bytes: Uint8Array): void {
     r.scLat = f32();
     r.scHalf = f32();
     r.wrongTime = f32();
+    r.fuel = f32();
     r.nearest = u16();
     r.gatesPassed = u16();
     r.nextGate = u8();

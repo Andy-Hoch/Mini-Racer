@@ -10,13 +10,13 @@ import type { TrackDef } from "../../track";
  * (https://opendatacommons.org/licenses/odbl/1-0/).
  */
 
-const PIT_SPEED = 60 / 3.6;
+const PIT_SPEED = 80 / 3.6;
 
 export const KARLMAYRING: TrackDef = {
   id: "karlmayring",
   version: 1,
   name: "Karl-May-Ring",
-  description: "Links, links und noch mal links: das enge Omega, blinde Kuppen und eine Gerade steil bergab. In der Boxengasse gilt Tempo 60.",
+  description: "Links, links und noch mal links: das enge Omega, blinde Kuppen und eine Gerade steil bergab. Im Grand Prix mit Tankstopp.",
   points: [
     // Start and finish.
     [-59.2, -15.2, 7.6, 1.2],

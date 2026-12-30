@@ -127,7 +127,7 @@ export interface RaceStart {
   entrants: RaceEntrant[];
   /** Your own index; -1 on a TV. */
   you: number;
-  /** Which race of a grand prix this is, counted from 1. Null: a single race. */
+  /** Which race of a grand prix this is, counted from 1. Null: a single race, without a fuel stop. */
   cup: { race: number; races: number } | null;
 }
 

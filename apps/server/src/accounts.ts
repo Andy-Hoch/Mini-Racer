@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile } from "@mini-racer/protocol";
-import { CARS, isChristmas, NO_TUNING, randomPaint, START_COINS, trackAccess, type CarTuning, type TrackAccess } from "@mini-racer/sim";
+import { CARS, isChristmas, NO_TUNING, randomPaint, START_COINS, trackAccess, trackOfKey, type CarTuning, type TrackAccess } from "@mini-racer/sim";
 import { badgesOf } from "./badges";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -167,7 +167,7 @@ export class Accounts {
       car: string; tuning: string; max_tuning: string; paint: number;
     }[];
     const tracks = this.db.prepare("SELECT track FROM tracks WHERE user_id = ?").all(userId) as { track: string }[];
-    const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ?").all(userId) as { track: string; car: string; time: number }[];
+    const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ? ORDER BY time DESC").all(userId) as { track: string; car: string; time: number }[];
     const won = this.db.prepare("SELECT place, COUNT(*) AS n FROM trophies WHERE user_id = ? GROUP BY place").all(userId) as { place: number; n: number }[];
     const trophies = [1, 2, 3].map((p) => won.find((t) => t.place === p)?.n ?? 0) as Profile["trophies"];
     return {
@@ -180,7 +180,8 @@ export class Accounts {
       tuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.tuning) as CarTuning) }])),
       maxTuning: Object.fromEntries(cars.map((c) => [c.car, { ...NO_TUNING, ...(JSON.parse(c.max_tuning) as CarTuning) }])),
       paint: Object.fromEntries(cars.map((c) => [c.car, c.paint])),
-      records: Object.fromEntries(records.map((r) => [`${r.track}:${r.car}`, r.time])),
+      // On whatever layout they were driven. The fastest comes last and stays.
+      records: Object.fromEntries(records.map((r) => [`${trackOfKey(r.track)}:${r.car}`, r.time])),
     };
   }
 

@@ -369,6 +369,7 @@ export class Game {
     this.log = new CommandLog();
     this.newRecord = false;
     this.world = world;
+    this.trackView?.openPitLane(world.fuelStop);
     this.touch.release();
     this.pads.clear();
     this.skid.clear();

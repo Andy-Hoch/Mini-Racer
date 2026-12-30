@@ -15,14 +15,14 @@ import type { TrackDef } from "../../track";
  * License (ODbL) 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
  */
 
-const PIT_SPEED = 60 / 3.6;
+const PIT_SPEED = 80 / 3.6;
 
 export const DEUTSCHLANDRING: TrackDef = {
   id: "deutschlandring",
   version: 1,
   name: "Deutschlandring",
   description:
-    "Parabolika, Spitzkehre und ein Motodrom voller Fans. Geradeaus geht es auf den alten Waldkurs: viel länger, aber herrlich leer.",
+    "Parabolika, Spitzkehre und ein Motodrom voller Fans. Geradeaus geht es auf den alten Waldkurs: viel länger, aber herrlich leer. Im Grand Prix mit Tankstopp.",
   points: [
     // Start and finish.
     [-305, -107, 7.6, 1.2],

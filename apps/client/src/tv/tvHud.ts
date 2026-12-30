@@ -1,5 +1,6 @@
-import type { World } from "@mini-racer/sim";
+import { needsFuel, type World } from "@mini-racer/sim";
 import { el, esc, formatTime, hex, kmLeft } from "../ui/format";
+import { FUEL_STOP } from "../ui/cup";
 import { TrackMap } from "../ui/trackMap";
 import { DUEL_GAP, type Director, type Shot } from "./director";
 import type { TvShow } from "./show";
@@ -90,7 +91,7 @@ export class TvHud {
       order
         .map((r, i) => {
           const gap = r.finished ? (i ? `+${(r.finishTime - order[0].finishTime).toFixed(2)}` : formatTime(r.finishTime)) : !i || w.phase === "countdown" ? "" : `+${seconds(behind(r.id))}`;
-          return `<div class="${shot.cars.length <= 3 && shot.cars.includes(r.id) ? "on" : ""}"><i>${r.place}</i><span class="swatch" style="background:${hex(r.color)}"></span><b>${esc(r.name)}</b><small>${gap}</small></div>`;
+          return `<div class="${shot.cars.length <= 3 && shot.cars.includes(r.id) ? "on" : ""}"><i>${r.place}</i><span class="swatch" style="background:${hex(r.color)}"></span><b>${esc(r.name)}</b>${needsFuel(w, r) ? FUEL_STOP : ""}<small>${gap}</small></div>`;
         })
         .join(""),
     );

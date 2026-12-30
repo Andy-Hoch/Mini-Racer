@@ -64,7 +64,7 @@ it("ein ganzes Rennen mit Verzögerung: Vorhersage passt, Belohnung wird gebucht
     // The parked car is nobody to beat.
     expect(r.result.reward.lines[0].label).toContain("von 2");
     expect(r.profile.coins).toBe(START_COINS + r.result.reward.total);
-    expect(r.profile.records["kinderzimmer@4:flitzer"]).toBe(r.result.bestLap);
+    expect(r.profile.records["kinderzimmer:flitzer"]).toBe(r.result.bestLap);
     expect(b.race!.player.lapTimes).toHaveLength(4);
     // Mostly smooth: corrections of the own car stay in the centimetres.
     const sorted = b.jumps.map(Math.abs).sort((x, y) => x - y);

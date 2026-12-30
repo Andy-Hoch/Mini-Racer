@@ -1,4 +1,5 @@
 import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, trackPrice, TRACKS, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
+import type { OldSave } from "@mini-racer/protocol";
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -10,6 +11,9 @@ export function book(db: Db, userId: number, coins: number, xp: number, reason: 
   if (!done.changes) throw new AppError("invalid", "Dafür reichen deine Münzen nicht.");
   db.prepare("INSERT INTO ledger (user_id, coins, xp, reason, at) VALUES (?, ?, ?, ?, ?)").run(userId, coins, xp, reason, Date.now());
 }
+
+/** In the ledger: this account has taken over a save from before the server. */
+const OLD_SAVE = "old-save";
 
 export class Garage {
   constructor(
@@ -53,6 +57,44 @@ export class Garage {
       for (const t of tracks) this.db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(userId, t);
       for (const c of cars) this.accounts.addCar(userId, c);
       if (tracks.length || cars.length) book(this.db, userId, 0, 0, `key:${id}`);
+    });
+  }
+
+  /**
+   * Cars, tuning and paint from a save of the time before the server, once per account. The browser's
+   * word is all there is, so nothing in it is trusted to be well-formed. It only ever adds: levels
+   * bought here stay, and a car already worked on here keeps the parts and the paint it has now.
+   */
+  adopt(userId: number, save: OldSave): void {
+    const owned = Array.isArray(save.owned) ? save.owned : [];
+    const tunings = (save.tuning ?? {}) as Record<string, Partial<Record<keyof CarTuning, unknown>> | null>;
+    const paints = (save.paint ?? {}) as Record<string, unknown>;
+    tx(this.db, () => {
+      if (this.db.prepare("SELECT 1 FROM ledger WHERE user_id = ? AND reason = ?").get(userId, OLD_SAVE)) throw new AppError("conflict", "Ein alter Spielstand wurde hier schon übernommen.");
+      let changed = false;
+      for (const { id, price } of CARS) {
+        if (price > 0 && !owned.includes(id)) continue;
+        const old = { ...NO_TUNING };
+        for (const p of TUNING_PARTS) {
+          const level = tunings[id]?.[p.id];
+          if (typeof level === "number") old[p.id] = Math.max(0, Math.min(MAX_TUNING_LEVEL, Math.round(level)));
+        }
+        if (!this.car(userId, id)) {
+          this.accounts.addCar(userId, id);
+          changed = true;
+        }
+        const car = this.car(userId, id)!;
+        const max = { ...car.maxTuning };
+        for (const p of TUNING_PARTS) max[p.id] = Math.max(max[p.id], old[p.id]);
+        const untouched = !this.db.prepare("SELECT 1 FROM ledger WHERE user_id = ? AND reason = ?").get(userId, `workshop:${id}`);
+        const paint = untouched && PAINT_COLORS.includes(paints[id] as number) ? (paints[id] as number) : car.paint;
+        if (paint === car.paint && TUNING_PARTS.every((p) => max[p.id] === car.maxTuning[p.id])) continue;
+        this.db
+          .prepare("UPDATE cars SET tuning = ?, max_tuning = ?, paint = ? WHERE user_id = ? AND car = ?")
+          .run(JSON.stringify(untouched ? max : car.tuning), JSON.stringify(max), paint, userId, id);
+        changed = true;
+      }
+      if (changed) book(this.db, userId, 0, 0, OLD_SAVE);
     });
   }
 

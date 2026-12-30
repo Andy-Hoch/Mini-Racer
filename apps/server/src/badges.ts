@@ -53,8 +53,8 @@ function progress(db: Db, userId: number, records: TrackRecord[]): Record<BadgeI
     streckenkoenig: counted(records.filter(leads).map((r) => r.at)),
     // Without EP there was no rival worth the name (see onlineResult).
     seriensieger: counted(times("SELECT finished_at AS at FROM race_results JOIN races ON races.id = race_id WHERE user_id = ? AND place = 1 AND time IS NOT NULL AND xp > 0")),
-    sammler: { value: cars.length, when: last("SELECT MAX(at) AS at FROM ledger WHERE user_id = ? AND (reason LIKE 'car:%' OR reason LIKE 'key:%')") },
-    schrauber: { value: Math.max(0, ...levels), when: last("SELECT MAX(at) AS at FROM ledger WHERE user_id = ? AND reason LIKE 'workshop:%'") },
+    sammler: { value: cars.length, when: last("SELECT MAX(at) AS at FROM ledger WHERE user_id = ? AND (reason LIKE 'car:%' OR reason LIKE 'key:%' OR reason = 'old-save')") },
+    schrauber: { value: Math.max(0, ...levels), when: last("SELECT MAX(at) AS at FROM ledger WHERE user_id = ? AND (reason LIKE 'workshop:%' OR reason = 'old-save')") },
     champion: {
       value: (db.prepare("SELECT xp FROM users WHERE id = ?").get(userId) as { xp: number }).xp,
       when: (goal) =>

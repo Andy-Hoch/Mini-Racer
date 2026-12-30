@@ -172,6 +172,7 @@ Ein weiteres Gerät kann das Rennen auf dem großen Bildschirm zeigen, zum Beisp
 ## Konto und Spielstand
 
 - Zum Spielen reicht ein Name, er lässt sich im Menü jederzeit ändern. Der Server erkennt den Spieler an einem Token im Local Storage des Browsers (`mini-racer.token`): Sind die Browserdaten gelöscht, ist der Spielstand weg. Wer noch das frühere Cookie hat, bekommt seinen Token beim nächsten Besuch automatisch.
+- **Spielstände von vor dem Server:** Bis zum 22.12.2026 lag der Fortschritt nur im Browser. Findet das Spiel dort noch so einen Stand (`mini-racer.profile`), übernimmt der Server Autos, Tuning und Lack, einmal pro Konto. Münzen, EP und Rekorde von damals zählen nicht. Prüfen lässt sich so ein Stand nicht: Wer ihn fälscht, bekommt die Autos und Teile auch.
 - **Zurzeit ausgeblendet:** Konten mit Passwort. Server und Dialoge sind fertig, `ACCOUNTS` in `apps/client/src/features.ts` schaltet sie ein. Mit Benutzername und Passwort lässt sich das Konto sichern und auf anderen Geräten nutzen. Dabei erscheint einmal ein Wiederherstellungscode für ein vergessenes Passwort. E-Mails gibt es nicht.
 - Ohne Verbindung zum Server kann man trainieren, aber nichts verdienen. Reißt sie mitten im Rennen ab, reicht das Spiel das Ergebnis nach (höchstens 24 Stunden lang).
 

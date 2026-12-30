@@ -16,11 +16,13 @@ export function writeStored(key: string, value: unknown): void {
   }
 }
 
-/** Progress used to live in the browser. Those saves count for nothing now. */
-export function dropOldSaves(): void {
+/** Progress used to live in the browser. Cars and tuning from then move to the account, see adoptOldSave. */
+export const OLD_SAVE_KEY = "mini-racer.profile";
+
+/** Records and ghosts from that time count for nothing now: nobody can check them. */
+export function dropOldRecords(): void {
   try {
-    for (const key of Object.keys(localStorage))
-      if (key === "mini-racer.profile" || key === "mini-racer.records" || key.startsWith("mini-racer.ghost.")) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key === "mini-racer.records" || key.startsWith("mini-racer.ghost.")) localStorage.removeItem(key);
   } catch {
     /* nothing to drop */
   }

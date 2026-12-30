@@ -4,7 +4,7 @@ import { BARRIER_SPACE, blockCircles, planRaceSite, plots, type Block, type Circ
 
 /**
  * Where things stand around the race circuits inland (Eifel, Deutschlandring,
- * Karl-May-Ring): garages, grandstands, the teams' trucks, the people watching
+ * Karl-May-Ring, Schumi-Ring): garages, grandstands, the teams' trucks, the people watching
  * from the meadows and the signs to a detour. Pure data (no Three.js), so it
  * can be tested. Nothing here collides, and nothing reaches into the drivable
  * corridor.
@@ -90,6 +90,23 @@ const SITES: Record<string, Site> = {
       { from: [70, -110], to: [200, -110], side: -1, count: 80 },
       { from: [40, 82], to: [-180, 100], side: -1, count: 110 },
       { from: [-284, 10], to: [-250, -90], side: -1, count: 50 },
+    ],
+  },
+  schumiring: {
+    // Small ones: along the home straight, around the last corner and outside the hairpin.
+    stands: [
+      [[45, 104], [59, 44], -1],
+      [[64, 133], [41, 137], -1],
+      [[20, -62], [-14, -92], 1],
+    ],
+    // Mums and dads along the fence.
+    crowds: [
+      { from: [62, 32], to: [58, -18], side: -1, count: 30 },
+      { from: [-15, -2], to: [-66, 40], side: -1, count: 40 },
+      { from: [-94, -92], to: [-70, -116], side: -1, count: 40 },
+      { from: [-26, -134], to: [-6, -132], side: -1, count: 30 },
+      { from: [77, -22], to: [84, 30], side: -1, count: 50 },
+      { from: [74, 77], to: [76, 106], side: -1, count: 30 },
     ],
   },
 };

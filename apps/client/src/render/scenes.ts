@@ -401,4 +401,5 @@ export const MORE_SCENES: Record<string, Scene[]> = {
   eifelschleife: [camp, benchAndHive],
   deutschlandring: [camp, benchAndHive],
   karlmayring: [benchAndHive],
+  schumiring: [benchAndHive],
 };

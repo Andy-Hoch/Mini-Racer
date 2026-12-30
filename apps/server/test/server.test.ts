@@ -29,9 +29,9 @@ const RACE = { mode: "race", trackId: "kinderzimmer", carId: "flitzer", difficul
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 describe("Konten", () => {
-  it("Gast startet mit Startgeld und dem Gratis-Auto", async () => {
+  it("Gast startet mit Startgeld und den Gratis-Autos", async () => {
     expect((await p.call("GET", "/me")).status).toBe(401);
-    expect(await p.join("  Jörg  der 2. ")).toMatchObject({ name: "Jörg der 2.", coins: START_COINS, xp: 0, owned: ["flitzer"], username: null });
+    expect(await p.join("  Jörg  der 2. ")).toMatchObject({ name: "Jörg der 2.", coins: START_COINS, xp: 0, owned: ["flitzer", "kart"], username: null });
     expect((await p.call("GET", "/me")).body.profile.name).toBe("Jörg der 2.");
   });
 
@@ -149,7 +149,7 @@ describe("Werkstatt", () => {
       old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
       old.close();
       const migrated = openDb(path);
-      expect(migrated.prepare("SELECT tuning, max_tuning FROM cars").get()).toEqual({ tuning: '{"engine":4}', max_tuning: '{"engine":4}' });
+      expect(migrated.prepare("SELECT tuning, max_tuning FROM cars WHERE car = 'flitzer'").get()).toEqual({ tuning: '{"engine":4}', max_tuning: '{"engine":4}' });
       migrated.close();
     } finally {
       rmSync(dir, { recursive: true });
@@ -176,6 +176,26 @@ describe("Werkstatt", () => {
       expect(copy.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
       expect(copy.prepare("SELECT track, time FROM records").all()).toEqual([{ track: "kueche@4", time: 12.345678901234567 }]);
       copy.close();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("wer schon ein Konto hat, bekommt das Kart beim Update, genau einmal", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mini-racer-"));
+    try {
+      const path = join(dir, "alt.db");
+      const old = openDb(path);
+      old.exec("PRAGMA user_version = 6;");
+      const put = old.prepare("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (?, ?, 5, 0, 0)");
+      put.run(1, "Tina");
+      put.run(2, "Otto");
+      // As if one of them had it already.
+      old.exec(`INSERT INTO cars (user_id, car, tuning, max_tuning, paint) VALUES (2, 'kart', '{"engine":3}', '{"engine":3}', 0)`);
+      old.close();
+      const accounts = new Accounts(openDb(path));
+      expect(accounts.profile(1)).toMatchObject({ coins: 5, owned: ["kart"], tuning: { kart: NO_TUNING }, maxTuning: { kart: NO_TUNING }, paint: { kart: carById("kart").defaultColor } });
+      expect(accounts.profile(2)).toMatchObject({ owned: ["kart"], tuning: { kart: { engine: 3 } }, paint: { kart: 0 } });
     } finally {
       rmSync(dir, { recursive: true });
     }
@@ -236,6 +256,29 @@ describe("Premium-Strecke", () => {
     expect((await p.call("POST", "/runs", { ...RACE, trackId: "beachcity" })).status).toBe(200);
   });
 
+  it("bis zum ersten beendeten Rennen fahren die Gegner auf Normal ohne Tuning", async () => {
+    const { id } = await p.join();
+    const setup = async (o: object = {}) => (await p.call("POST", "/runs", { ...RACE, ...o })).body.setup;
+    expect(await setup()).toMatchObject({ stockRivals: true });
+    // Started again without having finished: still the first one.
+    expect(await setup()).toMatchObject({ stockRivals: true });
+    expect(await setup({ difficulty: "hard" })).not.toHaveProperty("stockRivals");
+    expect(await setup({ mode: "timeTrial" })).not.toHaveProperty("stockRivals");
+    // Nobody can ask for it.
+    db.prepare("UPDATE users SET xp = 20 WHERE id = ?").run(id);
+    expect(await setup({ stockRivals: true })).not.toHaveProperty("stockRivals");
+  });
+
+  it("auf den Schumi-Ring dürfen nur Karts, die hat jeder", async () => {
+    await p.join();
+    const drive = (carId: string, trackId = "schumiring") => p.call("POST", "/runs", { ...RACE, trackId, carId });
+    const no = await drive("flitzer");
+    expect(no.status).toBe(400);
+    expect(no.body.message).toContain("nicht erlaubt");
+    expect((await drive("kart")).body.setup).toMatchObject({ trackId: "schumiring", carId: "kart" });
+    expect((await drive("kart", "kinderzimmer")).status).toBe(200);
+  });
+
   it.each(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: allein ist die Boxengasse zu, und die Runde zählt", async (trackId) => {
     const { id: user } = await p.join();
     db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
@@ -289,7 +332,7 @@ describe("Weihnachten", () => {
     // Racing it does not make it yours: no tuning, no paint.
     expect((await p.call("POST", "/cars/rakete/workshop", { tuning: { engine: 1 } })).status).toBe(400);
     expect((await p.call("POST", "/cars/rakete/workshop", { paint: 0 })).status).toBe(400);
-    expect((await p.call("GET", "/me")).body.profile).toMatchObject({ owned: ["flitzer"], coins: 10000 });
+    expect((await p.call("GET", "/me")).body.profile).toMatchObject({ owned: ["flitzer", "kart"], coins: 10000 });
     // Bought, it can be tuned as always.
     await p.call("POST", "/cars", { carId: "rakete" });
     expect((await p.call("POST", "/cars/rakete/workshop", { tuning: { engine: 1 } })).status).toBe(200);

@@ -108,6 +108,14 @@ function trackGap(world: World, a: Racer, b: Racer): number {
   return d;
 }
 
+/** Room to keep from the edge of the road and from others. Where only one small car is allowed the road is narrow, so it is measured by that car. */
+function space(world: World, r: Racer): { edge: number; passGap: number; passWidth: number } {
+  const T = aiTuning;
+  if (!world.track.def.car) return { edge: 2.5, passGap: T.passGap, passWidth: T.passWidth };
+  const { halfW } = r.state;
+  return { edge: halfW + 0.7, passGap: 2 * halfW + 0.7, passWidth: 2 * halfW + 0.2 };
+}
+
 /**
  * Picks the line for this tick: own preferred lane, or pass / defend
  * against nearby cars. Returns metres left of the centreline.
@@ -116,7 +124,8 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
   const t = world.track;
   const T = aiTuning;
   const hw = t.hw[r.nearest];
-  const room = Math.max(0, hw - 2.5);
+  const { edge, passGap, passWidth } = space(world, r);
+  const room = Math.max(0, hw - edge);
   const mySpeed = dhypot(r.state.vx, r.state.vy);
   const bend = upcomingTurnSigned(world, r.nearest, 20 + mySpeed * 0.8);
   const inside = Math.abs(bend) > 0.3 ? Math.sign(bend) : 0;
@@ -130,7 +139,7 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
     if (o === r || o.finished) continue;
     const gap = trackGap(world, r, o);
     const lat = lateralOffset(t, o.nearest, o.state.x, o.state.y);
-    if (gap > 0 && gap < T.passRange && Math.abs(lat - ai.lane) < T.passWidth + (ai.passSide ? 3 : 0)) {
+    if (gap > 0 && gap < T.passRange && Math.abs(lat - ai.lane) < passWidth + (ai.passSide ? 3 : 0)) {
       const oSpeed = dhypot(o.state.vx, o.state.vy);
       if (oSpeed < mySpeed + 1 && (!ahead || gap < ahead.gap)) ahead = { gap, lat };
     }
@@ -143,7 +152,7 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
       const rightRoom = ahead.lat + room;
       ai.passSide = inside || (leftRoom >= rightRoom ? 1 : -1);
       // Not enough space on the chosen side: take the other one.
-      if ((ai.passSide > 0 ? leftRoom : rightRoom) < T.passGap - 1) ai.passSide = -ai.passSide;
+      if ((ai.passSide > 0 ? leftRoom : rightRoom) < passGap - 1) ai.passSide = -ai.passSide;
       ai.passTime = 0;
     }
     ai.passTime += dt;
@@ -151,7 +160,7 @@ function chooseLane(world: World, r: Racer, ai: AiState, wobble: number, dt: num
       ai.passSide = 0;
       ai.passCooldown = 2;
     } else {
-      return clamp(ahead.lat + ai.passSide * T.passGap, -room, room);
+      return clamp(ahead.lat + ai.passSide * passGap, -room, room);
     }
   } else if (!ahead) {
     ai.passSide = 0;
@@ -278,7 +287,8 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   const [wanted, dodging] = avoidIslands(world, r, ai, chooseLane(world, r, ai, wobble, dt), lookDist);
   const maxStep = aiTuning.laneSpeed * (dodging ? 2.5 : 1) * dt;
   ai.lane += clamp(wanted - ai.lane, -maxStep, maxStep);
-  const lane = clamp(ai.lane, -Math.max(0, t.hw[ahead] - 2), Math.max(0, t.hw[ahead] - 2));
+  const most = Math.max(0, t.hw[ahead] - Math.min(2, space(world, r).edge));
+  const lane = clamp(ai.lane, -most, most);
   let tx = t.xs[ahead] + t.nx[ahead] * lane;
   let ty = t.ys[ahead] + t.ny[ahead] * lane;
 

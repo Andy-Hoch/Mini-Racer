@@ -65,7 +65,7 @@ export interface Layout {
   W: number;
   H: number;
   wheel: number;
-  /** Body bottom (= stock wheel radius). */
+  /** Body bottom (= stock wheel radius; the kart's floor hangs lower). */
   y0: number;
   /** Body top. */
   top: number;
@@ -88,7 +88,11 @@ const DIMS: Record<CarShape, { L: number; W: number; H: number; wheel: number }>
   truck: { L: 4.8, W: 2.3, H: 1.0, wheel: 0.55 },
   icecream: { L: 4.2, W: 2.0, H: 1.5, wheel: 0.45 },
   rocket: { L: 4.4, W: 1.6, H: 0.55, wheel: 0.4 },
+  kart: { L: 2.3, W: 1.2, H: 0.2, wheel: 0.24 },
 };
+
+/** Width of the stock tyres. */
+const tyreWidth = (shape: CarShape) => (shape === "kart" ? 0.26 : 0.38);
 
 export function carLayout(shape: CarShape): Layout {
   const d = DIMS[shape];
@@ -115,6 +119,9 @@ export function carLayout(shape: CarShape): Layout {
       return { ...base, hoodX: 1.6, hoodY: y0 + 1.6, deckX: -1.95, deckY: y0 + 1.9 };
     case "rocket":
       return { ...base, rear: -1.9, hoodX: 0.9, deckX: -1.55 };
+    case "kart":
+      // Just above the ground, spoilers right at the back, behind the driver.
+      return { ...base, y0: 0.13, top: 0.33, axle: 0.76, deckX: -1, deckY: 0.33 };
     default:
       return base;
   }
@@ -282,6 +289,27 @@ function enginePartsFor(shape: CarShape, A: Layout, lvl: number): Part[] {
       if (lvl >= 5) out.push({ id: "mainFlame", group: "engine", shape: "cone", mat: "flame", pos: [A.rear - 1.0, y, 0], size: [0.34, 1.0, 0.34], rot: POINT_BACK, flame: true });
       return out;
     }
+    case "kart": {
+      // The engine sits beside the seat, on the right. From level 4 on there is a second one on the left.
+      const sides = lvl >= 4 ? [1, -1] : [1];
+      const r = 0.05 + 0.008 * lvl;
+      const len = 0.45 + 0.07 * lvl;
+      for (const s of sides) {
+        const z = s * 0.45;
+        out.push({ id: `muffler${s}`, group: "engine", shape: "cyl", mat: "chrome", pos: [A.rear + 0.2 - len / 2, 0.44, z], size: [r, len, r], rot: ALONG_X });
+        if (s < 0) out.push({ id: "engine2", group: "engine", shape: "box", mat: "dark", pos: [-0.5, 0.45, z], size: [0.36, 0.3, 0.26] });
+        if (lvl >= 2) out.push({ id: `airbox${s}`, group: "engine", shape: "box", mat: "accent", pos: [-0.24, 0.52, z], size: [0.2, 0.18, 0.22] });
+        if (lvl >= 3) {
+          out.push({ id: `head${s}`, group: "engine", shape: "box", mat: "chrome", pos: [-0.5, 0.66, z], size: [0.28, 0.14, 0.2] });
+          for (let i = 0; i < 3; i++) out.push({ id: `fin${s}${i}`, group: "engine", shape: "box", mat: "dark", pos: [-0.58 + i * 0.08, 0.74, z], size: [0.02, 0.06, 0.22], showroom: true });
+        }
+        if (lvl >= 5) {
+          out.push({ id: `trumpet${s}`, group: "engine", shape: "cyl", mat: "chrome", pos: [-0.24, 0.7, z], size: [0.07, 0.22, 0.07] });
+          out.push({ id: `mufflerFlame${s}`, group: "engine", shape: "cone", mat: "flame", pos: [A.rear - 0.05 - len, 0.44, z], size: [0.1, 0.5, 0.1], rot: POINT_BACK, flame: true });
+        }
+      }
+      return out;
+    }
     default: {
       // Hot hatch and muscle car: tips, scoop, blower, side pipes.
       exhaustTips(A, lvl, out);
@@ -296,7 +324,7 @@ function enginePartsFor(shape: CarShape, A: Layout, lvl: number): Part[] {
 
 function wheelsFor(shape: CarShape, A: Layout, lvl: number): { wheels: WheelSpec[]; parts: Part[]; lift: number } {
   const base = A.wheel;
-  const stockW = 0.38;
+  const stockW = tyreWidth(shape);
   let frontR = base;
   let rearR = base;
   let frontW = stockW;

@@ -2,6 +2,7 @@ import type { LeaderboardEntry } from "@mini-racer/protocol";
 import { CARS, carById, TRACKS } from "@mini-racer/sim";
 import { getProfile, trackUnlocked } from "../profile";
 import { loadLeaderboard } from "../records";
+import { oneCar } from "../tracks";
 import { button, dialog } from "./dialog";
 import { el, esc, formatTime } from "./format";
 
@@ -24,9 +25,10 @@ export function showLeaderboard(root: HTMLElement, startTrack: string, onRace: (
     return box;
   };
   const picks = el("div", "picks");
+  const cars = pick("Auto", [["", "Alle Autos"], ...CARS.map((c) => [c.id, c.name] as [string, string])], "", (v) => (car = v || null));
   picks.append(
     pick("Strecke", TRACKS.map((t) => [t.id, t.name]), trackId, (v) => (trackId = v)),
-    pick("Auto", [["", "Alle Autos"], ...CARS.map((c) => [c.id, c.name] as [string, string])], "", (v) => (car = v || null)),
+    cars,
   );
   const list = el("div", "board");
   const hint = el("p", "hint");
@@ -52,9 +54,12 @@ export function showLeaderboard(root: HTMLElement, startTrack: string, onRace: (
   let asked = 0;
   const load = async () => {
     const turn = ++asked;
+    // Nothing to choose where only one car is allowed.
+    cars.classList.toggle("hidden", oneCar(trackId));
+    picks.classList.toggle("one", oneCar(trackId));
     hint.textContent = "Lädt …";
     try {
-      const { entries, me } = await loadLeaderboard(trackId, car);
+      const { entries, me } = await loadLeaderboard(trackId, oneCar(trackId) ? null : car);
       if (turn !== asked) return;
       list.replaceChildren(...entries.map(row));
       if (me && !entries.some((e) => e.userId === me.userId)) list.append(el("div", "board-gap", "…"), row(me));

@@ -140,6 +140,11 @@ const MIGRATIONS = [
   -- Every race of the grand prix won.
   ALTER TABLE trophies ADD COLUMN sweep INTEGER NOT NULL DEFAULT 0;
   `,
+  // The kart belongs to everybody. New drivers get it with their account, these are the earlier ones.
+  `
+  INSERT OR IGNORE INTO cars (user_id, car, tuning, max_tuning, paint)
+    SELECT id, 'kart', '{"engine":0,"gearbox":0,"tires":0,"steering":0,"armor":0}', '{"engine":0,"gearbox":0,"tires":0,"steering":0,"armor":0}', ${0x2fb7b0} FROM users;
+  `,
 ];
 
 export type Db = DatabaseSync;

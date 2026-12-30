@@ -574,6 +574,12 @@ const ACTORS: Record<string, ActorDef[]> = {
     { r: 7.5, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.4 }, models: [rabbit(0xb08d68), rabbit(0xe6ddd0)] },
     { r: 6.5, count: 3, motion: { type: "wander", speed: 4, gap: 5, height: 2.4, bob: 0.5, flap: 3 }, models: [butterfly], tints: [0xf6c945, 0x7fb8f0, 0xffffff, 0xf28c3a] },
   ],
+  schumiring: [
+    { r: 10, count: 5, motion: { type: "loop", speed: 9, gap: 4.6, height: 8, flap: 1.6 }, models: [bird] },
+    { r: 2.6, count: 5, motion: { type: "loop", speed: 0.5, gap: 2.4, hop: 0.45 }, models: [fan], tints: FAN_COLORS },
+    { r: 7, count: 1, motion: { type: "wander", speed: 5 }, models: [scooter], tints: [0xd8322a, 0xf2c94c, 0x2fb7b0, 0xf4f1ea] },
+    { r: 7.5, count: 2, motion: { type: "loop", speed: 5, gap: 5, hop: 1.4 }, models: [rabbit(0xb08d68), rabbit(0xe6ddd0)] },
+  ],
 };
 
 /** Regulars with a fixed place, added by the plan after the spread-out ones. */

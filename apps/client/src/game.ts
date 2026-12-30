@@ -2,6 +2,7 @@ import * as THREE from "three";
 import {
   CARS,
   carById,
+  carOn,
   CommandLog,
   createWorld,
   DIFFICULTY,
@@ -329,6 +330,7 @@ export class Game {
       eifel: { sky: 0xe8f1f6, floor: 0x3f5a30, hemi: 1.65, sun: 0xfff0d8, sunI: 2.5, exp: 1.02 },
       kurpfalz: { sky: 0xeaf5ff, floor: 0x4f6538, hemi: 1.6, sun: 0xfff2da, sunI: 2.75, exp: 1.02 },
       sachsen: { sky: 0xe9f4fb, floor: 0x52703a, hemi: 1.65, sun: 0xfff1d6, sunI: 2.65, exp: 1.02 },
+      erft: { sky: 0xeef4f8, floor: 0x4c6a34, hemi: 1.65, sun: 0xfff0d4, sunI: 2.65, exp: 1.03 },
       cozy: { sky: 0xffe2c0, floor: 0x5a3a2a, hemi: 1.5, sun: 0xffc890, sunI: 1.8, exp: 0.95 },
     }[mode];
     this.hemi.color.setHex(L.sky);
@@ -405,7 +407,7 @@ export class Game {
     const racers: RacerSetup[] = CARS.map((car, i) => ({
       name: car.name,
       isPlayer: false,
-      car,
+      car: carById(carOn(track.def, car.id)),
       color: car.defaultColor,
       aiSkill: 0.55 + (i % 3) * 0.15,
       // Behind the menu the cars show off some visible tuning.

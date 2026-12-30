@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { CARS, NO_TUNING, START_COINS, TRACKS } from "@mini-racer/sim";
+import { carOn, CARS, NO_TUNING, START_COINS, TRACKS } from "@mini-racer/sim";
 import type { FastifyInstance } from "fastify";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app";
@@ -35,8 +35,8 @@ it("öffnet alle Strecken auf Dauer, auch die Premium-Strecken, ohne Münzen und
   expect(await drive("monaco")).toBe(400);
   const { status, body } = await unlock("alle-strecken");
   expect(status).toBe(200);
-  expect(body).toMatchObject({ coins: START_COINS, xp: 0, owned: ["flitzer"] });
-  for (const t of TRACKS) expect(await drive(t.id), t.id).toBe(200);
+  expect(body).toMatchObject({ coins: START_COINS, xp: 0, owned: ["flitzer", "kart"] });
+  for (const t of TRACKS) expect(await drive(t.id, carOn(t, "flitzer")), t.id).toBe(200);
   // Someone else still has only the first one.
   const other = new Player(app);
   expect((await other.join("Otto")).tracks).toEqual([]);
@@ -53,7 +53,7 @@ it("öffnet eine einzelne Strecke und sonst nichts", async () => {
 it("schenkt Autos, die man fahren und tunen kann, und lässt vorhandene in Ruhe", async () => {
   await p.call("POST", "/cars/flitzer/workshop", { tuning: { armor: 1 }, paint: null });
   const { body } = await unlock("rakete");
-  expect(body.owned.sort()).toEqual(["flitzer", "rakete"]);
+  expect(body.owned.sort()).toEqual(["flitzer", "kart", "rakete"]);
   expect(body.tuning.rakete).toEqual(NO_TUNING);
   expect(await drive("kinderzimmer", "rakete")).toBe(200);
   const all = (await unlock("alle-autos")).body;

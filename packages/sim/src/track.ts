@@ -103,7 +103,7 @@ export interface Zone {
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
 export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
-export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen" | "erft";
 
 export interface TrackTheme {
   grass: number;
@@ -138,6 +138,8 @@ export interface TrackDef {
   version?: number;
   /** Laps of a race (default: RACE_LAPS). A race pays the same whatever their number. */
   laps?: number;
+  /** The only car allowed here (its id); everybody drives their own one of these. Default: any. Ask carsOn and carOn (data/cars.ts). */
+  car?: string;
   /** Closed loop of control points. */
   points: TrackPoint[];
   halfWidth: number;

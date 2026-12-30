@@ -1,4 +1,5 @@
 import type { CarDef } from "../car";
+import type { TrackDef } from "../track";
 
 export const CARS: CarDef[] = [
   {
@@ -9,6 +10,15 @@ export const CARS: CarDef[] = [
     stats: { speed: 5, accel: 5, steering: 5, grip: 4, weight: 5 },
     price: 0,
     defaultColor: 0xe8452c,
+  },
+  {
+    id: "kart",
+    name: "Kart",
+    description: "Winzig, wendig und klebt am Asphalt. Als einziges Auto auf der Kartbahn erlaubt, auf langen Geraden zieht es den Kürzeren.",
+    shape: "kart",
+    stats: { speed: 4, accel: 9, steering: 10, grip: 9, weight: 1 },
+    price: 0,
+    defaultColor: 0x2fb7b0,
   },
   {
     id: "seifenkiste",
@@ -61,4 +71,14 @@ export function carById(id: string): CarDef {
   const c = CARS.find((c) => c.id === id);
   if (!c) throw new Error(`Unknown car ${id}`);
   return c;
+}
+
+/** The cars allowed on a track. */
+export function carsOn(def: Pick<TrackDef, "car">): CarDef[] {
+  return def.car ? [carById(def.car)] : CARS;
+}
+
+/** The car somebody drives on a track who would like to drive `carId`. */
+export function carOn(def: Pick<TrackDef, "car">, carId: string): string {
+  return def.car ?? carId;
 }

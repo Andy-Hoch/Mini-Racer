@@ -433,6 +433,14 @@ const THEMES: Record<string, string> = {
     ${RACE_ROAD}
   `,
 
+  // An old gravel pit: gravel beside the road, sandy patches, and the wood in the west where the track winds through it.
+  schumiring: `
+    ${eifel("smoothstep(3.0, 8.0, wl + (nB.r - 0.5) * 4.0) * max(smoothstep(-40.0, -62.0, w.x + (nA.r - 0.5) * 30.0), smoothstep(0.58, 0.7, nA.g + fuzz))", gravelTraps())}
+    vec3 sand = mix(${rgb(0xb9a87e)}, ${rgb(0xd6c89f)}, smoothstep(0.2, 0.7, cells(w * 1.7)));
+    col = mix(col, sand, 0.85 * smoothstep(0.62, 0.68, nA.a + (nB.g - 0.5) * 0.12) * smoothstep(8.0, 12.0, wl));
+    ${RACE_ROAD}
+  `,
+
   // Grass right up to the tarmac, needles and moss under the trees, a dusty short cut.
   eifelschleife: `
     ${eifel("smoothstep(1.5, 5.0, wl + (nB.r - 0.5) * 5.0) * (0.55 + 0.45 * smoothstep(0.4, 0.6, nA.g + fuzz))", `

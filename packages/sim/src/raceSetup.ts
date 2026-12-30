@@ -1,5 +1,5 @@
-import { carById, CARS } from "./data/cars";
-import type { CarTuning } from "./car";
+import { carById, carsOn } from "./data/cars";
+import { NO_TUNING, type CarTuning } from "./car";
 import { DIFFICULTY_MUL, RACE_FIELD, RACE_LAPS, rivalTuning, uniformTuning, type Difficulty } from "./economy";
 import { isVast, type Track, type TrackDef } from "./track";
 import { createWorld, TICK_RATE, type RacerSetup, type World } from "./world";
@@ -15,6 +15,8 @@ export interface RunSetup {
   seed: number;
   tuning: CarTuning;
   color: number;
+  /** Computer drivers without any tuning, for somebody who has never finished a race. */
+  stockRivals?: boolean;
 }
 
 export interface DifficultyDef {
@@ -76,6 +78,8 @@ export function createRunWorld(s: RunSetup, track: Track): World {
   if (s.mode === "timeTrial") return createWorld({ track, racers: [player], totalLaps: TIME_TRIAL_LAPS, seed: s.seed, rubberBand: 0 });
   const diff = DIFFICULTY[s.difficulty];
   const racers: RacerSetup[] = [];
+  const cars = carsOn(track.def);
+  const tuning = s.stockRivals ? NO_TUNING : rivalTuningFor(diff, s.tuning);
   // Always a full grid: computer drivers fill up to RACE_FIELD.
   // Player starts at the back of the grid: more overtaking, more fun.
   const opponents = RACE_FIELD - 1;
@@ -84,10 +88,10 @@ export function createRunWorld(s: RunSetup, track: Track): World {
     racers.push({
       name: rival.name,
       isPlayer: false,
-      car: CARS[(i * 7 + s.seed) % CARS.length],
+      car: cars[(i + s.seed) % cars.length],
       color: rival.color,
       aiSkill: diff.skill[1] - ((diff.skill[1] - diff.skill[0]) * i) / (opponents - 1),
-      tuning: rivalTuningFor(diff, s.tuning),
+      tuning,
     });
   }
   racers.push(player);

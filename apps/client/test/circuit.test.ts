@@ -15,6 +15,7 @@ const gp = build("eifelgp");
 const loop = build("eifelschleife");
 const forest = build("deutschlandring");
 const saxon = build("karlmayring");
+const kart = build("schumiring");
 
 describe("around the race circuits", () => {
   it("the Grand Prix circuit has garages, trucks and grandstands, but not more people than a phone can draw", () => {
@@ -30,7 +31,7 @@ describe("around the race circuits", () => {
     expect(loop.plan.stands.length).toBeGreaterThan(8);
   });
 
-  for (const { t, plan } of [gp, loop, forest, saxon]) {
+  for (const { t, plan } of [gp, loop, forest, saxon, kart]) {
     it(`${t.def.name}: nothing reaches over the barriers or into each other`, () => {
       const built = [...plan.garages, ...plan.stands, ...plan.trucks, ...plan.signs];
       for (const b of built) for (const p of outline(b)) expect(corridorClearance(t, p.x, p.y)).toBeGreaterThan(BARRIER_SPACE - 0.5);
@@ -53,6 +54,13 @@ describe("around the race circuits", () => {
       expect(plan.stands.length, t.def.id).toBeLessThan(90);
       expect(plan.fans.length, t.def.id).toBeGreaterThan(150);
     }
+  });
+
+  it("the kart track has a few small stands and parents along the fence, but no garages", () => {
+    expect(kart.plan.garages.length).toBe(0);
+    expect(kart.plan.stands.length).toBeGreaterThan(8);
+    expect(kart.plan.stands.length).toBeLessThan(40);
+    expect(kart.plan.fans.length).toBeGreaterThan(100);
   });
 
   it("garages stand behind the pit lane with their doors towards it, whichever side it is on", () => {

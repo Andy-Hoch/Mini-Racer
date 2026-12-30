@@ -161,7 +161,10 @@ export function showResults(
     onMenu();
   };
   const onKey = (e: KeyboardEvent) => {
-    if (e.code === "Enter") again.click();
+    if (e.code !== "Enter") return;
+    // Or the same key press would go on to the button in focus on the next page.
+    e.preventDefault();
+    again.click();
   };
   window.addEventListener("keydown", onKey);
   row.append(again, menu);

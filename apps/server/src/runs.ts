@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import type { FinishedRun, StartedRun, StartRunRequest } from "@mini-racer/protocol";
 import { DIFFICULTY, TICK_RATE, trackKey, TRACKS, type RunSetup } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
+import { checkBadges } from "./badges";
 import { VERSION } from "./config";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
@@ -90,6 +91,9 @@ export class Runs {
       if (result.bestLap !== null && ghost) this.records.submit(userId, track, setup.carId, result.bestLap, ghost);
       if (result.reward.total || result.xp) book(this.db, userId, result.reward.total, result.xp, `run:${id}`);
       this.db.prepare("UPDATE runs SET status = 'done', finished_at = ?, result = ? WHERE id = ?").run(Date.now(), JSON.stringify(answer), id);
+      if (setup.mode === "race" && setup.difficulty === "hard" && result.finished && result.place === 1)
+        this.db.prepare("INSERT OR IGNORE INTO solo_wins (user_id, track, at) VALUES (?, ?, ?)").run(userId, setup.trackId, Date.now());
+      checkBadges(this.db, userId);
       return { ...answer, profile: this.accounts.profile(userId) };
     });
   }

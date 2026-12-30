@@ -23,6 +23,10 @@ export const economyTuning = {
   timeTrialLapCoins: 8,
   timeTrialMaxLaps: 10,
   timeTrialRecordCoins: 40,
+  /** Grand prix: the winner gets this per race and opponent ... */
+  cupCoins: 10,
+  /** ... and the first three these shares of it. */
+  cupShares: [1, 0.6, 0.3],
 };
 
 export const START_COINS = economyTuning.startCoins;
@@ -163,4 +167,10 @@ export function timeTrialReward(laps: number, newRecord: boolean, worth = 1): Re
     lines.push({ label: `${driven} ${driven === 1 ? "Runde" : "Runden"}`, coins: Math.round(counted * economyTuning.timeTrialLapCoins) });
   if (newRecord) lines.push({ label: "Neuer Rekord", coins: economyTuning.timeTrialRecordCoins });
   return { total: lines.reduce((s, l) => s + l.coins, 0), lines };
+}
+
+/** Coins on top for the first three of a grand prix with `field` drivers. Nothing for whoever beat nobody. */
+export function cupBonus(place: number, field: number, races: number): number {
+  const share = economyTuning.cupShares[place - 1];
+  return share && place < field ? round5(economyTuning.cupCoins * races * (field - 1) * share) : 0;
 }

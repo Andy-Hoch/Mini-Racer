@@ -37,6 +37,7 @@ export interface MenuActions {
   /** Two drivers at this screen, with the car and track picked in the menu. */
   onDuel: (s: RaceSettings) => void;
   onLeaderboard: (trackId: string, carId: string) => void;
+  onTrophies: () => void;
 }
 
 const STEPS: MenuStep[] = ["home", "kind", "track", "car"];
@@ -69,7 +70,7 @@ function revealIn(row: HTMLElement, card: HTMLElement | null): void {
 /** The start page and the way to a race at this screen: kind, track, car. Returns a function that closes it. */
 export function showMenu(
   root: HTMLElement,
-  { onStart, onGarage, onSettings, onAccount, onOnline, onDuel, onLeaderboard }: MenuActions,
+  { onStart, onGarage, onSettings, onAccount, onOnline, onDuel, onLeaderboard, onTrophies }: MenuActions,
   place: MenuPlace = { step: "home" },
 ): () => void {
   const s = loadSettings();
@@ -130,7 +131,7 @@ export function showMenu(
   });
   online.title = "Mit Freunden fahren";
   const shortcuts = el("div", "menu-shortcuts");
-  shortcuts.append(button("🔧 Werkstatt", "small", () => openGarage(s.carId)), boardButton());
+  shortcuts.append(button("🔧 Werkstatt", "small", () => openGarage(s.carId)), boardButton(), button("🥇 Pokale", "small", onTrophies));
   const controls = [
     el(
       "div",

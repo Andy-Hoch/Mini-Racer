@@ -1,4 +1,4 @@
-import { CARS, TRACKS, type Reward, type World } from "@mini-racer/sim";
+import { CARS, TRACKS, type Racer, type Reward, type World } from "@mini-racer/sim";
 import { DUEL_SIDES, type Duel } from "../duel";
 import { DIFFICULTY, type RaceSettings } from "../game";
 import { OfflineError } from "../net/api";
@@ -96,7 +96,7 @@ export function standings(world: Pick<World, "racers">, me: number, unfinished: 
 }
 
 /** The first three on their steps. */
-export function podium({ racers }: Pick<World, "racers">): HTMLElement {
+export function podium(racers: readonly Pick<Racer, "place" | "name" | "color">[]): HTMLElement {
   const box = el("div", "podium");
   const top = [...racers].sort((a, b) => a.place - b.place).slice(0, 3);
   for (const idx of [1, 0, 2]) {
@@ -120,6 +120,8 @@ export function showResults(
   labels = { again: "Nochmal", menu: "Menü", unfinished: "noch unterwegs" },
   /** To the newly unlocked track, which is picked by then. Without it the button leads to `onMenu`. */
   onTrack?: () => void,
+  /** Below the standings of the race. */
+  extra?: HTMLElement,
 ): () => void {
   const screen = el("div", "screen results");
   const panel = el("div", "panel narrow");
@@ -127,7 +129,8 @@ export function showResults(
   const title = me.place === 1 ? "Sieg!" : me.place <= 3 ? `Platz ${me.place}!` : `Platz ${me.place}`;
   panel.append(el("h2", "", title));
 
-  panel.append(podium(world), standings(world, playerId, labels.unfinished));
+  panel.append(podium(world.racers), standings(world, playerId, labels.unfinished));
+  if (extra) panel.append(extra);
   const rb = rewardBlock(earned.reward);
   if (rb) panel.append(rb);
   panel.append(sentLine(earned));

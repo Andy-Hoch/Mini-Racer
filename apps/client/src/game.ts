@@ -147,6 +147,8 @@ export class Game {
   private rival: GhostRival | null = null;
   /** Record (track + car) at the start of the session, for the HUD and deltas. */
   private record: number | null = null;
+  /** Which race of a grand prix is on. */
+  private cup: string | null = null;
   /** True once the player set a new record in this session. */
   newRecord = false;
 
@@ -444,7 +446,7 @@ export class Game {
   }
 
   /** Starts an online race; the server decides when it is over. */
-  startOnline(race: OnlineRace, record: number | null): void {
+  startOnline(race: OnlineRace, record: number | null, cup: string | null = null): void {
     const { trackId, entrants, you } = race.start;
     this.loadTrack(trackId);
     this.lastSettings = { mode: "race", trackId, carId: entrants[you].carId, difficulty: "normal" };
@@ -454,6 +456,7 @@ export class Game {
     this.online = race;
     entrants.forEach((e, i) => i !== you && this.tags.add(e.name, this.views[i].group));
     this.record = record;
+    this.cup = cup;
     this.showHud(true);
   }
 
@@ -744,7 +747,7 @@ export class Game {
 
     const { camera, target } = this.view === "chase" ? seat.chase : seat.cam;
     this.light(camera, target, { x: fx, y: fy });
-    if (this.mode === "race") seat.hud.update(w, seat.playerId, { timeTrial: this.isTimeTrial, record: this.duel ? undefined : this.record });
+    if (this.mode === "race") seat.hud.update(w, seat.playerId, { timeTrial: this.isTimeTrial, record: this.duel ? undefined : this.record, cup: this.online ? this.cup : null });
 
     const split = this.seats.length > 1;
     if (split) this.views.forEach((v, i) => v.setCutaway(i !== seat.playerId));

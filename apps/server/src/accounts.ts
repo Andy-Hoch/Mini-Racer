@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { cleanName, cleanUsername, PASSWORD_MIN, type Preferences, type Profile } from "@mini-racer/protocol";
 import { CARS, isChristmas, NO_TUNING, randomPaint, START_COINS, trackAccess, type CarTuning, type TrackAccess } from "@mini-racer/sim";
+import { badgesOf } from "./badges";
 import { tx, type Db } from "./db";
 import { AppError } from "./errors";
 
@@ -167,8 +168,12 @@ export class Accounts {
     }[];
     const tracks = this.db.prepare("SELECT track FROM tracks WHERE user_id = ?").all(userId) as { track: string }[];
     const records = this.db.prepare("SELECT track, car, time FROM records WHERE user_id = ?").all(userId) as { track: string; car: string; time: number }[];
+    const won = this.db.prepare("SELECT place, COUNT(*) AS n FROM trophies WHERE user_id = ? GROUP BY place").all(userId) as { place: number; n: number }[];
+    const trophies = [1, 2, 3].map((p) => won.find((t) => t.place === p)?.n ?? 0) as Profile["trophies"];
     return {
       ...u,
+      trophies,
+      badges: badgesOf(this.db, userId),
       preferences: JSON.parse(u.preferences) as Preferences,
       owned: cars.map((c) => c.car),
       tracks: tracks.map((t) => t.track),
@@ -201,11 +206,13 @@ export class Accounts {
     this.db.prepare("UPDATE users SET preferences = ? WHERE id = ?").run(JSON.stringify({ prefs: flat(p.prefs), settings: flat(p.settings) }), userId);
   }
 
-  /** Forgets old sessions, old runs and guests who never drove. */
+  /** Forgets old sessions, old runs and guests who never drove. A best lap counts even without EP: given up races bring none. */
   cleanUp(): void {
     const now = Date.now();
     this.db.prepare("DELETE FROM sessions WHERE seen_at < ?").run(now - SESSION_DAYS * DAY);
     this.db.prepare("DELETE FROM runs WHERE started_at < ?").run(now - 7 * DAY);
-    this.db.prepare("DELETE FROM users WHERE username IS NULL AND xp = 0 AND seen_at < ?").run(now - EMPTY_GUEST_DAYS * DAY);
+    this.db
+      .prepare("DELETE FROM users WHERE username IS NULL AND xp = 0 AND seen_at < ? AND id NOT IN (SELECT user_id FROM records)")
+      .run(now - EMPTY_GUEST_DAYS * DAY);
   }
 }

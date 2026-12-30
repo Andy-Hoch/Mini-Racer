@@ -46,6 +46,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 
 - **HTTPS:** Öffentlich gehört das Spiel hinter einen Proxy mit HTTPS, zum Beispiel ONCE. Er muss WebSockets (`/api/ws`) durchlassen und den Host-Namen unverändert weitergeben.
 - **Sicherung:** [pre-backup](deploy/hooks/pre-backup) legt eine saubere Kopie der laufenden Datenbank an, [post-restore](deploy/hooks/post-restore) spielt sie zurück. ONCE ruft beide selbst auf.
+- **Zurück zu einer älteren Version:** Bringt ein Update neue Tabellen mit, legt der Server vorher eine Kopie neben die Datenbank, zum Beispiel `mini-racer.db.stand-4`. Klappt das nicht, startet er nicht und ändert nichts. Eine ältere Version kann die erweiterte Datenbank nicht öffnen. Für den Rückweg den Server anhalten, `mini-racer.db`, `mini-racer.db-wal` und `mini-racer.db-shm` beiseitelegen und die Kopie in `mini-racer.db` umbenennen. Was nach dem Update gefahren wurde, fehlt dann.
 
 | Variable | Standard | Bedeutung |
 |---|---|---|
@@ -126,6 +127,36 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Belohnung:** wie im Einzelrennen auf „Normal“, aber nur wer ankommt, bekommt etwas. Als geschlagen zählt nur, wer mindestens eine Runde gefahren ist, auf der Eifel-Schleife eine Viertelrunde. Das Rennen endet spätestens 60 Sekunden nach dem Sieger, auf der Eifel-Schleife und dem Deutschlandring nach 120.
 - **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite.
 
+### Grand Prix
+
+Statt eines einzelnen Rennens kann der Host in der Lobby einen **Grand Prix** wählen: 3 bis 5 Strecken in fester Reihenfolge, von Hand oder mit 🎲 ausgelost. Eine Strecke darf mehrmals vorkommen.
+
+- **Punkte:** 10 · 7 · 5 · 3 · 2 · 1, im letzten Rennen doppelt. Wer nicht ins Ziel kommt, bekommt keine. Bei Gleichstand zählen die besseren Einzelplätze, danach das letzte Rennen.
+- **Pause:** Das nächste Rennen startet nach 30 Sekunden von selbst, mit allen, die verbunden sind. Sind alle früher bereit, geht es sofort los. Schaut ein Fernseher zu, dauert die Pause mindestens 20 Sekunden, damit er Zeitlupe und Zwischenstand zeigen kann. In der Pause darf jeder das Auto wechseln. Der Host kann die Uhr anhalten oder den Grand Prix beenden.
+- **Kommen und gehen:** Wer später dazukommt, beginnt mit 0 Punkten. Wer die Lobby verlässt, fällt aus der Wertung, hat seine Punkte aber wieder, wenn er zurückkommt. Mit weniger als zwei Fahrern wartet die Uhr.
+- **Belohnung:** Jedes Rennen zahlt wie sonst. Dazu bekommen die ersten drei einen Pokal und Münzen: 10 pro Rennen und Gegner für Platz 1, davon 60 % für Platz 2 und 30 % für Platz 3. Das gilt nur, wenn alle Rennen gefahren sind, und nur für jemanden, der mindestens einen Gegner hinter sich hat. Pokale stehen auf der Startseite neben dem Titel, gewonnene Grand Prix auch in der Lobby. Mehr dazu unter [Pokale und Abzeichen](#pokale-und-abzeichen).
+- Die Regeln stehen in `packages/sim/src/grandPrix.ts`, der Bonus in `economyTuning`, der Ablauf in `apps/server/src/cup.ts`. Ein Neustart des Servers beendet einen laufenden Grand Prix, die gefahrenen Rennen bleiben gewertet.
+
+### Pokale und Abzeichen
+
+Der Knopf **Pokale** auf der Startseite öffnet drei Bereiche: Abzeichen, Pokale aus dem Grand Prix und die eigenen Rekorde je Strecke. 👑 steht bei Strecken, auf denen du vor mindestens einem anderen Fahrer die Bestenliste anführst.
+
+| Abzeichen | Wofür |
+|---|---|
+| Weltenbummler | auf allen Strecken eine Bestzeit |
+| Streckenkönig | auf 1, 3 oder 6 Strecken schneller als alle anderen |
+| Seriensieger | 1, 10 oder 50 Siege in Online-Rennen |
+| Sammler | alle Autos in der Garage |
+| Schrauber | ein Auto mit allen Tuningteilen auf der höchsten Stufe |
+| Waldpark-Champion | 4.000 EP und damit der höchste Fahrertitel |
+| Maschinenstürmer | Rennen auf „Schwer“ gewonnen: auf 1, 6 oder allen Strecken |
+| Durchmarsch | jedes Rennen eines Grand Prix gewonnen |
+
+- Drei Stufen heißen Bronze, Silber und Gold. Was noch fehlt, ist als Prägung im Filz zu sehen. Angetippt lässt sich jede Medaille in 3D drehen, hinten stehen Datum und Name.
+- Ein gewonnenes Abzeichen bleibt, auch wenn später jemand schneller ist oder neue Strecken dazukommen.
+- Frühere Erfolge zählen mit. Nur Siege gegen den Computer merkt sich der Server erst seit dieser Version, übernommen werden die aus den letzten sieben Tagen.
+- **Neues Abzeichen:** Regel in `packages/sim/src/badges.ts`, Zählung in `apps/server/src/badges.ts`, Medaille in `apps/client/src/render/medals.ts`. Die Formen sind gezeichnete Umrisse, aus denen Three.js Metall und Emaille macht, ohne Bilddateien.
+
 ### Auf dem Fernseher zuschauen
 
 Ein weiteres Gerät kann das Rennen auf dem großen Bildschirm zeigen, zum Beispiel ein Laptop per HDMI oder ein Tablet per AirPlay. Es braucht weder Namen noch Konto und belegt keinen Fahrerplatz.
@@ -133,6 +164,7 @@ Ein weiteres Gerät kann das Rennen auf dem großen Bildschirm zeigen, zum Beisp
 - **Dazukommen:** Auf dem Gerät `/tv` öffnen und den Lobby-Code eingeben, oder direkt `/tv/CODE`. Bis zu 4 Fernseher schauen einer Lobby zu, alle in der Lobby sehen das.
 - **Lobby am Fernseher öffnen:** Er zeigt den Code und einen QR-Code, die Fahrer kommen mit dem Handy dazu. Der erste leitet die Lobby. Sie bleibt offen, solange der Fernseher verbunden ist, auch wenn zwischendurch niemand da ist.
 - **Regie:** Der Fernseher schneidet selbst zu dem, was gerade spannend ist: enge Duelle, Überholmanöver, Unfälle, die letzten Meter und der Sieger, danach der Zieleinlauf in Zeitlupe. Eine Einstellung dauert mindestens 4 Sekunden, nur der Zieleinlauf darf früher dazwischen. Die Regeln stehen in `apps/client/src/tv/director.ts`, die Kameras in `apps/client/src/render/tvCamera.ts`.
+- **Grand Prix:** Nach jedem Rennen zeigt er das Podest, den Zwischenstand und die Uhr bis zum nächsten Rennen, am Ende die Siegerehrung.
 - **Live:** Das Bild liegt etwa eine Zehntelsekunde hinter dem Server und gleitet von Schnappschuss zu Schnappschuss (`watchRace.ts`). Bei schlechter Verbindung wird der Abstand von selbst größer.
 - **Bildschirm:** „Vollbild“ steht unten rechts, sobald sich die Maus bewegt. Über HTTPS schaltet sich der Bildschirm nicht ab. Nach einem Update lädt sich die Seite selbst neu.
 
@@ -254,4 +286,4 @@ Tunnel (`tunnels`) sind nur Optik (`apps/client/src/render/tunnel.ts`), genauso 
 
 Der Boden mit den weichen Übergängen neben der Fahrbahn entsteht je Thema in `apps/client/src/render/groundShader.ts`. Was sich neben der Strecke bewegt, steht in `ambientView.ts`, stehende Szenen in `scenes.ts`. Beides ist reine Deko ohne Kollision. Wie groß Hindernisse sind, regelt `PROP_SIZE` in `packages/sim/src/props.ts`, für Aussehen und Kollision gemeinsam.
 
-Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Dazu Online-Rennen mit Konten, Lobbys und Bestenlisten (Phase 5). Als Nächstes: Items, Sounds und Partikel (Phase 4).
+Stand: Phase 1–3 (Fahrprototyp, Rennen gegen Computergegner, Garage mit Münzen und Tuning, Strecken per Erfahrung freischalten), 5 Spielzimmer-Strecken und Ideen aus „Corner Cutters“ (Windschatten, KI-Zweikampf, Zeitfahren mit Geist, Ideallinie). Dazu Online-Rennen mit Konten, Lobbys und Bestenlisten (Phase 5). Als Nächstes: Tankstopp auf Strecken mit Boxengasse, Sounds und Partikel, danach Items (Phase 4).

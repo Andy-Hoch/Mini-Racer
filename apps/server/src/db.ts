@@ -1,4 +1,4 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
@@ -100,6 +100,46 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, track)
   ) STRICT;
   `,
+  // Places 1 to 3 in grands prix.
+  `
+  CREATE TABLE trophies (
+    cup_id TEXT NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    place INTEGER NOT NULL,
+    races INTEGER NOT NULL,
+    drivers INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (cup_id, user_id)
+  ) STRICT;
+  CREATE INDEX trophies_user ON trophies(user_id, place);
+  `,
+  // Badges, and what they count that was kept nowhere so far. Runs are forgotten after a week: what is still there is taken over.
+  `
+  CREATE TABLE badges (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    badge TEXT NOT NULL,
+    tier INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, badge, tier)
+  ) STRICT;
+
+  -- First win against the computer on "Schwer", by track.
+  CREATE TABLE solo_wins (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    track TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, track)
+  ) STRICT;
+  INSERT INTO solo_wins (user_id, track, at)
+    SELECT user_id, json_extract(setup, '$.trackId') AS track, MIN(finished_at) FROM runs
+    WHERE status = 'done' AND finished_at IS NOT NULL AND track IS NOT NULL
+      AND json_extract(setup, '$.mode') = 'race' AND json_extract(setup, '$.difficulty') = 'hard'
+      AND json_extract(result, '$.result.finished') AND json_extract(result, '$.result.place') = 1
+    GROUP BY user_id, track;
+
+  -- Every race of the grand prix won.
+  ALTER TABLE trophies ADD COLUMN sweep INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 export type Db = DatabaseSync;
@@ -110,12 +150,22 @@ export function openDb(path: string): Db {
   db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;");
   const { user_version } = db.prepare("PRAGMA user_version").get() as { user_version: number };
   if (user_version > MIGRATIONS.length) throw new Error("Die Datenbank ist neuer als dieser Server.");
+  // An older server cannot open the database afterwards, so the way back is a copy from before.
+  if (user_version > 0 && user_version < MIGRATIONS.length && path !== ":memory:") keepCopy(db, `${path}.stand-${user_version}`);
   for (let v = user_version; v < MIGRATIONS.length; v++)
     tx(db, () => {
       db.exec(MIGRATIONS[v]);
       db.exec(`PRAGMA user_version = ${v + 1}`);
     });
   return db;
+}
+
+/** Without a complete copy the update does not go on: this throws, and nothing has been changed. */
+function keepCopy(db: Db, target: string): void {
+  const partial = `${target}.partial`;
+  rmSync(partial, { force: true });
+  db.prepare("VACUUM INTO ?").run(partial);
+  renameSync(partial, target);
 }
 
 /** Runs `fn` in a transaction. Everything in it is synchronous, so nothing can slip in between. */

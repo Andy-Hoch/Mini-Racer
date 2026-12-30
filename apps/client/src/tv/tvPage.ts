@@ -4,6 +4,7 @@ import type { Game } from "../game";
 import { Socket } from "../net/socket";
 import { WatchRace } from "../net/watchRace";
 import { getTrack } from "../tracks";
+import { CupClock, cupPodium, cupTable, cupTracks, FINAL_NOTE, raceTitle } from "../ui/cup";
 import { button, dialog, form, notice } from "../ui/dialog";
 import { el, esc, hex } from "../ui/format";
 import { podium, standings } from "../ui/screens";
@@ -12,6 +13,10 @@ import { TvHud } from "./tvHud";
 
 /** The results stay this long, then the code is back for whoever wants to join. */
 const RESULTS_MS = 20_000;
+/** At the end of a grand prix the ceremony follows the result of the final after this long ... */
+const TO_CEREMONY_MS = 6000;
+/** ... and stays on for longer. */
+const CEREMONY_MS = 60_000;
 /** A TV runs unattended: after an update it reloads by itself, but not over and over. */
 const RELOADED = "mini-racer.tv-reloaded";
 const RELOAD_PAUSE_MS = 60_000;
@@ -26,6 +31,7 @@ export class TvPage {
   private page: HTMLElement | null = null;
   private pageKind: "start" | "lobby" | "results" | null = null;
   private timer = 0;
+  private clock = new CupClock();
   private wantsNew = false;
 
   constructor(
@@ -54,9 +60,15 @@ export class TvPage {
     switch (m.t) {
       case "lobby":
         this.lobby = m.lobby;
+        this.clock.set(m.lobby.cup);
         this.code = m.lobby.code;
         this.wantsNew = false;
         history.replaceState(null, "", `/tv/${m.lobby.code}`);
+        // The next one is being planned: enough celebrated.
+        if (this.page?.dataset.ceremony && m.lobby.cup?.phase !== "over" && !m.lobby.racing) {
+          this.clearPage();
+          this.endShow();
+        }
         // The race broke off without a result, or ended while the line was down.
         if (!m.lobby.racing && this.show && !this.show.race.over) this.endShow();
         if (!this.show && !m.lobby.racing && this.pageKind !== "results") this.openLobby();
@@ -89,7 +101,8 @@ export class TvPage {
     this.dropShow();
     this.clearPage();
     this.show = new TvShow(new WatchRace(start, getTrack(start.trackId)));
-    this.hud = new TvHud(this.ui);
+    const { cup } = start;
+    this.hud = new TvHud(this.ui, cup && raceTitle(cup.race, cup.races) + (cup.race === cup.races ? ` · ${FINAL_NOTE}` : ""));
     this.game.startShow(this.show);
   }
 
@@ -165,7 +178,9 @@ export class TvPage {
       this.ui.append(this.page);
       this.pageKind = "lobby";
     }
-    const missing = lobby.members.filter((m) => m.connected && !m.ready && m.id !== lobby.hostId);
+    const { cup } = lobby;
+    const between = cup?.phase === "break" || cup?.phase === "paused";
+    const missing = lobby.members.filter((m) => m.connected && !m.ready && (between || m.id !== lobby.hostId));
     const here = lobby.members.filter((m) => m.connected).length;
     const status = !lobby.members.length
       ? "Noch ist niemand da. Wer zuerst kommt, leitet die Lobby."
@@ -174,8 +189,13 @@ export class TvPage {
         : missing.length
           ? `Es fehlt noch: ${missing.map((m) => esc(m.name)).join(", ")}`
           : "Alle bereit, gleich geht es los!";
-    this.page!.querySelector(".tv-drivers")!.innerHTML =
-      `<h2>${TRACKS.find((t) => t.id === lobby.trackId)?.name ?? ""}</h2><div class="members">` +
+    const panel = this.page!.querySelector(".tv-drivers")!;
+    if (cup?.table.length) {
+      panel.replaceChildren(el("h2", "", cup.phase === "over" ? "Grand Prix: Endstand" : "Grand Prix"), cupTable(lobby, -1), this.clock.root, el("p", "hint", status));
+      return;
+    }
+    panel.innerHTML =
+      `<h2>${cup ? "Grand Prix" : (TRACKS.find((t) => t.id === lobby.trackId)?.name ?? "")}</h2><div class="members">` +
       lobby.members
         .map((m) => {
           const state = !m.connected ? "Verbindung weg" : m.id === lobby.hostId ? "leitet" : m.ready ? "bereit ✓" : "wartet";
@@ -183,6 +203,7 @@ export class TvPage {
         })
         .join("") +
       `</div><p class="hint" role="status">${status}</p><p class="hint">${lobby.members.length}/${LOBBY_SIZE} Fahrer</p>`;
+    if (cup) panel.querySelector("h2")!.after(cupTracks(cup));
   }
 
   private openResults(result: Standing[]): void {
@@ -194,17 +215,37 @@ export class TvPage {
     };
     this.page = el("div", "screen tv-results");
     const panel = el("div", "panel");
-    panel.append(el("h2", "", "Endstand"), podium(final), standings(final, -1, "nicht im Ziel"));
     this.page.append(panel);
     this.ui.append(this.page);
     this.pageKind = "results";
     this.hud?.close();
     this.hud = null;
-    this.timer = window.setTimeout(() => {
+    const leave = () => {
       this.clearPage();
       this.endShow();
       if (this.lobby && !this.lobby.racing) this.openLobby();
-    }, RESULTS_MS);
+    };
+    const { cup } = this.show!.race.start;
+    const { lobby } = this;
+    // Between two races time is short: podium of the race and standings of the grand prix on one page.
+    if (cup && lobby?.cup?.table.length && lobby.cup.phase !== "over") {
+      panel.append(el("h2", "", raceTitle(cup.race, cup.races)), podium(final.racers), el("div", "field-label", "Grand Prix: Zwischenstand"), cupTable(lobby, -1), this.clock.root);
+      this.timer = window.setTimeout(leave, RESULTS_MS);
+      return;
+    }
+    panel.append(el("h2", "", cup ? raceTitle(cup.race, cup.races) : "Endstand"), podium(final.racers), standings(final, -1, "nicht im Ziel"));
+    if (!cup) this.timer = window.setTimeout(leave, RESULTS_MS);
+    else
+      this.timer = window.setTimeout(() => {
+        // By now everybody may have left, or something new is planned.
+        if (!this.lobby?.cup?.complete) return leave();
+        const best = this.lobby.cup.table[0].id;
+        const racer = this.show?.race.start.entrants.findIndex((e) => e.userId === best) ?? -1;
+        if (racer >= 0) this.show!.director.celebrate(racer);
+        this.page!.dataset.ceremony = "yes";
+        panel.replaceChildren(el("h2", "", "Siegerehrung"), cupPodium(this.lobby), cupTable(this.lobby, -1));
+        this.timer = window.setTimeout(leave, CEREMONY_MS);
+      }, TO_CEREMONY_MS);
   }
 
   // ---------- The screen itself ----------

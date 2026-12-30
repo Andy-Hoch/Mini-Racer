@@ -1,9 +1,11 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { CommandLog, encodeCommand, NO_INPUT, NO_TUNING, projectOnPath, SoloRun, START_COINS, trackKey, trackPrice, TRACKS, upgradeCost, carById } from "@mini-racer/sim";
+import { Accounts } from "../src/accounts";
 import { openDb, type Db } from "../src/db";
 import { getTrack } from "../src/tracks";
 import { botDriver } from "../../../packages/sim/test/bot";
@@ -142,7 +144,7 @@ describe("Werkstatt", () => {
     try {
       const path = join(dir, "alt.db");
       const old = openDb(path);
-      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; PRAGMA user_version = 2;");
+      old.exec("ALTER TABLE cars DROP COLUMN max_tuning; DROP TABLE tracks; DROP TABLE trophies; DROP TABLE badges; DROP TABLE solo_wins; PRAGMA user_version = 2;");
       old.exec("INSERT INTO users (id, name, coins, created_at, seen_at) VALUES (1, 'Tina', 0, 0, 0)");
       old.exec(`INSERT INTO cars (user_id, car, tuning, paint) VALUES (1, 'flitzer', '{"engine":4}', 0)`);
       old.close();
@@ -152,6 +154,44 @@ describe("Werkstatt", () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+
+  it("eine Datenbank von vor dem Grand Prix wird ohne Verlust erweitert", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mini-racer-"));
+    try {
+      const path = join(dir, "alt.db");
+      const old = openDb(path);
+      old.exec("DROP TABLE trophies; DROP TABLE badges; DROP TABLE solo_wins; PRAGMA user_version = 4;");
+      old.exec("INSERT INTO users (id, name, coins, xp, created_at, seen_at) VALUES (1, 'Tina', 321, 4000, 0, 0)");
+      old.exec("INSERT INTO tracks (user_id, track) VALUES (1, 'monaco')");
+      old.exec("INSERT INTO records VALUES (1, 'kueche@4', 'flitzer', 12.345678901234567, '{}', 7)");
+      old.close();
+      const migrated = openDb(path);
+      expect(new Accounts(migrated).profile(1)).toMatchObject({ name: "Tina", coins: 321, xp: 4000, tracks: ["monaco"], trophies: [0, 0, 0], records: { "kueche@4:flitzer": 12.345678901234567 } });
+      migrated.close();
+      // The way back: a copy an older server can still open. Starting again does not touch it.
+      openDb(path).close();
+      expect(readdirSync(dir).sort()).toEqual(["alt.db", "alt.db.stand-4"]);
+      const copy = new DatabaseSync(`${path}.stand-4`, { readOnly: true });
+      expect(copy.prepare("PRAGMA user_version").get()).toEqual({ user_version: 4 });
+      expect(copy.prepare("SELECT track, time FROM records").all()).toEqual([{ track: "kueche@4", time: 12.345678901234567 }]);
+      copy.close();
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  });
+
+  it("räumt nur Gäste weg, die nie etwas erreicht haben", async () => {
+    const put = db.prepare("INSERT INTO users (id, name, username, coins, xp, created_at, seen_at) VALUES (?, ?, ?, 150, ?, 0, ?)");
+    put.run(1, "Nie gefahren", null, 0, 0);
+    put.run(2, "Nur Bestzeit", null, 0, 0);
+    put.run(3, "Mit EP", null, 5, 0);
+    put.run(4, "Mit Konto", "konto", 0, 0);
+    put.run(5, "Gerade da", null, 0, Date.now());
+    db.exec("INSERT INTO records VALUES (2, 'kueche@4', 'flitzer', 12.5, '{}', 0)");
+    new Accounts(db).cleanUp();
+    expect(db.prepare("SELECT id FROM users ORDER BY id").all().map((u) => u.id)).toEqual([2, 3, 4, 5]);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM records").get()).toEqual({ n: 1 });
   });
 
   it("gleichzeitige Käufe buchen nur einmal, das Kassenbuch geht auf", async () => {

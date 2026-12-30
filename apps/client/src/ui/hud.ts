@@ -8,6 +8,8 @@ export interface HudExtra {
   timeTrial: boolean;
   /** Personal best on this track with this car. Left out where records do not count. */
   record?: number | null;
+  /** Which race of a grand prix this is. */
+  cup?: string | null;
 }
 
 export interface HudActions {
@@ -136,6 +138,7 @@ export class Hud {
       this.times.innerHTML =
         `<div><span>Runde</span>${formatTime(me.lap === 0 ? world.time : lapTime)}</div>` +
         `<div><span>Beste</span>${formatTime(me.bestLap)}</div>` +
+        (extra.cup ? `<div><span>Grand Prix</span>${extra.cup}</div>` : "") +
         `<div><span>Gesamt</span>${formatTime(me.finished ? me.finishTime : Math.max(0, world.time))}</div>` +
         record;
     }

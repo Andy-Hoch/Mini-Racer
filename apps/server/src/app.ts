@@ -4,6 +4,7 @@ import websocket from "@fastify/websocket";
 import { tokenFrom, type ApiError, type Me, type RecoveredAccount, type SecuredAccount, type SignedIn, type StartRunRequest } from "@mini-racer/protocol";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { Accounts } from "./accounts";
+import { awardsOf, checkBadges } from "./badges";
 import { VERSION } from "./config";
 import type { Db } from "./db";
 import { AppError } from "./errors";
@@ -82,7 +83,12 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
     if (!harmless && !sameOrigin(req)) throw new AppError("invalid", "Diese Anfrage kommt von einer fremden Seite.");
   });
 
-  const me = (userId: number): Me => ({ profile: accounts.profile(userId), version: VERSION });
+  /** After anything that may have won a badge. */
+  const profile = (userId: number) => {
+    checkBadges(o.db, userId);
+    return accounts.profile(userId);
+  };
+  const me = (userId: number): Me => ({ profile: profile(userId), version: VERSION });
   const signedIn = (token: string): SignedIn => ({ ...me(accounts.authenticate(token)!), token });
   const limit = (max: number, timeWindow: string) => ({ config: { rateLimit: { max, timeWindow } } });
 
@@ -142,6 +148,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           const recoveryCode = await accounts.secure(req.userId, req.body?.username, req.body?.password);
           return { profile: accounts.profile(req.userId), recoveryCode } satisfies SecuredAccount;
         });
+        own.get("/me/awards", async (req) => awardsOf(o.db, req.userId));
         own.put<Body>("/me/preferences", async (req, reply) => {
           accounts.setPreferences(req.userId, req.body);
           return reply.status(204).send();
@@ -149,7 +156,7 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
 
         own.post<Body>("/cars", async (req) => {
           garage.buy(req.userId, req.body?.carId);
-          return accounts.profile(req.userId);
+          return profile(req.userId);
         });
         own.post<Body>("/tracks", async (req) => {
           garage.buyTrack(req.userId, req.body?.trackId);
@@ -160,11 +167,11 @@ export async function buildApp(o: AppOptions): Promise<FastifyInstance> {
           const found = o.secret ? giftOf(o.secret, req.body?.key) : null;
           if (!found) throw new AppError("invalid", "Dieser Freischalt-Link stimmt nicht.");
           garage.unlock(req.userId, found);
-          return accounts.profile(req.userId);
+          return profile(req.userId);
         });
         own.post<Body & { Params: { car: string } }>("/cars/:car/workshop", async (req) => {
           garage.workshop(req.userId, req.params.car, req.body?.tuning, req.body?.paint);
-          return accounts.profile(req.userId);
+          return profile(req.userId);
         });
 
         own.get("/lobbies", async () => lobbies.publicList());

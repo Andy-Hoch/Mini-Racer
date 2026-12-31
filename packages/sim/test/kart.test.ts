@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildTrack, carById, carHitbox, carOn, CARS, carsOn, createRunWorld, createWorld, DT, NO_TUNING, stepWorld, TRACKS } from "../src";
+import { buildTrack, carById, carHitbox, carOn, carParams, CARS, carsOn, createRunWorld, createWorld, DT, NO_TUNING, stepWorld, TRACKS } from "../src";
 
 const trackOf = (id: string) => buildTrack(TRACKS.find((d) => d.id === id)!);
 
@@ -23,6 +23,12 @@ describe("the kart", () => {
         expect(kart.halfW, c.id).toBeLessThan(other.halfW);
       }
     }
+  });
+
+  it("is the slowest car and turns no quicker than the Flitzer", () => {
+    const kart = carParams(carById("kart"));
+    for (const c of CARS) if (c.id !== "kart") expect(kart.maxSpeed, c.id).toBeLessThan(carParams(c).maxSpeed * 0.9);
+    expect(kart.turnRate).toBeLessThanOrEqual(carParams(carById("flitzer")).turnRate);
   });
 
   it("is free, but on wide tracks no match for the Flitzer", () => {

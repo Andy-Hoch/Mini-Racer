@@ -1,6 +1,6 @@
 import type { LeaderboardEntry } from "@mini-racer/protocol";
-import { CARS, carById, TRACKS } from "@mini-racer/sim";
-import { getProfile, trackUnlocked } from "../profile";
+import { carById } from "@mini-racer/sim";
+import { getProfile, sortedCars, sortedTracks, trackUnlocked } from "../profile";
 import { loadLeaderboard } from "../records";
 import { oneCar } from "../tracks";
 import { button, dialog } from "./dialog";
@@ -25,9 +25,9 @@ export function showLeaderboard(root: HTMLElement, startTrack: string, onRace: (
     return box;
   };
   const picks = el("div", "picks");
-  const cars = pick("Auto", [["", "Alle Autos"], ...CARS.map((c) => [c.id, c.name] as [string, string])], "", (v) => (car = v || null));
+  const cars = pick("Auto", [["", "Alle Autos"], ...sortedCars().map((c) => [c.id, c.name] as [string, string])], "", (v) => (car = v || null));
   picks.append(
-    pick("Strecke", TRACKS.map((t) => [t.id, t.name]), trackId, (v) => (trackId = v)),
+    pick("Strecke", sortedTracks().map((t) => [t.id, t.name]), trackId, (v) => (trackId = v)),
     cars,
   );
   const list = el("div", "board");

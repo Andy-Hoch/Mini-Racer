@@ -9,7 +9,10 @@ import { getTrack } from "./tracks";
 import { button, dialog, notice, type Dialog } from "./ui/dialog";
 import { CupPanel, raceTitle, showCeremony } from "./ui/cup";
 import { showResults } from "./ui/screens";
+import { el } from "./ui/format";
 import { showHub, showLobby, type LobbyView } from "./ui/lobby";
+
+const CONNECTING = "Verbinde mit dem Server …";
 
 /** Playing with others: from the invitation link through the lobby to the race and back. */
 export class Online {
@@ -18,6 +21,8 @@ export class Online {
   private race: OnlineRace | null = null;
   private view: LobbyView | null = null;
   private hub: Dialog | null = null;
+  /** Shown until the server has let us in, so there is always a way back. */
+  private connecting: (Dialog & { status: HTMLElement }) | null = null;
   private pause: Dialog | null = null;
   private closeResults: (() => void) | null = null;
   /** Standings of the grand prix under the results. */
@@ -51,9 +56,11 @@ export class Online {
       this.race.rtt = socket.rtt;
       this.race.receive(b);
     };
+    this.showConnecting();
     socket.onStatus = (on) => {
       this.view?.setConnected(on);
-      if (!on && this.lobby) notice(this.ui, "Verbindung unterbrochen, ich versuche es wieder …", 60_000);
+      if (this.connecting) this.connecting.status.textContent = on ? CONNECTING : "Keine Verbindung zum Server. Ich versuche es weiter …";
+      if (!on && (this.lobby || this.hub)) notice(this.ui, "Verbindung unterbrochen, ich versuche es wieder …", 60_000);
       if (on) notice(this.ui, "", 0);
     };
   }
@@ -110,10 +117,28 @@ export class Online {
         // Away for too long: ask to get back in.
         if (before) {
           this.wanted = before;
+          this.showConnecting();
           this.socket!.send({ t: "join", code: before });
         } else this.openHub();
       }
     }
+  }
+
+  private showConnecting(): void {
+    if (this.connecting) return;
+    const back = () => {
+      this.shut();
+      this.home();
+    };
+    const d = dialog(this.ui, "Online fahren", back);
+    const status = el("p", "hint", CONNECTING);
+    status.setAttribute("role", "status");
+    const row = el("div", "btn-row");
+    const leave = button("Zurück", "", back);
+    row.append(leave);
+    d.panel.append(status, row);
+    this.connecting = { ...d, status };
+    leave.focus();
   }
 
   private openHub(): void {
@@ -222,15 +247,18 @@ export class Online {
   private dropScreens(): void {
     this.view?.close();
     this.hub?.close();
+    this.connecting?.close();
     this.pause?.close();
     this.closeResults?.();
     this.score?.close();
     this.ceremony?.close();
-    this.view = this.hub = this.pause = this.closeResults = this.score = this.ceremony = null;
+    this.view = this.hub = this.connecting = this.pause = this.closeResults = this.score = this.ceremony = null;
   }
 
   private shut(): void {
     this.dropScreens();
+    // Nobody is trying to reconnect any more.
+    notice(this.ui, "", 0);
     this.socket?.close();
     this.socket = null;
     this.lobby = this.race = this.prize = null;

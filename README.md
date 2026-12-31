@@ -64,7 +64,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
 | C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und ⚙ auf der Startseite) |
-| Esc | Pause (online: Menü, das Rennen läuft weiter) |
+| Esc | Pause (online: Menü, das Rennen läuft weiter). Wechselst du Fenster oder Tab, pausiert das Spiel von selbst, außer online. |
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren (nur mit `npm run dev`) |
 
@@ -102,7 +102,7 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 
 ## Spielmodi und Rennfeeling
 
-Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
+Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Strecken und Autos, die du schon fahren kannst, stehen überall vorne. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
 
 **Erster Besuch:** Wer neu ist, fährt direkt nach der Namenseingabe ein Rennen im Kart auf dem Schumi-Ring (Normal, zählt wie jedes andere). Bis zum ersten beendeten Rennen fahren die Computergegner auf „Normal“ ohne Tuning (`stockRivals`). Danach kommt die Startseite, bei jedem weiteren Besuch sofort. Wer einem Einladungslink folgt, landet stattdessen gleich in der Lobby. Code: `FIRST_RACE` in `apps/client/src/main.ts`.
 
@@ -127,7 +127,7 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Lobby:** Mit **Online** eine Lobby öffnen und den Link (`/l/CODE`) oder den sechsstelligen Code weitergeben. Wer dem Link folgt, gibt nur einen Namen ein und ist dabei. Auf Wunsch steht die Lobby in der öffentlichen Liste.
 - **Rennen:** 2 bis 6 Menschen, keine Computergegner, 4 Runden (Eifel-Schleife: eine), jeder mit seinem eigenen Tuning. Der Host wählt aus seinen freigeschalteten Strecken und kann Spieler entfernen. Geht er, übernimmt der Nächste.
 - **Belohnung:** wie im Einzelrennen auf „Normal“, aber nur wer ankommt, bekommt etwas. Als geschlagen zählt nur, wer mindestens eine Runde gefahren ist, auf der Eifel-Schleife eine Viertelrunde. Das Rennen endet spätestens 60 Sekunden nach dem Sieger, auf der Eifel-Schleife und dem Deutschlandring nach 120.
-- **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite.
+- **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite. Ist der Server gar nicht zu erreichen, sagt die Online-Seite das und versucht es weiter. „Zurück“ und „Verlassen“ gehen auch ohne Verbindung.
 
 ### Grand Prix
 
@@ -204,7 +204,7 @@ Die **Werkstatt** zeigt dein Auto in 3D auf einer Drehscheibe (ziehen zum Drehen
 
 
 - **Münzen** gibt es nach jedem Rennen. Entscheidend ist, wie viele Gegner hinter dir ins Ziel kommen (0–5 hinter dir: 25 · 25 · 45 · 70 · 105 · 150). Platz 1 gegen 2 Gegner bringt also genauso viel wie Platz 3 gegen 4 Gegner, und Letzter und Vorletzter bekommen gleich viel. Dazu zählt die Schwierigkeit (Normal ×1, Schwer ×1,4) sowie Boni für die schnellste Runde und einen neuen Rekord. Im Zeitfahren zählt jede Runde (bis zu 10) plus ein Rekord-Bonus.
-- **Autos kaufen:** Flitzer und Kart gehören dir von Anfang an. Das Kart ist das kleinste Auto, auf weiten Strecken ist es langsamer als der Flitzer. Auf den Schumi-Ring darf nur das Kart. Die anderen Autos werden exponentiell teurer: Seifenkiste 800 · Eiswagen 1.250 · Brummi 1.950 · Muscle-Car 3.000 · Rakete 4.600 Münzen.
+- **Autos kaufen:** Flitzer und Kart gehören dir von Anfang an. Das Kart ist das kleinste und langsamste Auto. Auf den Schumi-Ring darf nur das Kart. Die anderen Autos werden exponentiell teurer: Seifenkiste 800 · Eiswagen 1.250 · Brummi 1.950 · Muscle-Car 3.000 · Rakete 4.600 Münzen.
 - **Tuning:** Motor, Getriebe, Reifen, Lenkung und Panzerung lassen sich je 5 Stufen aufrüsten. Jede Stufe kostet etwa das 1,9-Fache der vorigen (Stufe 1 ab 80 Münzen), teure Autos haben teurere Teile.
 - **Schwächere Teile:** Der Server merkt sich für jedes Auto und Teil die höchste gekaufte Stufe. Darunter kannst du jederzeit kostenlos wechseln, auch zurück auf Stufe 0. Es zählt immer die eingebaute Stufe, auch für die Gegner auf „Schwer“.
 - **Kompromisse:** Jedes Teil hebt einen Wert um 0,6 pro Stufe und senkt einen anderen um 0,25: Motor kostet Grip, Getriebe Tempo, Reifen Beschleunigung, Lenkung Grip, Panzerung Beschleunigung. Die Werkstatt zeigt den Nachteil im Text und als `−` an den Balken. Die Regeln stehen in `packages/sim/src/tuning.ts`.

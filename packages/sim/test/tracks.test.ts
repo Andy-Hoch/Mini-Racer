@@ -121,7 +121,7 @@ describe("shortcuts", () => {
         racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.9 })),
       });
       let onShortcut = 0;
-      while (world.phase !== "done" && world.tick < 60 * 60 * 5) {
+      while (world.phase !== "done" && world.tick < 60 * 60 * 7) {
         stepWorld(world, {}, DT);
         for (const r of world.racers) if (r.shortcut >= 0) onShortcut++;
       }

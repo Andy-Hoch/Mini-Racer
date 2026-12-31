@@ -1,11 +1,11 @@
 import {
-  afterWinnerTicks, createOnlineWorld, GhostRecorder, RESET, stepCommands, TICK_RATE, writeSnapshot, type OnlineDriver, type World,
+  afterWinnerTicks, createOnlineWorld, GhostRecorder, MAX_RUN_TICKS, RESET, stepCommands, TICK_RATE, writeSnapshot, type OnlineDriver, type World,
 } from "@mini-racer/sim";
 import { getTrack } from "./tracks";
 
 /** Time to load the track before the countdown starts. */
 const LOAD_MS = 1500;
-const MAX_TICKS = 10 * 60 * TICK_RATE;
+const MAX_TICKS = MAX_RUN_TICKS.race;
 /** Ticks between two snapshots: 20 per second. */
 export const SNAPSHOT_TICKS = 3;
 /** Keys for ticks further ahead than this are nonsense. */

@@ -236,6 +236,7 @@ export const DEUTSCHLANDRING: TrackDef = {
       halfWidth: 5,
       runoff: 1.4,
       detour: true,
+      oldFence: true,
     },
   ],
   // For those who look closely.

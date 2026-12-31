@@ -9,6 +9,7 @@ import { buildMonaco } from "./monaco";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { Tunnels } from "./tunnel";
+import { buildOldFences } from "./oldFence";
 import { buildPylons } from "./pylons";
 import { regions, std } from "./util";
 
@@ -460,7 +461,7 @@ export class TrackView {
     const surroundings = SURROUNDINGS[t.def.id];
     if (surroundings) group.add(surroundings(t));
 
-    group.add(buildBarriers(t, th, rng));
+    group.add(buildBarriers(t, th, rng), buildOldFences(t));
     group.add(buildZones(t));
     if (th.fairyLights) this.addFairyLights(t, th, rng);
   }

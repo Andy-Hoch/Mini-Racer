@@ -66,6 +66,8 @@ export interface ShortcutDef {
    * the ranking goes by the distance driven instead (see raceProgress).
    */
   detour?: boolean;
+  /** Along it stands a rotting wooden fence instead of the theme's barriers. Only the look: the wall behind it holds as well as any other. */
+  oldFence?: boolean;
 }
 
 /**
@@ -288,6 +290,8 @@ export interface WallRun {
   corner?: boolean;
   /** Holds the cars, but is not drawn. */
   hidden?: boolean;
+  /** See ShortcutDef.oldFence. */
+  oldFence?: boolean;
 }
 
 export interface Track extends Path {
@@ -835,7 +839,7 @@ export function buildTrack(def: TrackDef): Track {
       [offsetLine(sc, -1), false],
     ] as const) {
       for (const pts of cutLine(line, false, (p) => inMain(p) || others(p))) {
-        const run: WallRun = { points: pts, closed: false, outwardLeft: left, outer: false };
+        const run: WallRun = { points: pts, closed: false, outwardLeft: left, outer: false, oldFence: sc.def.oldFence };
         wallRuns.push(run);
         if (!sc.def.cutCorners) continue;
         for (const m of mainRuns) {

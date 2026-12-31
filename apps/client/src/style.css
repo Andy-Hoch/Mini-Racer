@@ -817,6 +817,15 @@ html.touch .hud-pit {
   text-shadow: 2px 2px 0 var(--ink);
 }
 
+.hud-center .treasure {
+  display: block;
+  margin-top: 6px;
+  font-size: min(56px, 9vw);
+  font-weight: inherit;
+  white-space: nowrap;
+  color: #ffd23f;
+}
+
 .hud-center .count {
   font-size: 120px;
   line-height: 1;

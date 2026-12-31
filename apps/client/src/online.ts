@@ -8,6 +8,7 @@ import { getRecord } from "./records";
 import { getTrack } from "./tracks";
 import { button, dialog, notice, type Dialog } from "./ui/dialog";
 import { CupPanel, raceTitle, showCeremony } from "./ui/cup";
+import { formatCoins } from "./ui/garage";
 import { showResults } from "./ui/screens";
 import { el } from "./ui/format";
 import { showHub, showLobby, type LobbyView } from "./ui/lobby";
@@ -86,6 +87,9 @@ export class Online {
         return this.begin(m.race);
       case "result":
         return this.finish(m);
+      case "treasure":
+        setProfile(m.profile);
+        return this.game.congratulate(`Glückwunsch!<small>Du hast den geheimen Coin gefunden</small><b class="treasure">+${formatCoins(m.coins)} Münzen</b>`);
       case "cup":
         setProfile(m.profile);
         this.prize = m;

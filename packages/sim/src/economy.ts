@@ -31,6 +31,9 @@ export const economyTuning = {
 
 export const START_COINS = economyTuning.startCoins;
 
+/** For the treasure in a blind alley (see DeadEndDef), once per driver. */
+export const TREASURE_COINS = 10_000;
+
 /** Every race: 4 laps (unless the track says otherwise, see raceLaps), 6 drivers (in single player: you plus 5 computer drivers). */
 export const RACE_LAPS = 4;
 export const RACE_FIELD = 6;

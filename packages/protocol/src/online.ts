@@ -117,6 +117,8 @@ export interface RaceEntrant {
   carId: string;
   color: number;
   tuning: CarTuning;
+  /** The treasure of this track still lies there for this driver. Only in a grand prix. */
+  treasure: boolean;
 }
 
 export interface RaceStart {
@@ -158,6 +160,13 @@ export interface CupResultMessage {
   profile: Profile;
 }
 
+/** You just found the treasure of the track. It is booked already. */
+export interface TreasureMessage {
+  t: "treasure";
+  coins: number;
+  profile: Profile;
+}
+
 export type ServerMessage =
   | { t: "lobby"; lobby: LobbyState }
   /** You are in no lobby (any more). */
@@ -168,6 +177,7 @@ export type ServerMessage =
   | { t: "race"; race: RaceStart }
   | RaceResultMessage
   | CupResultMessage
+  | TreasureMessage
   /** The result as a TV gets it. */
   | { t: "standings"; id: string; standings: Standing[] }
   | { t: "pong"; at: number };

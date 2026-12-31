@@ -44,6 +44,7 @@ import { Keyboard, type KeySet } from "./input";
 import { mergeInputs, TouchControls } from "./touch";
 import { Hud, type HudActions } from "./ui/hud";
 import type { OnlineRace } from "./net/onlineRace";
+import { TreasureView } from "./render/treasure";
 import { NameTags } from "./render/nameTags";
 import type { Run } from "./runs";
 import { esc, formatTime } from "./ui/format";
@@ -114,6 +115,8 @@ export class Game {
   private track: Track | null = null;
   private trackView: TrackView | null = null;
   private props: PropsView | null = null;
+  /** Only for whoever plays online here, and only while there is something to find. */
+  private treasure: TreasureView | null = null;
   private skid = new Skidmarks();
   private wind = new WindLines();
 
@@ -370,6 +373,8 @@ export class Game {
       this.ghostView.dispose();
       this.ghostView = null;
     }
+    this.treasure?.remove();
+    this.treasure = null;
     this.ghost = null;
     this.run = null;
     this.duel = null;
@@ -465,6 +470,7 @@ export class Game {
     this.paused = false;
     this.setWorld(race.world, race.playerId);
     this.online = race;
+    if (entrants[you].treasure) this.treasure = new TreasureView(this.scene, this.track!);
     entrants.forEach((e, i) => i !== you && this.tags.add(e.name, this.views[i].group));
     this.record = record;
     this.cup = cup;
@@ -496,6 +502,11 @@ export class Game {
 
   get inOnlineRace(): boolean {
     return this.online !== null;
+  }
+
+  /** Something special happened: said larger and longer than anything else. */
+  congratulate(html: string): void {
+    this.announce(html, 5500);
   }
 
   /** The result is in: the picture stands still behind it. */
@@ -721,6 +732,7 @@ export class Game {
       dt,
     );
     this.trackView?.animate(now / 1000);
+    if (this.online) this.treasure?.update(now / 1000, this.online.player);
     this.trackView?.roofs(this.seats.map((s) => w.racers[this.focusId(s)].state), this.view === "top", dt);
     this.skid.flush(this.renderer);
     if (this.show) return this.drawShow(this.show, alpha, dt);

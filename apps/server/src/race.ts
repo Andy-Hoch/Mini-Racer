@@ -18,6 +18,8 @@ export class OnlineRace {
   readonly world: World;
   readonly ghosts: GhostRecorder[];
   ended = false;
+  /** Racers who picked up the treasure since this was last read. */
+  found: number[] = [];
   /** Drivers who left for good: nobody waits for them. */
   private gone = new Set<number>();
   private pending: Map<number, number>[];
@@ -87,6 +89,7 @@ export class OnlineRace {
     });
     stepCommands(w, commands);
     for (const g of this.ghosts) g.update(w);
+    for (const e of w.events) if (e.type === "treasure") this.found.push(e.racer);
     if (this.winnerTick < 0 && w.finishOrder.length) this.winnerTick = w.tick;
     this.ended =
       w.racers.every((r) => r.finished || this.gone.has(r.id)) ||

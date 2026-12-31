@@ -7,8 +7,8 @@ import { resetRacer, stepWorld, TICK_RATE, type World } from "./world";
 
 /** Seconds a race goes on after the player finished, so the others can still come in. */
 const AFTER_FINISH = 8;
-/** Longest run the server accepts (and the client drives). */
-export const MAX_RUN_TICKS = { race: 10 * 60 * TICK_RATE, timeTrial: 60 * 60 * TICK_RATE };
+/** Longest run the server accepts (and the client drives). A race in a kart through the old forest course takes almost ten minutes. */
+export const MAX_RUN_TICKS = { race: 12 * 60 * TICK_RATE, timeTrial: 60 * 60 * TICK_RATE };
 /** Ticks between two ghost samples. */
 const GHOST_STEP = 2;
 

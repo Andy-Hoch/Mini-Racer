@@ -70,8 +70,8 @@ export interface ShortcutDef {
 
 /**
  * A blind alley off a side road: a gap in the barrier that leads nowhere. There
- * is no road in it, only what grows beside the track, and it does not count as
- * part of the race: whoever is in it is still where it branches off. Computer
+ * is no road in it, only what grows beside the track, and the walls that keep
+ * the cars in cannot be seen. It does not count as part of the race: whoever is in it is still where it branches off. Computer
  * drivers do not know it, and neither does the map.
  */
 export interface DeadEndDef {
@@ -79,9 +79,9 @@ export interface DeadEndDef {
   side: string;
   /** Where: the point of that side road nearest to this one. */
   from: [number, number];
-  /** From there to its end. */
-  points: [number, number][];
-  /** From the middle to the barrier. */
+  /** From there to its end: x, y and, where it differs from `halfWidth`, the width there. The first one counts for the way in. */
+  points: ([number, number] | [number, number, number])[];
+  /** From the middle to the walls. */
   halfWidth: number;
   /** Something to find, once per driver and only in a grand prix (see Racer.treasure). */
   treasure: [number, number];
@@ -286,6 +286,8 @@ export interface WallRun {
   outer: boolean;
   /** Short piece across a cut-off corner at a fork (see ShortcutDef.cutCorners). */
   corner?: boolean;
+  /** Holds the cars, but is not drawn. */
+  hidden?: boolean;
 }
 
 export interface Track extends Path {
@@ -717,7 +719,7 @@ function offsetLine(p: Path, side: 1 | -1): Vec2[] {
   return out;
 }
 
-/** The barrier of a blind alley: up its left side, round the end and back down the right side. */
+/** The wall of a blind alley: up its left side, round the end and back down the right side. */
 function deadEndLine(p: Path): Vec2[] {
   const e = p.count - 1;
   const r = p.hw[e] + p.ro[e];
@@ -800,8 +802,8 @@ export function buildTrack(def: TrackDef): Track {
     const parent = shortcuts[side];
     const sample = closestSample(parent, ...d.from);
     // All of it is runoff.
-    const start: [number, number] = [parent.xs[sample], parent.ys[sample]];
-    const smp = samplePoints([start, ...d.points].map((p) => cp(p, 0, d.halfWidth)), false);
+    const pts = d.points.map(([x, y, r]): CP => ({ x, y, w: 0, r: r ?? d.halfWidth }));
+    const smp = samplePoints([{ ...pts[0], x: parent.xs[sample], y: parent.ys[sample] }, ...pts], false);
     return { ...makePath(smp.pts, smp.hw, smp.ro, false), def: d, side, sample };
   });
 
@@ -850,7 +852,7 @@ export function buildTrack(def: TrackDef): Track {
   }
   for (const d of deadEnds)
     for (const points of cutLine(deadEndLine(d), false, (p) => insideCorridor(shortcuts[d.side], p.x, p.y)))
-      wallRuns.push({ points, closed: false, outwardLeft: true, outer: false });
+      wallRuns.push({ points, closed: false, outwardLeft: true, outer: false, hidden: true });
   const walls: WallSegment[] = [];
   for (const run of wallRuns) {
     const n = run.points.length;

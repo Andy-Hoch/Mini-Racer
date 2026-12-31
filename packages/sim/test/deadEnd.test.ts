@@ -59,6 +59,8 @@ const line = (p: Path, from: number, to: number, step = 2) => {
 
 const way = [...line(wood, end.sample - 40, end.sample - 4), ...line(end, 3, end.count - 1)];
 const [tx, ty] = end.def.treasure;
+/** On the road, a little beyond its middle as seen from the alley. */
+const across: [number, number] = [end.xs[0] - end.tx[0] * 3, end.ys[0] - end.ty[0] * 3];
 
 describe("the blind alley off the forest course", () => {
   it("only exists there, and nothing else about the track changes", () => {
@@ -124,7 +126,7 @@ describe("the blind alley off the forest course", () => {
       };
       expect(follow(w, way, (x, y) => towards(w, x, y, 7), () => !r.treasure, each), `${id} in`).toBe(true);
       expect(Math.hypot(r.state.x - tx, r.state.y - ty), id).toBeLessThan(3);
-      expect(follow(w, line(end, end.count - 6, 1), (x, y) => backTo(w, x, y), undefined, each), `${id} back`).toBe(true);
+      expect(follow(w, [...line(end, end.count - 6, 1), across], (x, y) => backTo(w, x, y), undefined, each), `${id} back`).toBe(true);
       expect(follow(w, line(wood, end.sample + 6, end.sample + 40), (x, y) => towards(w, x, y, 12), undefined, each), `${id} out`).toBe(true);
       expect({ id, found, warned, lost }).toEqual({ id, found: 1, warned: 0, lost: 0 });
       expect(jump, id).toBeLessThan(12);

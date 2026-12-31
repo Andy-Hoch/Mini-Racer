@@ -175,7 +175,7 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
 }
 
 /**
- * All visible barrier pieces of a track. `outward(run)` is +1 when the road
+ * All visible barrier pieces of a track; hidden runs have none. `outward(run)` is +1 when the road
  * lies to the right of the run (pieces are pushed to the left, away from it).
  * With `clearance` (distance outside the drivable area) every separate piece is
  * moved back until all of it stands behind the collision line, so no car can
@@ -190,6 +190,7 @@ export function barrierLayout(
 ): BarrierItem[] {
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
+    if (run.hidden) return;
     if (style === "kerb" || style === "planks" || style === "tileEdge" || style === "armco") {
       out.push(...continuous(run, ri, style, palette));
       return;

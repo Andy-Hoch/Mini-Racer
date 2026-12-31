@@ -16,7 +16,6 @@ export interface GroundField {
   /**
    * Per cell: distance to the edge of the main road (negative = on it), to the
    * nearest side road's edge, and to the barrier line (negative = inside).
-   * A blind alley has a barrier, but no road.
    */
   data: Float32Array;
 }
@@ -88,8 +87,7 @@ export function buildGroundField(t: Track, cell = 1, pad = FIELD_PAD): GroundFie
   const h = Math.ceil((b.maxY - b.minY + pad * 2) / cell) + 1;
   const data = new Float32Array(w * h * 3);
   const r = (BLOCK / 2) * cell * Math.SQRT2;
-  const besides: Path[] = [...t.shortcuts, ...t.deadEnds];
-  const scratch = new Float64Array(Math.max(t.count, ...besides.map((p) => p.count)));
+  const scratch = new Float64Array(Math.max(t.count, ...t.shortcuts.map((sc) => sc.count)));
   const corners = new Float64Array(12);
   for (let by = 0; by < h; by += BLOCK)
     for (let bx = 0; bx < w; bx += BLOCK) {
@@ -97,15 +95,15 @@ export function buildGroundField(t: Track, cell = 1, pad = FIELD_PAD): GroundFie
       const my = y0 + (by + (BLOCK - 1) / 2) * cell;
       const main = samplesNear(t, mx, my, r, scratch);
       const near = main.near;
-      const sides = besides.map((sc) => samplesNear(sc, mx, my, r, scratch));
+      const sides = t.shortcuts.map((sc) => samplesNear(sc, mx, my, r, scratch));
       const nearSide = sides.map((s) => s.near);
       const at = (x: number, y: number, out: Float32Array | Float64Array, o: number) => {
         const [road, mainWall] = pathDistance(t, near, x, y);
         let side = FAR;
         let wall = mainWall;
-        besides.forEach((sc, k) => {
+        t.shortcuts.forEach((sc, k) => {
           const [rd, wl] = pathDistance(sc, nearSide[k], x, y);
-          if (k < t.shortcuts.length) side = Math.min(side, rd);
+          side = Math.min(side, rd);
           wall = Math.min(wall, wl);
         });
         out[o] = road;

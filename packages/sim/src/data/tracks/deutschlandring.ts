@@ -244,8 +244,9 @@ export const DEUTSCHLANDRING: TrackDef = {
       side: "waldkurs",
       from: [859, 376.2],
       points: [
-        [850.5, 379.5],
-        [844, 386],
+        // Just wide enough for a car, then it opens up.
+        [850.5, 379.5, 2],
+        [844, 386, 3],
         [839.5, 396],
         [838, 407],
         [840, 417],
@@ -254,8 +255,8 @@ export const DEUTSCHLANDRING: TrackDef = {
       treasure: [840, 416.5],
       screen: [
         // Their crowns reach over the way in.
-        { kind: "tree", x: 853, y: 387.6, yaw: 2.6, scale: 1.45 },
-        { kind: "tree", x: 847, y: 373.4, yaw: 0.8, scale: 1.5 },
+        { kind: "tree", x: 852.2, y: 384.2, yaw: 2.6, scale: 1.45 },
+        { kind: "tree", x: 848.5, y: 375.1, yaw: 0.8, scale: 1.5 },
         // Between the alley and the road.
         { kind: "tree", x: 847.6, y: 396.6, yaw: 1, scale: 1.6 },
         { kind: "pine", x: 846, y: 404, scale: 1.7 },

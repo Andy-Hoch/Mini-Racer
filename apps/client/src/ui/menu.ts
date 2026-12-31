@@ -1,9 +1,9 @@
-import { CARS, carsOn, EXTREME_LENGTH, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
+import { CARS, carsOn, EXTREME_LENGTH, isChristmas, trackPrice, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
 import { ACCOUNTS } from "../features";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { connectedPads } from "../gamepad";
 import { hasKeyboard } from "../input";
-import { buyTrack, canDrive, getProfile, onProfileChange, owns, paintOf, trackBuyable, trackUnlocked, tuningOf } from "../profile";
+import { buyTrack, canDrive, getProfile, onProfileChange, owns, paintOf, sortedCars, sortedTracks, trackBuyable, trackUnlocked, tuningOf } from "../profile";
 import { getTrackRecord } from "../records";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
 import { carFor, getTrack, KARTS_ONLY, oneCar } from "../tracks";
@@ -212,6 +212,8 @@ export function showMenu(
         await buyTrack(def.id);
         s.trackId = def.id;
         renderTracks();
+        // It has moved up to the other tracks you own.
+        revealIn(trackRail.row, trackRail.row.querySelector(".track.active"));
         d.close();
       } catch (e) {
         text.textContent = (e as Error).message;
@@ -226,7 +228,8 @@ export function showMenu(
   };
   const renderTracks = () => {
     trackRail.row.innerHTML = "";
-    for (const def of TRACKS) {
+    const tracks = sortedTracks();
+    for (const def of tracks) {
       const open = trackUnlocked(def.id);
       const buyable = !open && trackBuyable(def.id);
       const price = trackPrice(def.id);
@@ -262,8 +265,8 @@ export function showMenu(
         }
         s.trackId = def.id;
         trackRail.row.querySelectorAll(".track").forEach((x, k) => {
-          x.classList.toggle("active", TRACKS[k].id === def.id);
-          x.setAttribute("aria-pressed", String(TRACKS[k].id === def.id));
+          x.classList.toggle("active", tracks[k].id === def.id);
+          x.setAttribute("aria-pressed", String(tracks[k].id === def.id));
         });
       };
       trackRail.row.append(card);
@@ -284,7 +287,7 @@ export function showMenu(
   const renderCars = () => {
     carRail.row.innerHTML = "";
     // Where only one is allowed, the favourite is kept for the next track.
-    const cars = carsOn(getTrack(s.trackId).def);
+    const cars = sortedCars(carsOn(getTrack(s.trackId).def));
     const chosen = carFor(s.trackId, s.carId);
     const requests = cars.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: canDrive(c.id) }));
     const imgs: HTMLImageElement[] = [];

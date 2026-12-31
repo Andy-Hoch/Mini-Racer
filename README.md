@@ -102,7 +102,7 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 
 ## Spielmodi und Rennfeeling
 
-Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
+Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Strecken und Autos, die du schon fahren kannst, stehen überall vorne. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
 
 **Erster Besuch:** Wer neu ist, fährt direkt nach der Namenseingabe ein Rennen im Kart auf dem Schumi-Ring (Normal, zählt wie jedes andere). Bis zum ersten beendeten Rennen fahren die Computergegner auf „Normal“ ohne Tuning (`stockRivals`). Danach kommt die Startseite, bei jedem weiteren Besuch sofort. Wer einem Einladungslink folgt, landet stattdessen gleich in der Lobby. Code: `FIRST_RACE` in `apps/client/src/main.ts`.
 

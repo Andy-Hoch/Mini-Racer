@@ -1,7 +1,7 @@
 import { CODE_LENGTH, LOBBY_SIZE, type ClientMessage, type LobbyState, type PublicLobby } from "@mini-racer/protocol";
-import { CARS, carById, CUP_MAX_RACES, CUP_MIN_RACES, drawTracks, MAX_TUNING_LEVEL, TRACKS, TUNING_PARTS } from "@mini-racer/sim";
+import { carById, CUP_MAX_RACES, CUP_MIN_RACES, drawTracks, MAX_TUNING_LEVEL, TRACKS, TUNING_PARTS } from "@mini-racer/sim";
 import { api } from "../net/api";
-import { canDrive, getProfile, owns, trackUnlocked } from "../profile";
+import { canDrive, getProfile, owns, sortedCars, sortedTracks, trackUnlocked } from "../profile";
 import { KARTS_ONLY, nextTrack, oneCar } from "../tracks";
 import { CupPanel, cupTracks, FINAL_NOTE, FUEL_STOP, hasFuelStop } from "./cup";
 import { button, dialog, form, type Dialog } from "./dialog";
@@ -112,8 +112,8 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
     box.append(caption, select);
     return { box, select, label: caption };
   };
-  const car = picker("Dein Auto", CARS.filter((c) => canDrive(c.id)).map((c) => [c.id, owns(c.id) ? c.name : `🎁 ${c.name}`, false]), (carId) => send({ t: "car", carId }));
-  const trackOptions = TRACKS.map((t): [string, string, boolean] => [t.id, trackUnlocked(t.id) ? t.name : `🔒 ${t.name}`, !trackUnlocked(t.id)]);
+  const car = picker("Dein Auto", sortedCars().filter((c) => canDrive(c.id)).map((c) => [c.id, owns(c.id) ? c.name : `🎁 ${c.name}`, false]), (carId) => send({ t: "car", carId }));
+  const trackOptions = sortedTracks().map((t): [string, string, boolean] => [t.id, trackUnlocked(t.id) ? t.name : `🔒 ${t.name}`, !trackUnlocked(t.id)]);
   const cupOptions = trackOptions.map(([id, name, off]): [string, string, boolean] => [id, hasFuelStop(id) ? `${name} ${FUEL_STOP}` : name, off]);
   const track = picker("Strecke", trackOptions, (trackId) => send({ t: "track", trackId }));
   const picks = el("div", "picks");

@@ -1,5 +1,5 @@
 import { datan2, dcos, dhypot, dsin } from "./dmath";
-import { collideBodies, collideCircle, collideSegment, type StaticCircle } from "./collision";
+import { collideBodies, collideCircle, collideSegment, unwedge, type StaticCircle } from "./collision";
 import { carBody, carHitbox } from "./hitbox";
 import { collideCarProp, collideDynPair, collideCarPinned, collideDynStatic, createDynProps, dynCircles, stepDynProp, type DynProp } from "./dynamics";
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
@@ -618,6 +618,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
       for (const w of near[i].walls) collideSegment(r.state, w);
     });
   }
+  unwedge(world.racers.map((r) => r.state), near);
   if (world.tick % OBSTACLE_REFRESH === 0) refreshObstacles(world);
   world.racers.forEach((r, i) => {
     if (impacts[i] > 3) world.events.push({ type: "impact", racer: r.id, strength: impacts[i] });

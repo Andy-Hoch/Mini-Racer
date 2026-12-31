@@ -112,7 +112,7 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Rekorde** pro Strecke und Auto stehen auf den Streckenkarten und im HUD. Über **Bestenliste** siehst du die schnellsten Fahrer je Strecke, nach Auto gefiltert, und kannst gegen ihren Geist antreten.
 - **Windschatten:** Dicht hinter einem anderen Auto wirst du schneller. Weiße Windlinien zeigen das an.
 - **Schmierreifen:** Nach Milch, Kaffee oder Seife bleiben die Reifen noch kurz glatt. Mehl hinterlässt weiße Abdrücke.
-- **Zusammenstöße:** Jedes Auto kollidiert als Kasten in seiner sichtbaren Größe, samt breiteren Reifen, Flügeln und Wheelie-Bar aus dem Tuning. Ein Treffer am Heck dreht ein Auto leicht mit. Mit **G** → „Hitboxen zeigen“ sieht man die Kästen.
+- **Zusammenstöße:** Jedes Auto kollidiert als Kasten in seiner sichtbaren Größe, samt breiteren Reifen, Flügeln und Wheelie-Bar aus dem Tuning. Ein Treffer am Heck dreht ein Auto leicht mit. Verkeilen sich zwei Autos nebeneinander zwischen den Banden, werden sie gerade gedreht, bis sie passen (`unwedge` in `collision.ts`). Mit **G** → „Hitboxen zeigen“ sieht man die Kästen.
 - **Lose Gegenstände:** Murmeln und Christbaumkugeln rollen weg, Bauklötze lassen sich schieben und fallen bei harten Treffern um, Becher, Shampoo und Nussknacker kippen, Seife rutscht fast ohne Reibung. Jedes Rennen beginnt mit allem an seinem Platz. Die Werte stehen in `packages/sim/src/dynamics.ts`.
 - **Ränder:** Bauklötze, Bücherstapel, Geschenke und Steine stehen mit Lücken. Dahinter liegt eine unsichtbare Bande, durch eine Lücke kommt man nicht.
 - **Falsche Richtung:** Fährst du eine knappe Sekunde gegen die Rennrichtung, erscheint eine Warnung.

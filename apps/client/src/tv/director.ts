@@ -42,11 +42,19 @@ const FINISH_NEXT = 2.5;
 /** The slow motion waits while somebody is this close to the line (seconds). */
 const PHOTO_ROOM = 9;
 /** A new idea has to be this much better than what is on. */
-const MARGIN = 12;
+const MARGIN = 18;
 /** On air for longer than this, a shot loses its appeal. */
 const TIRED = { duel: 11, solo: 7 };
 /** With nothing better to show, the same again from another angle after this long. */
 const NEW_ANGLE = 14;
+/**
+ * Off air for longer than this (seconds), a car is overdue. From then on every
+ * second counts this much, alone or in a duel: soon no duel without it can
+ * compete, however close the rest of the field is.
+ */
+const OVERDUE = 30;
+const OVERDUE_RATE = 3;
+const OVERDUE_MAX = 90;
 
 /** How a car is doing, smoothed over about a second. */
 interface Form {
@@ -227,14 +235,17 @@ export class Director {
     const { shot, time, form } = this;
     const out: Idea[] = [];
     const tired = (kind: "duel" | "solo", cars: number[]) => (this.same({ kind, cars, score: 0, why: null }, shot) ? Math.min(40, Math.max(0, shot.age - TIRED[kind]) * 6) : 0);
+    const overdue = (id: number) => Math.min(OVERDUE_MAX, Math.max(0, time - this.lastSeen[id] - OVERDUE) * OVERDUE_RATE);
     driving.forEach((id, i) => {
       const r = w.racers[id];
+      const parked = form[id].speed < 3;
       const crashed = this.crash.racer === id && time - this.crash.at < 2.5 && this.crash.strength > 8;
       let solo = i === 0 ? 22 : 15;
       solo += Math.min(70, (time - this.lastSeen[id]) * 0.9);
       if (crashed) solo = Math.max(solo, 45 + Math.min(30, this.crash.strength));
+      if (!parked) solo += overdue(id);
       // Parked, or the connection is gone.
-      if (form[id].speed < 3 && !crashed) solo -= 100;
+      else if (!crashed) solo -= 100;
       out.push({ kind: "solo", cars: [id], score: solo - tired("solo", [id]), why: crashed ? "crash" : null });
 
       const ahead = driving[i - 1];
@@ -243,7 +254,8 @@ export class Director {
       if (gap > DUEL_GAP || form[id].speed < 5) return;
       const passed = time - this.pass.at < 3 && [this.pass.racer, this.pass.other].every((x) => x === id || x === ahead);
       const place = w.racers[ahead].place;
-      const score = 40 + 40 * (1 - gap / DUEL_GAP) + 18 / place + (r.lap === w.totalLaps ? 12 : 0) + (passed ? 20 : 0);
+      const thrill = 40 + 40 * (1 - gap / DUEL_GAP) + 18 / place + (r.lap === w.totalLaps ? 12 : 0) + (passed ? 20 : 0);
+      const score = thrill + Math.max(overdue(id), overdue(ahead));
       out.push({ kind: "duel", cars: [id, ahead], score: score - tired("duel", [id, ahead]), why: passed ? "pass" : null });
     });
     if (next < 3) {

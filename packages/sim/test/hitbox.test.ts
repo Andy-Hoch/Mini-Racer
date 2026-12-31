@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   boxBoxContact,
+  boxSegmentContact,
   buildTrack,
   carBody,
   carById,
@@ -15,6 +16,7 @@ import {
   NO_TUNING,
   stepWorld,
   TRACKS,
+  unwedge,
   type CarTuning,
 } from "../src";
 
@@ -79,6 +81,35 @@ describe("box collisions", () => {
     expect(Math.abs(a.spin)).toBeGreaterThan(0.05);
   });
 
+  describe("two cars side by side in a lane", () => {
+    // 4.4 m wide: enough for both when they drive straight, too narrow at an angle.
+    const walls = [
+      { ax: -20, ay: -2.2, bx: 20, by: -2.2 },
+      { ax: -20, ay: 2.2, bx: 20, by: 2.2 },
+    ];
+    const near = [0, 1].map(() => ({ circles: [], walls }));
+
+    it("are turned until they fit when they are wedged at an angle", () => {
+      const cars = [carBody(0, -0.95, 0.3, box, 2), carBody(0.3, 0.95, 0.3, box, 1)];
+      cars[0].vx = cars[1].vx = 20;
+      expect(boxBoxContact(cars[0], cars[1])!.pen).toBeGreaterThan(0.1);
+      unwedge(cars, near);
+      expect(boxBoxContact(cars[0], cars[1])?.pen ?? 0).toBeLessThanOrEqual(0.05);
+      for (const c of cars) {
+        for (const w of walls) expect(boxSegmentContact(c, w)?.pen ?? 0).toBeLessThan(1e-6);
+        expect(Math.abs(c.heading)).toBeLessThan(0.3);
+        expect([c.vx, c.vy, c.spin]).toEqual([20, 0, 0]);
+      }
+    });
+
+    it("are left alone when they only touch", () => {
+      const cars = [carBody(0, -0.98, 0, box, 2), carBody(0.3, 0.98, 0, box, 1)];
+      const before = structuredClone(cars);
+      unwedge(cars, near);
+      expect(cars).toEqual(before);
+    });
+  });
+
   for (const def of TRACKS) {
     it(`${def.name}: a full grid of tuned cars launching at once never ends up inside each other`, () => {
       const track = buildTrack(def);
@@ -90,19 +121,27 @@ describe("box collisions", () => {
         tuning: full(5),
         aiSkill: 0.9,
       }));
-      const world = createWorld({ track, racers, totalLaps: 3, skipCountdown: true });
       const throttle = { ...NO_INPUT, throttle: true };
-      let worst = 0;
-      for (let tick = 0; tick < 4 * 60; tick++) {
-        stepWorld(world, { 0: throttle }, DT);
-        for (let i = 0; i < world.racers.length; i++)
-          for (let j = i + 1; j < world.racers.length; j++) {
-            const k = boxBoxContact(world.racers[i].state, world.racers[j].state);
-            if (k) worst = Math.max(worst, k.pen);
-          }
+      // Whether cars get wedged between barriers depends on how the computer drivers happen to steer.
+      const tooDeep: string[] = [];
+      for (let seed = 0; seed < 40; seed++) {
+        const world = createWorld({ track, racers, totalLaps: 3, skipCountdown: true, seed });
+        let worst = 0;
+        let who = "";
+        for (let tick = 0; tick < 4 * 60; tick++) {
+          stepWorld(world, { 0: throttle }, DT);
+          for (let i = 0; i < world.racers.length; i++)
+            for (let j = i + 1; j < world.racers.length; j++) {
+              const k = boxBoxContact(world.racers[i].state, world.racers[j].state);
+              if (!k || k.pen <= worst) continue;
+              worst = k.pen;
+              who = `${world.racers[i].name}/${world.racers[j].name}`;
+            }
+        }
+        if (worst >= 0.2) tooDeep.push(`seed ${seed}: ${who} ${worst.toFixed(2)} m`);
       }
-      // Only a car wedged between a wall and a post can be squeezed a few centimetres for a moment.
-      expect(worst).toBeLessThan(0.2);
-    });
+      // Only cars wedged between barriers can be squeezed a few centimetres for a moment.
+      expect(tooDeep).toEqual([]);
+    }, 60_000);
   }
 });

@@ -346,6 +346,70 @@ export function collideBodies(a: BoxBody, b: BoxBody): number {
   return resolveContact(a, b, k.nx, k.ny, k.pen, k.px, k.py, collisionTuning.carBounce);
 }
 
+/** Overlap (m) the normal collision rounds may leave between two cars before `unwedge` steps in. */
+const WEDGE_SLOP = 0.05;
+const WEDGE_ROUNDS = 24;
+
+/** Pushes `a` (and `b`, unless static) out of a contact by moving and turning it, whichever is easier. Speeds stay as they are. */
+function pushAndTurn(a: BoxBody, b: BoxBody | null, k: { nx: number; ny: number; pen: number; px: number; py: number }): void {
+  const ta = (k.px - a.x) * k.ny - (k.py - a.y) * k.nx;
+  const tb = b ? (k.px - b.x) * k.ny - (k.py - b.y) * k.nx : 0;
+  const push = k.pen / (1 / a.mass + (ta * ta) / a.inertia + (b ? 1 / b.mass + (tb * tb) / b.inertia : 0));
+  a.x += (k.nx * push) / a.mass;
+  a.y += (k.ny * push) / a.mass;
+  a.heading += (ta * push) / a.inertia;
+  if (!b) return;
+  b.x -= (k.nx * push) / b.mass;
+  b.y -= (k.ny * push) / b.mass;
+  b.heading -= (tb * push) / b.inertia;
+}
+
+/**
+ * Frees cars that are stuck inside each other because barriers leave them no
+ * room to move apart: two cars side by side in a narrow lane, steering across
+ * it, are wider than the lane. Moving them can't solve that, so here they are
+ * also turned until they fit. `near` holds the fixed things around each car.
+ * Does nothing at all unless a real overlap is left over.
+ */
+export function unwedge(cars: BoxBody[], near: { circles: Iterable<StaticCircle>; walls: Iterable<WallSegment> }[]): void {
+  const moved = new Set<number>();
+  for (let round = 0; round < WEDGE_ROUNDS; round++) {
+    let stuck = false;
+    for (let i = 0; i < cars.length; i++) {
+      for (let j = i + 1; j < cars.length; j++) {
+        const a = cars[i];
+        const b = cars[j];
+        const R = a.radius + b.radius;
+        const dx = a.x - b.x;
+        const dy = a.y - b.y;
+        if (dx * dx + dy * dy >= R * R) continue;
+        const k = boxBoxContact(a, b);
+        if (!k || k.pen <= WEDGE_SLOP) continue;
+        stuck = true;
+        moved.add(i).add(j);
+        pushAndTurn(a, b, k);
+      }
+    }
+    if (!stuck) return;
+    // Barriers have the last word: first turning along them, then a plain push for what is left.
+    for (const turn of [true, false]) {
+      for (const i of moved) {
+        const car = cars[i];
+        const settle = (k: ReturnType<typeof boxSegmentContact>) => {
+          if (!k) return;
+          if (turn) pushAndTurn(car, null, k);
+          else {
+            car.x += k.nx * k.pen;
+            car.y += k.ny * k.pen;
+          }
+        };
+        for (const c of near[i].circles) settle(boxCircleContact(car, c.x, c.y, c.r));
+        for (const w of near[i].walls) settle(boxSegmentContact(car, w));
+      }
+    }
+  }
+}
+
 /** Uniform grid so each car only tests nearby walls and props. */
 export class SpatialGrid {
   private cells = new Map<number, { circles: StaticCircle[]; walls: WallSegment[] }>();

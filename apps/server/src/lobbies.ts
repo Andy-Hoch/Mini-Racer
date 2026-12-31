@@ -400,7 +400,8 @@ export class Lobbies {
     }
     const entrants = drivers.map((m): RaceEntrant => {
       const { carId, car } = this.carOf(lobby, m);
-      return { userId: m.id, name: this.accounts.profile(m.id).name, carId, color: car.paint, tuning: car.tuning };
+      const treasure = lobby.cup !== null && this.garage.hasTreasure(m.id, lobby.trackId);
+      return { userId: m.id, name: this.accounts.profile(m.id).name, carId, color: car.paint, tuning: car.tuning, treasure };
     });
     const seed = randomInt(1, 2 ** 31);
     const race = new OnlineRace(lobby.trackId, entrants, seed, this.now(), lobby.cup !== null);
@@ -496,6 +497,7 @@ export class Lobbies {
             for (const tv of lobby.tvs) tv.sendBytes(frame);
           }
         }
+        for (const racer of run.race.found.splice(0)) this.treasure(lobby, run, racer);
         if (run.race.ended) this.finish(lobby);
       } catch (e) {
         // One broken race must not stop the others.
@@ -506,6 +508,13 @@ export class Lobbies {
       }
     }
     if (!busy) this.stop();
+  }
+
+  /** Somebody found the treasure: theirs at once, whatever becomes of the race. */
+  private treasure(lobby: Lobby, { race, entrants }: RunningRace, racer: number): void {
+    const { userId } = entrants[racer];
+    const coins = this.garage.takeTreasure(userId, race.world.track.def.id);
+    if (coins) lobby.members.get(userId)?.conn?.send({ t: "treasure", coins, profile: this.accounts.profile(userId) });
   }
 
   /** Books coins, EP and records, and tells everybody how it went. */

@@ -1,4 +1,4 @@
-import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, trackPrice, TRACKS, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
+import { CARS, isChristmas, MAX_TUNING_LEVEL, NO_TUNING, PAINT_COLORS, PAINT_COST, trackPrice, TRACKS, TREASURE_COINS, TUNING_PARTS, upgradeCostBetween, carById, type CarTuning } from "@mini-racer/sim";
 import type { OldSave } from "@mini-racer/protocol";
 import type { Accounts } from "./accounts";
 import { tx, type Db } from "./db";
@@ -95,6 +95,21 @@ export class Garage {
         changed = true;
       }
       if (changed) book(this.db, userId, 0, 0, OLD_SAVE);
+    });
+  }
+
+  /** Whether the treasure of a track still lies there for this driver. */
+  hasTreasure(userId: number, trackId: string): boolean {
+    if (!TRACKS.find((t) => t.id === trackId)?.deadEnds) return false;
+    return !this.db.prepare("SELECT 1 FROM ledger WHERE user_id = ? AND reason = ?").get(userId, `treasure:${trackId}`);
+  }
+
+  /** Books the treasure of a track, once per account. Returns the coins, 0 if it was found before. */
+  takeTreasure(userId: number, trackId: string): number {
+    return tx(this.db, () => {
+      if (!this.hasTreasure(userId, trackId)) return 0;
+      book(this.db, userId, TREASURE_COINS, 0, `treasure:${trackId}`);
+      return TREASURE_COINS;
     });
   }
 

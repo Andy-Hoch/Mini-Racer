@@ -5,7 +5,7 @@ import { collideCarProp, collideDynPair, collideCarPinned, collideDynStatic, cre
 import { carParams, NO_TUNING, type CarDef, type CarParams, type CarTuning } from "./car";
 import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
-import { hasPitLane, headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
+import { deadEndAt, hasPitLane, headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
 
 export const TICK_RATE = 60;
@@ -22,6 +22,8 @@ export interface RacerSetup {
   tuning?: CarTuning;
   /** 0..1, only for computer drivers. */
   aiSkill?: number;
+  /** Has not found the track's treasure yet. */
+  treasure?: boolean;
 }
 
 export interface Racer {
@@ -71,6 +73,8 @@ export interface Racer {
   wrongTime: number;
   /** 0..1: how full the tank is. Only races with a fuel stop use it up. */
   fuel: number;
+  /** The treasure in the blind alley still lies there for this driver. */
+  treasure: boolean;
 }
 
 export interface TyreCoat {
@@ -105,10 +109,13 @@ export const fuelTuning = {
   refill: 0.6,
 };
 
+/** So near to the car's centre a treasure is picked up (metres). */
+const TREASURE_REACH = 2.6;
+
 export type WorldPhase = "countdown" | "racing" | "done";
 
 export interface WorldEvent {
-  type: "impact" | "lap" | "finish" | "go";
+  type: "impact" | "lap" | "finish" | "go" | "treasure";
   racer: number;
   strength?: number;
 }
@@ -247,6 +254,7 @@ export function createWorld(opts: WorldOptions): World {
       wrongWay: false,
       wrongTime: 0,
       fuel: 1,
+      treasure: (setup.treasure ?? false) && opts.track.deadEnds.length > 0,
     };
   });
   const props = createDynProps(opts.track);
@@ -314,7 +322,8 @@ export function resetRacer(world: World, r: Racer): void {
   const on = r.shortcut >= 0 ? t.shortcuts[r.shortcut] : null;
   const side = on && (on.def.detour || on.def.pit) ? on : null;
   if (side) {
-    const k = projectOnPath(side, r.state.x, r.state.y).i;
+    // Out of a blind alley: back to where it branches off.
+    const k = deadEndAt(t, r.state.x, r.state.y)?.sample ?? projectOnPath(side, r.state.x, r.state.y).i;
     Object.assign(r.state, { x: side.xs[k], y: side.ys[k], vx: 0, vy: 0, heading: datan2(side.ty[k], side.tx[k]), spin: 0 });
     r.prev = { x: r.state.x, y: r.state.y, heading: r.state.heading };
     r.wrongWay = false;
@@ -358,6 +367,12 @@ export const wrongWayTuning = {
  */
 function updateWrongWay(world: World, r: Racer, dt: number): void {
   const t = world.track;
+  // A blind alley has no right direction.
+  if (r.shortcut >= 0 && deadEndAt(t, r.state.x, r.state.y)) {
+    r.wrongWay = false;
+    r.wrongTime = 0;
+    return;
+  }
   let tx: number;
   let ty: number;
   if (r.shortcut >= 0) {
@@ -399,6 +414,15 @@ function locate(world: World, r: Racer): void {
     const mapped = shortcutToMain(t, sc.sc, sc.u);
     const ahead = (r.nearest - mapped + t.count) % t.count;
     if (!(ahead > 0 && ahead <= sc.sc.span)) r.nearest = mapped;
+    return;
+  }
+  const blind = deadEndAt(t, r.state.x, r.state.y);
+  if (blind) {
+    // Still where it branches off, however far in: nearest and progress stay.
+    r.shortcut = blind.side;
+    // No road anywhere.
+    r.scLat = 0;
+    r.scHalf = -1;
     return;
   }
   r.shortcut = -1;
@@ -493,6 +517,14 @@ function checkGates(world: World, r: Racer, fromX: number, fromY: number): void 
   } else if (r.lap > 1) {
     world.events.push({ type: "lap", racer: r.id });
   }
+}
+
+/** Picks up the treasure when the car touches it. */
+function findTreasure(world: World, r: Racer): void {
+  if (!r.treasure || r.finished) return;
+  if (!world.track.deadEnds.some(({ def: { treasure: [x, y] } }) => dhypot(r.state.x - x, r.state.y - y) < TREASURE_REACH)) return;
+  r.treasure = false;
+  world.events.push({ type: "treasure", racer: r.id });
 }
 
 /**
@@ -628,6 +660,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
     locate(world, r);
     updateWrongWay(world, r, dt);
     if (!r.finished && !world.predicted) checkGates(world, r, r.prev.x, r.prev.y);
+    if (!world.predicted) findTreasure(world, r);
   }
 
   updateRanking(world);

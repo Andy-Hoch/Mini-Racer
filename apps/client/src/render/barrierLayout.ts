@@ -71,7 +71,7 @@ interface Walker {
   length: number;
 }
 
-function walker(points: Vec2[], closed: boolean): Walker {
+export function walker(points: Vec2[], closed: boolean): Walker {
   const pts = closed ? [...points, points[0]] : points;
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
@@ -175,7 +175,7 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
 }
 
 /**
- * All visible barrier pieces of a track. `outward(run)` is +1 when the road
+ * All visible barrier pieces of a track; hidden runs have none, old fences their own (see oldFenceLayout). `outward(run)` is +1 when the road
  * lies to the right of the run (pieces are pushed to the left, away from it).
  * With `clearance` (distance outside the drivable area) every separate piece is
  * moved back until all of it stands behind the collision line, so no car can
@@ -190,6 +190,7 @@ export function barrierLayout(
 ): BarrierItem[] {
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
+    if (run.hidden || run.oldFence) return;
     if (style === "kerb" || style === "planks" || style === "tileEdge" || style === "armco") {
       out.push(...continuous(run, ri, style, palette));
       return;

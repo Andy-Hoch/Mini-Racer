@@ -103,10 +103,12 @@ export interface OnlineDriver {
   carId: string;
   color: number;
   tuning: CarTuning;
+  /** Has not found the treasure of this track yet. It only lies there in a grand prix. */
+  treasure?: boolean;
 }
 
 /** An online race: only humans, in grid order, nobody gets catch-up help. `fuelStop`: a race of a grand prix. */
 export function createOnlineWorld(track: Track, drivers: OnlineDriver[], seed: number, fuelStop = false): World {
-  const racers = drivers.map((d): RacerSetup => ({ name: d.name, isPlayer: true, car: carById(d.carId), color: d.color, tuning: d.tuning }));
+  const racers = drivers.map((d): RacerSetup => ({ name: d.name, isPlayer: true, car: carById(d.carId), color: d.color, tuning: d.tuning, treasure: fuelStop && d.treasure }));
   return createWorld({ track, racers, totalLaps: raceLaps(track.def), seed, rubberBand: 0, fuelStop });
 }

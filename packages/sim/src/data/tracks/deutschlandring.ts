@@ -236,6 +236,39 @@ export const DEUTSCHLANDRING: TrackDef = {
       halfWidth: 5,
       runoff: 1.4,
       detour: true,
+      oldFence: true,
+    },
+  ],
+  // For those who look closely.
+  deadEnds: [
+    {
+      side: "waldkurs",
+      from: [859, 376.2],
+      points: [
+        // Just wide enough for a car, then it opens up.
+        [850.5, 379.5, 2],
+        [844, 386, 3],
+        [839.5, 396],
+        [838, 407],
+        [840, 417],
+      ],
+      halfWidth: 3.5,
+      treasure: [840, 416.5],
+      screen: [
+        // Their crowns reach over the way in.
+        { kind: "tree", x: 852.2, y: 384.2, yaw: 2.6, scale: 1.45 },
+        { kind: "tree", x: 848.5, y: 375.1, yaw: 0.8, scale: 1.5 },
+        // Between the alley and the road.
+        { kind: "tree", x: 847.6, y: 396.6, yaw: 1, scale: 1.6 },
+        { kind: "pine", x: 846, y: 404, scale: 1.7 },
+        { kind: "tree", x: 846.2, y: 412.4, yaw: 2, scale: 1.4 },
+        // Around its end and on the far side.
+        { kind: "pine", x: 839, y: 429.6, scale: 1.25 },
+        { kind: "pine", x: 837.4, y: 425, scale: 1.4 },
+        { kind: "tree", x: 832.6, y: 417, yaw: 4, scale: 1.5 },
+        { kind: "pine", x: 831, y: 407.4, scale: 1.7 },
+        { kind: "pine", x: 835, y: 389, scale: 1.5 },
+      ],
     },
   ],
   scatter: {

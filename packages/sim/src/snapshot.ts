@@ -60,7 +60,7 @@ export function writeSnapshot(w: World): Uint8Array {
     u8(r.lap);
     u8(r.place);
     u8(encodeCommand(r.input));
-    u8((r.finished ? 1 : 0) | (r.onRoad ? 2 : 0) | (r.wrongWay ? 4 : 0));
+    u8((r.finished ? 1 : 0) | (r.onRoad ? 2 : 0) | (r.wrongWay ? 4 : 0) | (r.treasure ? 8 : 0));
     u8(r.shortcut + 1);
     u8(SURFACE_IDS.indexOf(r.surface));
     u8(LOOKS.indexOf(r.coat.look));
@@ -121,6 +121,7 @@ export function applySnapshot(w: World, bytes: Uint8Array): void {
     r.finished = (flags & 1) !== 0;
     r.onRoad = (flags & 2) !== 0;
     r.wrongWay = (flags & 4) !== 0;
+    r.treasure = (flags & 8) !== 0;
     r.shortcut = u8() - 1;
     r.surface = SURFACE_IDS[u8()];
     r.coat.look = LOOKS[u8()];

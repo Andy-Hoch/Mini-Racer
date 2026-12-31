@@ -66,6 +66,29 @@ export interface ShortcutDef {
    * the ranking goes by the distance driven instead (see raceProgress).
    */
   detour?: boolean;
+  /** Along it stands a rotting wooden fence instead of the theme's barriers. Only the look: the wall behind it holds as well as any other. */
+  oldFence?: boolean;
+}
+
+/**
+ * A blind alley off a side road: a gap in the barrier that leads nowhere. There
+ * is no road in it, only what grows beside the track, and the walls that keep
+ * the cars in cannot be seen. It does not count as part of the race: whoever is in it is still where it branches off. Computer
+ * drivers do not know it, and neither does the map.
+ */
+export interface DeadEndDef {
+  /** Id of the side road it branches off. */
+  side: string;
+  /** Where: the point of that side road nearest to this one. */
+  from: [number, number];
+  /** From there to its end: x, y and, where it differs from `halfWidth`, the width there. The first one counts for the way in. */
+  points: ([number, number] | [number, number, number])[];
+  /** From the middle to the walls. */
+  halfWidth: number;
+  /** Something to find, once per driver and only in a grand prix (see Racer.treasure). */
+  treasure: [number, number];
+  /** Trees that hide it. Placed last, so the rest of the scenery stays as it is. */
+  screen: PropDef[];
 }
 
 /** A covered stretch of the main road, between the road points nearest to `from` and `to`. */
@@ -155,6 +178,8 @@ export interface TrackDef {
   zones?: ZoneDef[];
   /** Narrow side roads (shortcuts). */
   shortcuts?: ShortcutDef[];
+  /** Blind alleys off the side roads. */
+  deadEnds?: DeadEndDef[];
   /** Covered stretches. Only the look: the barriers hold the cars. */
   tunnels?: TunnelDef[];
   /** Banked corners. Only the look: cars drive on the flat. */
@@ -246,6 +271,13 @@ export interface Shortcut extends Path {
   exit?: { u: number; sample: number };
 }
 
+export interface DeadEnd extends Path {
+  def: DeadEndDef;
+  /** Index of the side road it branches off, and the sample there. */
+  side: number;
+  sample: number;
+}
+
 /** A continuous piece of barrier (barriers are cut where side roads pass). */
 export interface WallRun {
   points: Vec2[];
@@ -256,6 +288,10 @@ export interface WallRun {
   outer: boolean;
   /** Short piece across a cut-off corner at a fork (see ShortcutDef.cutCorners). */
   corner?: boolean;
+  /** Holds the cars, but is not drawn. */
+  hidden?: boolean;
+  /** See ShortcutDef.oldFence. */
+  oldFence?: boolean;
 }
 
 export interface Track extends Path {
@@ -270,6 +306,7 @@ export interface Track extends Path {
   /** Which barrier runs around the outside of the loop. */
   outerWall: "left" | "right";
   shortcuts: Shortcut[];
+  deadEnds: DeadEnd[];
   /** Where the pit lane leaves the main road and comes back: the pieces of the main road's barrier line that close it. Empty without one. */
   pitGates: Vec2[][];
   /** Outlines of the cut-off corners: drivable, though outside every corridor. */
@@ -686,6 +723,21 @@ function offsetLine(p: Path, side: 1 | -1): Vec2[] {
   return out;
 }
 
+/** The wall of a blind alley: up its left side, round the end and back down the right side. */
+function deadEndLine(p: Path): Vec2[] {
+  const e = p.count - 1;
+  const r = p.hw[e] + p.ro[e];
+  const out = offsetLine(p, 1);
+  const STEPS = 8;
+  for (let k = 1; k < STEPS; k++) {
+    const a = (Math.PI * k) / STEPS;
+    const side = dcos(a) * r;
+    const ahead = dsin(a) * r;
+    out.push({ x: p.xs[e] + p.nx[e] * side + p.tx[e] * ahead, y: p.ys[e] + p.ny[e] * side + p.ty[e] * ahead });
+  }
+  return [...out, ...offsetLine(p, -1).reverse()];
+}
+
 /** The sample of a path closest to a point. */
 export function closestSample(p: Path, x: number, y: number): number {
   let best = 0;
@@ -749,6 +801,16 @@ export function buildTrack(def: TrackDef): Track {
     return out;
   });
 
+  const deadEnds: DeadEnd[] = (def.deadEnds ?? []).map((d) => {
+    const side = shortcuts.findIndex((sc) => sc.def.id === d.side);
+    const parent = shortcuts[side];
+    const sample = closestSample(parent, ...d.from);
+    // All of it is runoff.
+    const pts = d.points.map(([x, y, r]): CP => ({ x, y, w: 0, r: r ?? d.halfWidth }));
+    const smp = samplePoints([{ ...pts[0], x: parent.xs[sample], y: parent.ys[sample] }, ...pts], false);
+    return { ...makePath(smp.pts, smp.hw, smp.ro, false), def: d, side, sample };
+  });
+
   // Barriers: offset lines on both sides, cut open where side roads pass.
   const leftWall = offsetLine(main, 1);
   const rightWall = offsetLine(main, -1);
@@ -771,13 +833,13 @@ export function buildTrack(def: TrackDef): Track {
   const cutCorners: Vec2[][] = [];
   for (const sc of shortcuts) {
     const inMain = (p: Vec2) => insideCorridor(main, p.x, p.y, -0.05);
-    const others = (p: Vec2) => shortcuts.some((o) => o !== sc && insideCorridor(o, p.x, p.y));
+    const others = (p: Vec2) => shortcuts.some((o) => o !== sc && insideCorridor(o, p.x, p.y)) || deadEnds.some((d) => insideCorridor(d, p.x, p.y));
     for (const [line, left] of [
       [offsetLine(sc, 1), true],
       [offsetLine(sc, -1), false],
     ] as const) {
       for (const pts of cutLine(line, false, (p) => inMain(p) || others(p))) {
-        const run: WallRun = { points: pts, closed: false, outwardLeft: left, outer: false };
+        const run: WallRun = { points: pts, closed: false, outwardLeft: left, outer: false, oldFence: sc.def.oldFence };
         wallRuns.push(run);
         if (!sc.def.cutCorners) continue;
         for (const m of mainRuns) {
@@ -792,6 +854,9 @@ export function buildTrack(def: TrackDef): Track {
       }
     }
   }
+  for (const d of deadEnds)
+    for (const points of cutLine(deadEndLine(d), false, (p) => insideCorridor(shortcuts[d.side], p.x, p.y)))
+      wallRuns.push({ points, closed: false, outwardLeft: true, outer: false, hidden: true });
   const walls: WallSegment[] = [];
   for (const run of wallRuns) {
     const n = run.points.length;
@@ -852,6 +917,7 @@ export function buildTrack(def: TrackDef): Track {
     rightWall,
     outerWall,
     shortcuts,
+    deadEnds: [],
     pitGates,
     cutCorners,
     props: [],
@@ -868,6 +934,17 @@ export function buildTrack(def: TrackDef): Track {
     return { surface: z.surface, look: z.look, x: p.x, y: p.y, rx: z.rx, ry: z.ry ?? z.rx, rot: (z.rot ?? 0) + p.baseYaw };
   });
   track.props = placeProps(track);
+  if (deadEnds.length) {
+    // Cut out of the finished scenery, so everything else stays where it is.
+    track.deadEnds = deadEnds;
+    const margin = def.scatter?.margin ?? 0;
+    const clear = (p: PlacedProp) => deadEnds.every((d) => pathClearance(d, p.x, p.y) >= margin + propExtent(p.kind, p.scale));
+    track.props = track.props.filter((p) => p.reachable || clear(p));
+    for (const p of deadEnds.flatMap((d) => d.def.screen)) {
+      const pos = resolvePlacement(track, p);
+      track.props.push(makeProp(p.kind, pos.x, pos.y, (p.yaw ?? 0) + pos.baseYaw, propScale(p.kind, p.scale), false));
+    }
+  }
   // Fixed islands only: loose ones move, the world keeps track of those.
   track.islands = track.props.filter((p) => p.island && !p.dynamic).flatMap((p) => p.colliders);
   track.blocked = islandRanges(track, track.islands);
@@ -936,16 +1013,19 @@ export function distanceToCentreline(t: Track, x: number, y: number): number {
   return Math.sqrt(best);
 }
 
+/** How far a point is from the barriers of a path. Negative = inside them. */
+function pathClearance(p: Path, x: number, y: number): number {
+  const q = projectOnPath(p, x, y);
+  return q.d - (p.hw[q.i] + p.ro[q.i]);
+}
+
 /**
  * How far a point is from the drivable area (road + runoff of the main loop
- * and all side roads, cut-off corners included). Negative = inside it.
+ * and all side roads, blind alleys and cut-off corners included). Negative = inside it.
  */
 export function corridorClearance(t: Track, x: number, y: number): number {
   let best = Infinity;
-  for (const p of [t as Path, ...t.shortcuts]) {
-    const q = projectOnPath(p, x, y);
-    best = Math.min(best, q.d - (p.hw[q.i] + p.ro[q.i]));
-  }
+  for (const p of [t as Path, ...t.shortcuts, ...t.deadEnds]) best = Math.min(best, pathClearance(p, x, y));
   for (const c of t.cutCorners) best = Math.min(best, polygonClearance(c, x, y));
   return best;
 }
@@ -1160,6 +1240,11 @@ export function shortcutAt(t: Track, x: number, y: number, mainHint: number): { 
     if (q.d <= sc.hw[q.i] + sc.ro[q.i] + 0.5) return { sc, u: q.along / sc.length, lat: q.lat };
   }
   return null;
+}
+
+/** The blind alley a point is in, if any. Where it opens into the side road, that one counts. */
+export function deadEndAt(t: Track, x: number, y: number): DeadEnd | null {
+  return t.deadEnds.find((d) => pathClearance(d, x, y) <= 0.5 && !insideCorridor(t.shortcuts[d.side], x, y, 0.5)) ?? null;
 }
 
 /** Main-loop sample that corresponds to a position `u` along a side road. */

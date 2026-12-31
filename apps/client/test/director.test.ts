@@ -90,6 +90,42 @@ describe("director: what is worth showing", () => {
     for (let k = 0; k < 6; k++) expect(s.run(5).cars).toEqual([0]);
   });
 
+  it("leaves even the closest duel for a car that has been off air for long, but not in a hurry", () => {
+    const s = new Scene(3);
+    s.put(0, 2, 300);
+    s.put(1, 2, 299);
+    s.put(2, 2, 40);
+    let shown = Infinity;
+    let away = 0;
+    let last = { ...s.run(0) };
+    for (let k = 0; k < 120 * TICK_RATE; k++) {
+      const shot = s.run(DT);
+      if (shot.cars.length <= 3 && shot.cars.includes(2)) shown = Math.min(shown, k * DT);
+      if (shot.id !== last.id && last.kind !== "grid") expect(last.age).toBeGreaterThanOrEqual(MIN_SHOT - 0.05);
+      if (shot.kind === "solo") away += DT;
+      last = { ...shot };
+    }
+    expect(shown).toBeGreaterThan(30);
+    expect(shown).toBeLessThan(60);
+    // The duel remains the main thing.
+    expect(away).toBeLessThan(30);
+  });
+
+  it("of two duels it also shows the one further down", () => {
+    const s = new Scene(4);
+    s.put(0, 2, 300);
+    s.put(1, 2, 299);
+    s.put(2, 2, 100);
+    s.put(3, 2, 85);
+    const seen = new Set<string>();
+    for (let k = 0; k < 60; k++) {
+      const { kind, cars } = s.run(1);
+      seen.add(`${kind} ${cars}`);
+    }
+    expect([...seen]).toContain("duel 1,0");
+    expect([...seen]).toContain("duel 3,2");
+  });
+
   it("goes to the finish line before the leader gets there, whatever else is on", () => {
     const s = new Scene(4);
     const { length } = s.world.track;
@@ -117,9 +153,7 @@ describe("director: what is worth showing", () => {
 describe("whole races on TV", () => {
   const cases = TRACKS.flatMap((t, i) => [[t.id, 6] as const, [t.id, 2 + (i % 4)] as const]);
   it.each(cases)("%s with %i cars", (trackId, n) => {
-    // On the short Schumi-Ring the director misses one of six cars in a few races out of a hundred (seed 5 is one of them).
-    const seed = trackId === "schumiring" && n === 6 ? 6 : 5;
-    const { race, show, step } = broadcast(trackId, n, undefined, seed);
+    const { race, show, step } = broadcast(trackId, n);
     const props = new PropsView(race.world.track);
     show.camera.ceilings = findCeilings(race.world.track, props.group);
     show.camera.resize(1920, 1080);
@@ -173,6 +207,20 @@ describe("whole races on TV", () => {
     step();
     expect(director.shot).toMatchObject({ kind: "winner", cars: [0] });
   }, 60_000);
+
+  // Short and narrow: the field stays together, and there is always a duel at the front.
+  // Without a claim to air time, one car was never shown with seeds 5, 11 and 24.
+  it.each([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 24])("shows each of six cars on the Schumi-Ring, seed %i", (seed) => {
+    const { race, show, step } = broadcast("schumiring", 6, 2, seed);
+    const { director } = show;
+    const seen = new Set<number>();
+    for (let k = 0; k < 400 * TICK_RATE && !director.finished; k++) {
+      step();
+      if (show.shot.cars.length <= 3) for (const c of show.shot.cars) seen.add(c);
+    }
+    expect(director.finished).toBe(true);
+    expect([...seen].sort()).toEqual(race.world.racers.map((r) => r.id));
+  }, 20_000);
 
   it("the slow motion shows the winner crossing the line", () => {
     const { show, step } = broadcast("kinderzimmer", 3, 1);

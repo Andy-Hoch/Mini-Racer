@@ -64,7 +64,7 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 | ↓ | Handbremse (mehr Drift), im Stand rückwärts |
 | R | zurück auf die Strecke |
 | C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und ⚙ auf der Startseite) |
-| Esc | Pause (online: Menü, das Rennen läuft weiter) |
+| Esc | Pause (online: Menü, das Rennen läuft weiter). Wechselst du Fenster oder Tab, pausiert das Spiel von selbst, außer online. |
 | Mausrad | Zoom im Rennen (wird gespeichert, auch über ⚙ auf der Startseite einstellbar) |
 | G | Debug-Panel für Fahrphysik, Rennen und Reifenspuren (nur mit `npm run dev`) |
 
@@ -102,7 +102,7 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 
 ## Spielmodi und Rennfeeling
 
-Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
+Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinter „Lokales Rennen“ wählst du erst Rennen, Duell oder Zeitfahren, dann die Strecke, dann das Auto. Strecken und Autos, die du schon fahren kannst, stehen überall vorne. Die letzte Wahl ist jeweils vorausgewählt, Enter bestätigt, Esc geht einen Schritt zurück. Code: `apps/client/src/ui/menu.ts`.
 
 **Erster Besuch:** Wer neu ist, fährt direkt nach der Namenseingabe ein Rennen im Kart auf dem Schumi-Ring (Normal, zählt wie jedes andere). Bis zum ersten beendeten Rennen fahren die Computergegner auf „Normal“ ohne Tuning (`stockRivals`). Danach kommt die Startseite, bei jedem weiteren Besuch sofort. Wer einem Einladungslink folgt, landet stattdessen gleich in der Lobby. Code: `FIRST_RACE` in `apps/client/src/main.ts`.
 
@@ -127,7 +127,7 @@ Die Startseite hat zwei große Knöpfe: **Online** und **Lokales Rennen**. Hinte
 - **Lobby:** Mit **Online** eine Lobby öffnen und den Link (`/l/CODE`) oder den sechsstelligen Code weitergeben. Wer dem Link folgt, gibt nur einen Namen ein und ist dabei. Auf Wunsch steht die Lobby in der öffentlichen Liste.
 - **Rennen:** 2 bis 6 Menschen, keine Computergegner, 4 Runden (Eifel-Schleife: eine), jeder mit seinem eigenen Tuning. Der Host wählt aus seinen freigeschalteten Strecken und kann Spieler entfernen. Geht er, übernimmt der Nächste.
 - **Belohnung:** wie im Einzelrennen auf „Normal“, aber nur wer ankommt, bekommt etwas. Als geschlagen zählt nur, wer mindestens eine Runde gefahren ist, auf der Eifel-Schleife eine Viertelrunde. Das Rennen endet spätestens 60 Sekunden nach dem Sieger, auf der Eifel-Schleife und dem Deutschlandring nach 120.
-- **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite.
+- **Verbindung weg:** Das Auto rollt aus, und du hast 15 Sekunden, um zurückzukommen, auch durch Neuladen der Seite. Ist der Server gar nicht zu erreichen, sagt die Online-Seite das und versucht es weiter. „Zurück“ und „Verlassen“ gehen auch ohne Verbindung.
 
 ### Grand Prix
 

@@ -1,5 +1,4 @@
 import {
-  CARS,
   carById,
   isChristmas,
   MAX_TUNING_LEVEL,
@@ -10,7 +9,7 @@ import {
   type CarTuning,
   type TuningPart,
 } from "@mini-racer/sim";
-import { applyWorkshop, buyCar, getProfile, maxTuningOf, onProfileChange, owns, paintOf, setProfile, tuningOf, workshopCost } from "../profile";
+import { applyWorkshop, buyCar, getProfile, maxTuningOf, onProfileChange, owns, paintOf, setProfile, sortedCars, tuningOf, workshopCost } from "../profile";
 import { WorkshopScene } from "../render/workshopScene";
 import { el, hex } from "./format";
 import { coinChip, formatCoins, statBars } from "./garage";
@@ -87,7 +86,7 @@ export function showWorkshop(root: HTMLElement, startCarId: string, onDone: (car
 
   const renderList = () => {
     list.innerHTML = "";
-    for (const c of CARS) {
+    for (const c of sortedCars()) {
       const mine = owns(c.id);
       const t = tuningOf(c.id);
       const card = el("button", `garage-car${c.id === selected ? " active" : ""}${mine ? "" : " locked"}`);

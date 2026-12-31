@@ -11,6 +11,7 @@ import {
   TRACKS,
   upgradeCostBetween,
   type BadgeId,
+  type CarDef,
   type CarTuning,
 } from "@mini-racer/sim";
 import { api, OfflineError, ServerError } from "./net/api";
@@ -173,6 +174,14 @@ export function trackUnlocked(trackId: string): boolean {
 export function trackBuyable(trackId: string): boolean {
   return trackAccess(trackId, profile.xp, profile.tracks) === "buyable";
 }
+
+/** What you can play comes first; apart from that the order stays. */
+const playableFirst = <T extends { id: string }>(all: readonly T[], playable: (id: string) => boolean): T[] => [...all.filter((x) => playable(x.id)), ...all.filter((x) => !playable(x.id))];
+
+/** Every list of tracks and cars to choose from uses this order. */
+export const sortedTracks = () => playableFirst(TRACKS, trackUnlocked);
+/** At Christmas your own cars still come before the borrowed ones. */
+export const sortedCars = (cars: readonly CarDef[] = CARS) => playableFirst(cars, owns);
 
 /** The car's paint (owned cars), or its factory colour. */
 export function paintOf(carId: string): number {

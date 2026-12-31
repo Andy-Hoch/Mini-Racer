@@ -14,9 +14,9 @@ export const CARS: CarDef[] = [
   {
     id: "kart",
     name: "Kart",
-    description: "Winzig, wendig und klebt am Asphalt. Als einziges Auto auf der Kartbahn erlaubt, auf langen Geraden zieht es den Kürzeren.",
+    description: "Winzig, gutmütig und klebt am Asphalt. Als einziges Auto auf der Kartbahn erlaubt, dafür das langsamste von allen.",
     shape: "kart",
-    stats: { speed: 4, accel: 9, steering: 10, grip: 9, weight: 1 },
+    stats: { speed: 1, accel: 9, steering: 5, grip: 9, weight: 1 },
     price: 0,
     defaultColor: 0x2fb7b0,
   },

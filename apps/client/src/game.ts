@@ -188,6 +188,8 @@ export class Game {
     this.keyboard.on("KeyC", () => {
       if (this.mode === "race" && !this.ended) this.toggleView();
     });
+    window.addEventListener("blur", () => this.pauseWhileAway());
+    document.addEventListener("visibilitychange", () => document.hidden && this.pauseWhileAway());
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
     const applyCalm = () => {
       swayMode.calm = calm.matches;
@@ -244,6 +246,12 @@ export class Game {
 
   private requestPause(): void {
     if (this.mode === "race" && !this.ended) this.onPauseRequest?.();
+  }
+
+  /** Another window or tab is in front, nobody is driving. An online race does not wait. */
+  private pauseWhileAway(): void {
+    if (this.online || this.paused || this.run?.player.finished) return;
+    this.requestPause();
   }
 
   toggleView(): void {

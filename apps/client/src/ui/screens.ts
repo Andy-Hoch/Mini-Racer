@@ -45,6 +45,19 @@ function focusButton(b: HTMLElement): void {
   b.focus({ preventScroll: document.documentElement.classList.contains("touch") });
 }
 
+/** Enter on a results page: the button in focus, otherwise `main`. */
+function onEnter(root: HTMLElement, main: HTMLElement): (e: KeyboardEvent) => void {
+  return (e) => {
+    // A dialog on top (a new badge) has the keys.
+    if (e.code !== "Enter" || root.querySelector(".screen.settings")) return;
+    // Or the same key press would go on to the button in focus on the next page.
+    e.preventDefault();
+    if (e.repeat) return;
+    const focused = document.activeElement;
+    (focused instanceof HTMLButtonElement ? focused : main).click();
+  };
+}
+
 /** What a race brought in. All null for training without the server. */
 export interface Earned {
   reward: Reward | null;
@@ -160,12 +173,7 @@ export function showResults(
     close();
     onMenu();
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.code !== "Enter") return;
-    // Or the same key press would go on to the button in focus on the next page.
-    e.preventDefault();
-    again.click();
-  };
+  const onKey = onEnter(root, again);
   window.addEventListener("keydown", onKey);
   row.append(again, menu);
   panel.append(row);
@@ -260,9 +268,7 @@ export function showTimeTrialResults(
     close();
     onMenu();
   };
-  const onKey = (e: KeyboardEvent) => {
-    if (e.code === "Enter") again.click();
-  };
+  const onKey = onEnter(root, again);
   window.addEventListener("keydown", onKey);
   row.append(again, menu);
   panel.append(row);

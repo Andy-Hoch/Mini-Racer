@@ -360,6 +360,7 @@ export function showMenu(
   const show = (next: MenuStep) => {
     step = next;
     const home = step === "home";
+    panel.classList.toggle("in-steps", !home);
     tagline.classList.toggle("hidden", !home);
     stepLine.classList.toggle("hidden", home);
     stepLine.textContent = home ? "" : `Schritt ${STEPS.indexOf(step)} von ${STEPS.length - 1} · ${STEP_NAMES[step]}`;

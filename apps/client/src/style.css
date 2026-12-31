@@ -417,7 +417,29 @@ button {
   margin: 0 auto;
 }
 
+/* Without a connection. */
+.btn[inert] {
+  opacity: 0.45;
+}
+
 /* ---------- Results ---------- */
+
+/* The buttons stay in sight, however long the result is. */
+.screen.results .panel {
+  padding-bottom: 0;
+}
+
+.screen.results .panel > .btn-row {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-inline: -24px;
+  padding: 12px 24px 16px;
+  background: rgba(255, 250, 240, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-top: 2px solid var(--line);
+}
 
 .podium {
   display: flex;
@@ -1162,6 +1184,13 @@ html.touch .hud.half .hud-view span {
 @media (orientation: portrait) and (max-width: 360px) {
   html.touch .panel.narrow {
     padding: 18px 14px;
+  }
+  html.touch .screen.results .panel {
+    padding-bottom: 0;
+  }
+  html.touch .screen.results .panel > .btn-row {
+    margin-inline: -14px;
+    padding-inline: 14px;
   }
   html.touch .panel.narrow h2 {
     font-size: 29px;
@@ -2242,6 +2271,106 @@ html.touch .hud.half .hud-view span {
   }
   html.touch .ws-side {
     flex-basis: 50%;
+  }
+
+  /* The steps: one slim line instead of the title, so names and prices of the cards stay above the buttons. */
+  html.touch .screen:is(.menu, .results) {
+    padding-block: 8px;
+  }
+  html.touch .screen:is(.menu, .results) .panel {
+    max-height: calc(100dvh - 16px);
+  }
+  html.touch .in-steps .menu-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-block: 7px 8px;
+  }
+  html.touch .in-steps .menu-step {
+    order: -1;
+    margin: 0;
+  }
+  html.touch .in-steps .logo,
+  html.touch .in-steps .menu-body > .field-label,
+  html.touch .in-steps .track-head .field-label {
+    display: none;
+  }
+  /* Cards on top, below them difficulty and leaderboard in one line. */
+  html.touch .in-steps .menu-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  html.touch .in-steps .menu-body > * {
+    flex: 0 0 100%;
+    margin-block: 0;
+  }
+  html.touch .in-steps .menu-body > .rail-wrap {
+    flex-basis: calc(100% + 48px);
+  }
+  html.touch .in-steps .menu-body > .kinds {
+    margin-top: 10px;
+  }
+  html.touch .in-steps .menu-body > .field,
+  html.touch .in-steps .menu-body > .track-head {
+    display: flex;
+    align-items: center;
+    flex: none;
+  }
+  html.touch .in-steps .menu-body > .track-head {
+    order: 1;
+    margin-left: auto;
+  }
+  html.touch .in-steps .field .field-label {
+    margin: 0 10px 0 0;
+  }
+  html.touch .in-steps .rail {
+    padding-block: 8px 10px;
+  }
+  html.touch .in-steps .track-photo,
+  html.touch .in-steps .car-thumb {
+    height: 56px;
+    aspect-ratio: auto;
+    object-fit: cover;
+  }
+  html.touch .in-steps .rail.tracks .track {
+    width: 220px;
+  }
+  html.touch .in-steps .car-thumb {
+    height: 66px;
+    object-fit: contain;
+  }
+  html.touch .in-steps .menu-start {
+    margin-top: 6px;
+  }
+
+  html.touch .screen.results .panel {
+    padding-top: 12px;
+  }
+  html.touch .screen.results h2 {
+    margin-bottom: 4px;
+    font-size: 26px;
+  }
+  html.touch .screen.results .podium {
+    margin: 0 0 8px;
+  }
+  html.touch .screen.results .step .block {
+    padding-top: 2px;
+    font-size: 18px;
+  }
+  html.touch .screen.results .step.p1 .block {
+    height: 44px;
+  }
+  html.touch .screen.results .step.p2 .block {
+    height: 34px;
+  }
+  html.touch .screen.results .step.p3 .block {
+    height: 26px;
+  }
+  html.touch .screen.results .panel > .btn-row {
+    margin-top: 10px;
+    padding-block: 8px 10px;
   }
 }
 

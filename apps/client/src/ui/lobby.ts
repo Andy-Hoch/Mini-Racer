@@ -292,7 +292,11 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
       lobby = l;
       render();
     },
-    setConnected: (on) => (d.panel.inert = !on),
+    // Leaving works without the server, too.
+    setConnected: (on) => {
+      for (const part of d.panel.children) if (part !== row) (part as HTMLElement).inert = !on;
+      go.inert = !on;
+    },
     close: () => {
       score.close();
       d.close();

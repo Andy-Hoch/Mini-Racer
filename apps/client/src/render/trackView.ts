@@ -393,6 +393,7 @@ const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = {
   eifelschleife: buildCircuit,
   deutschlandring: buildCircuit,
   karlmayring: buildCircuit,
+  schumiring: buildCircuit,
 };
 
 export class TrackView {

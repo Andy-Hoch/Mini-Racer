@@ -9,9 +9,10 @@ import { KINDERZIMMER } from "./kinderzimmer";
 import { KUECHE } from "./kueche";
 import { MONACO } from "./monaco";
 import { SCHREIBTISCH } from "./schreibtisch";
+import { SCHUMIRING } from "./schumiring";
 import { WALDPARK } from "./waldpark";
 import { WEIHNACHTEN } from "./weihnachten";
 
 export const TRACKS: TrackDef[] = [
-  KINDERZIMMER, KUECHE, SCHREIBTISCH, BAD, WEIHNACHTEN, WALDPARK, MONACO, BEACHCITY, EIFELGP, EIFELSCHLEIFE, DEUTSCHLANDRING, KARLMAYRING,
+  KINDERZIMMER, KUECHE, SCHREIBTISCH, BAD, WEIHNACHTEN, WALDPARK, MONACO, BEACHCITY, EIFELGP, EIFELSCHLEIFE, DEUTSCHLANDRING, KARLMAYRING, SCHUMIRING,
 ];

@@ -10,7 +10,7 @@ export interface CarStats {
   weight: number;
 }
 
-export type CarShape = "hatch" | "soapbox" | "muscle" | "truck" | "icecream" | "rocket";
+export type CarShape = "hatch" | "soapbox" | "muscle" | "truck" | "icecream" | "rocket" | "kart";
 
 export interface CarDef {
   id: string;

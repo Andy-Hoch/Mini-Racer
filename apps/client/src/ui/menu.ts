@@ -1,4 +1,4 @@
-import { CARS, EXTREME_LENGTH, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
+import { CARS, carsOn, EXTREME_LENGTH, isChristmas, trackPrice, TRACKS, trackUnlockXp, type TrackDef } from "@mini-racer/sim";
 import { ACCOUNTS } from "../features";
 import { DIFFICULTY, type Difficulty, type GameMode, type RaceSettings } from "../game";
 import { connectedPads } from "../gamepad";
@@ -6,7 +6,7 @@ import { hasKeyboard } from "../input";
 import { buyTrack, canDrive, getProfile, onProfileChange, owns, paintOf, trackBuyable, trackUnlocked, tuningOf } from "../profile";
 import { getTrackRecord } from "../records";
 import { cachedThumb, renderThumbs } from "../render/carThumbs";
-import { getTrack } from "../tracks";
+import { carFor, getTrack, KARTS_ONLY, oneCar } from "../tracks";
 import { button, dialog, segmented } from "./dialog";
 import { el, esc, formatTime } from "./format";
 import { coinChip, formatCoins } from "./garage";
@@ -249,7 +249,7 @@ export function showMenu(
         : !open
           ? `<div class="track-lock">🔒 ${price ? "Kaufbar" : "Frei"} ab ${formatCoins(trackUnlockXp(def.id))} EP${price ? ` · ${coinChip(price, "small")}` : ""}</div>`
           : (lap ?? '<div class="track-record">Noch kein Rekord</div>');
-      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${price ? '<span class="badge premium">Premium</span>' : ""}${recText}${open ? "" : (lap ?? "")}`);
+      const info = el("div", "track-info", `<b>${def.name}</b><span class="badge">${size}</span>${price ? '<span class="badge premium">Premium</span>' : ""}${def.car ? `<span class="badge soft">${KARTS_ONLY}</span>` : ""}${recText}${open ? "" : (lap ?? "")}`);
       card.title = def.description;
       card.append(photo, info);
       card.onclick = () => {
@@ -283,15 +283,18 @@ export function showMenu(
   const carRail = rail("cars");
   const renderCars = () => {
     carRail.row.innerHTML = "";
-    const requests = CARS.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: canDrive(c.id) }));
+    // Where only one is allowed, the favourite is kept for the next track.
+    const cars = carsOn(getTrack(s.trackId).def);
+    const chosen = carFor(s.trackId, s.carId);
+    const requests = cars.map((c) => ({ shape: c.shape, color: paintOf(c.id), tuning: tuningOf(c.id), owned: canDrive(c.id) }));
     const imgs: HTMLImageElement[] = [];
-    CARS.forEach((c, i) => {
+    cars.forEach((c, i) => {
       const mine = owns(c.id);
       const open = canDrive(c.id);
-      const card = el("div", `car-card${c.id === s.carId ? " active" : ""}${open ? "" : " locked"}`);
+      const card = el("div", `car-card${c.id === chosen ? " active" : ""}${open ? "" : " locked"}`);
       const pick = el("button", "car-pick");
       pick.type = "button";
-      pick.setAttribute("aria-pressed", String(c.id === s.carId));
+      pick.setAttribute("aria-pressed", String(c.id === chosen));
       const img = el("img", "car-thumb");
       img.alt = c.name;
       img.width = 160;
@@ -305,10 +308,11 @@ export function showMenu(
           openGarage(c.id);
           return;
         }
+        if (cars.length === 1) return;
         s.carId = c.id;
         carRail.row.querySelectorAll(".car-card").forEach((x, k) => {
-          x.classList.toggle("active", CARS[k].id === c.id);
-          x.querySelector(".car-pick")?.setAttribute("aria-pressed", String(CARS[k].id === c.id));
+          x.classList.toggle("active", cars[k].id === c.id);
+          x.querySelector(".car-pick")?.setAttribute("aria-pressed", String(cars[k].id === c.id));
         });
       };
       const action = button(mine ? "Tuning" : `Kaufen · ${coinChip(c.price, "inline")}`, `small${mine ? "" : " primary"}`, () => openGarage(c.id));
@@ -322,6 +326,7 @@ export function showMenu(
     });
   };
   const duelHint = el("p", "hint", "Ihr fahrt beide dieses Auto. Links lenkt ihr mit WASD, rechts mit den Pfeiltasten, oder mit Controllern.");
+  const kartHint = el("p", "hint", "Auf dieser Strecke sind nur Karts erlaubt.");
   const ttHint = el("p", "hint", "Beenden mit <b class='keys-only'>Esc</b><b class='touch-only'>Pause</b>.");
   const start = button("", "primary big", () => void go());
   const go = async () => {
@@ -376,7 +381,7 @@ export function showMenu(
       body.replaceChildren(
         el("div", "field-label spaced", "Auto"),
         carRail.wrap,
-        ...(isChristmas() && CARS.some((c) => !owns(c.id)) ? [giftHint] : []),
+        ...(oneCar(s.trackId) ? [kartHint] : isChristmas() && CARS.some((c) => !owns(c.id)) ? [giftHint] : []),
         ...(kind === "duel" ? [duelHint] : kind === "timeTrial" ? [ttHint] : []),
       );
       foot.replaceChildren(backButton, start);

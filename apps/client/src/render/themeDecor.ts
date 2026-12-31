@@ -714,6 +714,17 @@ const RECIPES: Record<string, Recipe> = {
     scenesIn: 9,
     scenesOut: 18,
   },
+  schumiring: {
+    details: [
+      { geo: GEO.flower, colors: [0xf2cf3e, 0xffffff, 0xe8452c], y: 0.016, where: "floor" },
+      { geo: GEO.crumb, colors: [0xb9ab8c, 0xd8ccae, 0x9c9078], y: 0.06, where: "both" },
+    ],
+    scenes: [iceCart, grill, picnic, fanCamp],
+    runoff: 120,
+    floor: 260,
+    scenesIn: 8,
+    scenesOut: 10,
+  },
 };
 
 function motifMesh(m: Motif, spot: Spot, rng: Rng): THREE.Mesh {

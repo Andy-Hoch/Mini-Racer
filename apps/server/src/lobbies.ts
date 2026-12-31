@@ -3,7 +3,7 @@ import {
   CODE_LENGTH, decodeInputs, encodeFrame, LOBBY_SIZE, MAX_TVS,
   type ClientMessage, type LobbyState, type PublicLobby, type RaceEntrant, type RaceStart, type ServerMessage, type Standing, type TvMessage,
 } from "@mini-racer/protocol";
-import { cupBonus, encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
+import { carOn, cupBonus, encodeGhost, onlineResult, trackKey, TRACKS } from "@mini-racer/sim";
 import { randomCode, type Accounts } from "./accounts";
 import { checkBadges } from "./badges";
 import { Cup } from "./cup";
@@ -364,6 +364,14 @@ export class Lobbies {
     this.launch(lobby, drivers);
   }
 
+  /** What a member drives in the next race. Some tracks allow only one car; the one picked comes back afterwards. */
+  private carOf({ cup, trackId }: Lobby, m: Member) {
+    // Once more after the last race: from the first track on.
+    const next = !cup ? trackId : cup.phase === "over" ? cup.tracks[0] : cup.trackId;
+    const carId = carOn(TRACKS.find((t) => t.id === next)!, m.carId);
+    return { carId, car: this.garage.drivable(m.id, carId)! };
+  }
+
   private full(): boolean {
     return [...this.lobbies.values()].filter((l) => l.running).length >= this.maxRaces;
   }
@@ -391,8 +399,8 @@ export class Lobbies {
       [drivers[i], drivers[j]] = [drivers[j], drivers[i]];
     }
     const entrants = drivers.map((m): RaceEntrant => {
-      const car = this.garage.drivable(m.id, m.carId)!;
-      return { userId: m.id, name: this.accounts.profile(m.id).name, carId: m.carId, color: car.paint, tuning: car.tuning };
+      const { carId, car } = this.carOf(lobby, m);
+      return { userId: m.id, name: this.accounts.profile(m.id).name, carId, color: car.paint, tuning: car.tuning };
     });
     const seed = randomInt(1, 2 ** 31);
     const race = new OnlineRace(lobby.trackId, entrants, seed, this.now(), lobby.cup !== null);
@@ -431,12 +439,12 @@ export class Lobbies {
       isPublic: lobby.isPublic,
       racing: lobby.running !== null,
       members: [...lobby.members.values()].map((m) => {
-        const car = this.garage.drivable(m.id, m.carId)!;
+        const { carId, car } = this.carOf(lobby, m);
         const { name, trophies } = this.accounts.profile(m.id);
         return {
           id: m.id,
           name,
-          carId: m.carId,
+          carId,
           color: car.paint,
           tuning: Object.values(car.tuning).reduce((a, b) => a + b, 0),
           ready: m.ready,

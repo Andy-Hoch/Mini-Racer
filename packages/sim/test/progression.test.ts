@@ -20,15 +20,17 @@ import {
 const xp = (place: number, field: number, laps = RACE_LAPS, mul = 1) => raceXp({ place, field, laps, difficultyMul: mul });
 
 describe("track unlocks", () => {
-  it("a fresh profile can only drive the first track", () => {
+  it("a fresh profile can drive the first track and the kart track, which brings no title", () => {
     const open = TRACKS.filter((t) => isTrackUnlocked(t.id, 0)).map((t) => t.id);
-    expect(open).toEqual(["kinderzimmer"]);
+    expect(open).toEqual(["kinderzimmer", "schumiring"]);
+    expect(tracksByUnlock().map((t) => t.id)).not.toContain("schumiring");
+    expect(nextUnlock(0)!.from).toBe(0);
     expect(driverLevel(0)).toBe(1);
   });
 
   it("every track has a threshold, and they rise in menu order", () => {
     for (const t of TRACKS) expect(TRACK_UNLOCK_XP[t.id], t.id).toBeTypeOf("number");
-    const free = TRACKS.filter((t) => !trackPrice(t.id));
+    const free = TRACKS.filter((t) => !trackPrice(t.id) && t.id !== "schumiring");
     const xs = free.map((t) => TRACK_UNLOCK_XP[t.id]);
     for (let i = 1; i < xs.length; i++) expect(xs[i]).toBeGreaterThan(xs[i - 1]);
     expect(tracksByUnlock().map((t) => t.id)).toEqual(free.map((t) => t.id));

@@ -382,6 +382,55 @@ const LOOKS: Record<Lighting, Look> = {
       }
     },
   },
+  // West of Cologne: flat fields, a strip of wood, and the power station blowing its steam into the sky.
+  erft: {
+    haze: "#d3e0cc",
+    reach: [75, 235],
+    top: "#74b5e4",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 14);
+      // The long, level heap beside the open-cast mine.
+      ctx.fillStyle = "#adc4bd";
+      ctx.beginPath();
+      ctx.moveTo(W * 0.5, HORIZON + 2);
+      ctx.lineTo(W * 0.56, HORIZON - 50);
+      ctx.lineTo(W * 0.78, HORIZON - 56);
+      ctx.lineTo(W * 0.86, HORIZON + 2);
+      ctx.fill();
+      // Cooling towers, each with its plume drifting east.
+      const x = W * 0.24;
+      for (let i = 0; i < 5; i++) {
+        const [tx, h] = [x + i * 34, 82 + (i % 2) * 14];
+        for (let p = 0; p < 9; p++) {
+          ctx.fillStyle = `rgba(255,255,255,${0.62 - p * 0.055})`;
+          ctx.beginPath();
+          ctx.ellipse(tx + 12 + p * p * 1.9, HORIZON - h - 8 - p * 15, 12 + p * 5, 9 + p * 3.2, -0.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = i % 2 ? "#c3ced2" : "#b5c2c8";
+        ctx.beginPath();
+        ctx.moveTo(tx - 3, HORIZON + 2);
+        ctx.quadraticCurveTo(tx + 8, HORIZON - h * 0.6, tx + 2, HORIZON - h);
+        ctx.lineTo(tx + 24, HORIZON - h);
+        ctx.quadraticCurveTo(tx + 18, HORIZON - h * 0.6, tx + 29, HORIZON + 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#a3b3bb";
+      ctx.fillRect(x - 46, HORIZON - 62, 36, 64);
+      ctx.fillRect(x - 28, HORIZON - 128, 7, 70);
+      ridge(ctx, "#9dbd98", 24, [[4, 5, 1.1], [11, 3, 0.4]]);
+      // The wood around the track.
+      for (let i = 0; i < 300; i++) {
+        const r = 8 + rng() * 12;
+        ctx.fillStyle = ["#74a163", "#7fac6c", "#68945a", "#89b276"][Math.floor(rng() * 4)];
+        wrapped(rng() * W, r * 2, (x0) => {
+          ctx.beginPath();
+          ctx.arc(x0 + r, HORIZON - r * 0.9, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    },
+  },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),
   cozy: wall("#8c5f4b", "#5f3a35", "rgba(255,214,160,0.07)", "#b98560", "#2b3558", "#c79a6e"),
 };

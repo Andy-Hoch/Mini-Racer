@@ -3,6 +3,7 @@ import {
   buildTrack,
   CARS,
   carById,
+  carOn,
   createWorld,
   DT,
   NO_INPUT,
@@ -16,8 +17,8 @@ import {
 } from "../src";
 
 /** Metres and seconds per lap; the others lie between 400 and 700 m, 8 and 45 s. */
-const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250], eifelgp: [2400, 2750], eifelschleife: [6500, 7500], deutschlandring: [2100, 2400], karlmayring: [2050, 2300] };
-const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100], eifelgp: [60, 120], eifelschleife: [150, 300], deutschlandring: [50, 110], karlmayring: [50, 110] };
+const LENGTHS: Record<string, [number, number]> = { waldpark: [800, 1000], monaco: [1550, 1750], beachcity: [2000, 2250], eifelgp: [2400, 2750], eifelschleife: [6500, 7500], deutschlandring: [2100, 2400], karlmayring: [2050, 2300], schumiring: [1050, 1150] };
+const LAPS: Record<string, [number, number]> = { waldpark: [15, 90], monaco: [40, 90], beachcity: [50, 100], eifelgp: [60, 120], eifelschleife: [150, 300], deutschlandring: [50, 110], karlmayring: [50, 110], schumiring: [25, 60] };
 
 describe("tracks", () => {
   for (const def of TRACKS) {
@@ -156,7 +157,7 @@ describe("computer drivers", () => {
         track,
         totalLaps: Math.min(3, raceLaps(def)),
         seed: 7,
-        racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.6 })),
+        racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: carById(carOn(def, c.id)), color: 0, aiSkill: 0.6 })),
       });
       const maxTicks = 60 * 60 * 6; // 6 minutes of game time
       let ticks = 0;

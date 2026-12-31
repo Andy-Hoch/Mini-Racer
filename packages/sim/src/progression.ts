@@ -24,6 +24,7 @@ export const TRACK_UNLOCK_XP: Record<string, number> = {
   eifelschleife: 4000,
   deutschlandring: 4000,
   karlmayring: 4000,
+  schumiring: 0,
 };
 
 /** Premium tracks: once the EP are there, they also have to be bought with coins. */
@@ -35,6 +36,9 @@ export const TRACK_PRICE: Record<string, number> = {
   deutschlandring: 6000,
   karlmayring: 6000,
 };
+
+/** Open to everybody from the start, on top of the tracks to unlock: they bring no driver title. */
+const BONUS_TRACKS: readonly string[] = ["schumiring"];
 
 /** Coins a track costs; 0 for all that open by EP alone. */
 export function trackPrice(trackId: string): number {
@@ -60,9 +64,9 @@ export function isTrackUnlocked(trackId: string, xp: number, kept: readonly stri
   return xp >= trackUnlockXp(trackId) || kept.includes(trackId);
 }
 
-/** Tracks that open by EP alone, in unlock order (cheapest first). */
+/** Tracks that open by EP alone, in unlock order (cheapest first). Without the bonus tracks. */
 export function tracksByUnlock(): TrackDef[] {
-  return TRACKS.filter((t) => !trackPrice(t.id)).sort((a, b) => trackUnlockXp(a.id) - trackUnlockXp(b.id));
+  return TRACKS.filter((t) => !trackPrice(t.id) && !BONUS_TRACKS.includes(t.id)).sort((a, b) => trackUnlockXp(a.id) - trackUnlockXp(b.id));
 }
 
 export interface NextUnlock {
@@ -86,7 +90,7 @@ export function nextUnlock(xp: number, kept: readonly string[] = []): NextUnlock
   return null;
 }
 
-/** Driver level = number of tracks unlocked by EP (premium ones do not count). */
+/** Driver level = number of tracks unlocked by EP (premium and bonus ones do not count). */
 export function driverLevel(xp: number): number {
   return tracksByUnlock().filter((t) => isTrackUnlocked(t.id, xp)).length;
 }

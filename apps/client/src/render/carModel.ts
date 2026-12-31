@@ -123,8 +123,8 @@ function kit(detail: Detail): Kit {
   };
 }
 
-/** The simple race body (the classic toy look). */
-function raceBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.Group): void {
+/** The simple race body (the classic toy look). `b` tips in corners, `frame` stays level with the wheels. */
+function raceBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.Group, frame: THREE.Group): void {
   const k = kit("race");
   const { L, W, H, y0 } = A;
   switch (shape) {
@@ -163,8 +163,12 @@ function raceBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.Grou
     case "rocket":
       rocketCommon(k, A, mat, b);
       break;
+    case "kart":
+      kartFrame(k, A, mat, frame);
+      kartDriver(k, A, mat, b);
+      break;
   }
-  if (shape !== "rocket") lights(k, A, b, false);
+  if (shape !== "rocket" && shape !== "kart") lights(k, A, b, false);
 }
 
 function rocketCommon(k: Kit, A: Layout, mat: THREE.Material, b: THREE.Group): void {
@@ -176,6 +180,35 @@ function rocketCommon(k: Kit, A: Layout, mat: THREE.Material, b: THREE.Group): v
   b.add(k.box(MATS.dark, [-L / 2 + 0.6, y0 + H / 2, W / 2 + 0.25], [0.7, 0.08, 0.5]));
   b.add(k.box(MATS.dark, [-L / 2 + 0.6, y0 + H / 2, -W / 2 - 0.25], [0.7, 0.08, 0.5]));
   b.add(k.cone(MATS.flame, [-L / 2 - 0.25, y0 + H / 2, 0], [0.3, 0.7, 0.3], [0, 0, Math.PI / 2]));
+}
+
+/** Everything of a kart is out in the open: floor, bumpers and engine. It has no springs, see kartDriver. */
+function kartFrame(k: Kit, A: Layout, mat: THREE.Material, b: THREE.Group): void {
+  const { L, W, y0, front, rear } = A;
+  b.add(k.box(MATS.dark, [0, y0 + 0.03, 0], [L - 0.3, 0.06, 0.62]));
+  // Nose, side boxes and the shield in front of the steering wheel.
+  b.add(k.box(mat, [front - 0.14, y0 + 0.08, 0], [0.28, 0.14, W + 0.06]));
+  b.add(k.box(mat, [0.5, y0 + 0.26, 0], [0.4, 0.06, 0.34], [0, 0, -0.75]));
+  for (const s of [-1, 1]) b.add(k.box(mat, [-0.02, y0 + 0.11, s * (W / 2 - 0.13)], [0.88, 0.2, 0.26]));
+  b.add(k.box(MATS.dark, [rear + 0.05, y0 + 0.14, 0], [0.1, 0.12, W]));
+  // Axles.
+  for (const s of [-1, 1]) b.add(k.cyl(MATS.chrome, [s * A.axle, A.wheel, 0], [0.035, W, 0.035], [Math.PI / 2, 0, 0]));
+  // Engine on the right.
+  b.add(k.box(MATS.dark, [-0.5, y0 + 0.32, 0.45], [0.36, 0.3, 0.26]));
+  b.add(k.cyl(MATS.dark, [0.17, y0 + 0.44, 0], [0.16, 0.035, 0.16], [0, 0, 0.95]));
+}
+
+/** Seat, driver and helmet: all of a kart that leans in the corners. */
+function kartDriver(k: Kit, { y0 }: Layout, mat: THREE.Material, b: THREE.Group): void {
+  b.add(k.box(SEAT, [-0.32, y0 + 0.12, 0], [0.5, 0.12, 0.46]));
+  b.add(k.box(SEAT, [-0.58, y0 + 0.36, 0], [0.09, 0.5, 0.46], [0, 0, 0.2]));
+  b.add(k.box(MATS.white, [-0.38, y0 + 0.42, 0], [0.28, 0.5, 0.4], [0, 0, 0.15]));
+  for (const s of [-1, 1]) {
+    b.add(k.box(MATS.white, [-0.08, y0 + 0.5, s * 0.21], [0.46, 0.1, 0.1], [0, 0, -0.25]));
+    b.add(k.box(MATS.white, [0.15, y0 + 0.17, s * 0.13], [0.7, 0.13, 0.14], [0, 0, 0.08]));
+  }
+  b.add(k.sphere(mat, [-0.42, y0 + 0.84, 0], [0.21, 0.22, 0.2]));
+  b.add(k.box(GLASS, [-0.26, y0 + 0.86, 0], [0.12, 0.1, 0.28]));
 }
 
 function lights(k: Kit, A: Layout, b: THREE.Group, framed: boolean): void {
@@ -201,7 +234,7 @@ function cockpit(k: Kit, b: THREE.Group, x: number, y: number, W: number, seats 
 }
 
 /** The detailed workshop body: chamfered panels, glass you can see through, trim. */
-function showroomBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.Group): void {
+function showroomBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.Group, frame: THREE.Group): void {
   const k = kit("showroom");
   const { L, W, H, y0, top } = A;
   const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0) => {
@@ -302,6 +335,23 @@ function showroomBody(shape: CarShape, A: Layout, mat: THREE.Material, b: THREE.
       for (let i = 0; i < 3; i++) b.add(k.cyl(MATS.white, [-1.2 + i * 0.6, y0 + H / 2, 0], [H * 0.64, 0.05, W / 2 + 0.01], [0, 0, Math.PI / 2]));
       break;
     }
+    case "kart": {
+      kartFrame(k, A, mat, frame);
+      kartDriver(k, A, mat, b);
+      b.add(k.box(MATS.accent, [-0.42, y0 + 1.05, 0], [0.2, 0.02, 0.06]));
+      // Steering column, race number, pedals, gloves, cooling fins and the frame around it all.
+      frame.add(k.cyl(MATS.chrome, [0.36, y0 + 0.26, 0], [0.02, 0.5, 0.02], [0, 0, 0.95]));
+      frame.add(k.box(MATS.white, [0.52, y0 + 0.29, 0], [0.24, 0.05, 0.22], [0, 0, -0.75]));
+      for (const s of [-1, 1]) {
+        frame.add(k.box(MATS.chrome, [0.72, y0 + 0.14, s * 0.14], [0.03, 0.16, 0.08], [0, 0, 0.3]));
+        frame.add(k.box(MATS.dark, [-0.38, y0 + 0.36, s * 0.25], [0.4, 0.05, 0.03]));
+        frame.add(k.cyl(MATS.chrome, [A.front - 0.24, y0 + 0.2, s * 0.36], [0.02, 0.3, 0.02], [0, 0, Math.PI / 2]));
+        frame.add(k.box(MATS.white, [-0.02, y0 + 0.215, s * (W / 2 - 0.13)], [0.6, 0.01, 0.1]));
+        frame.add(k.sphere(MATS.dark, [0.13, y0 + 0.46, s * 0.17], [0.06, 0.06, 0.06]));
+      }
+      for (let i = 0; i < 4; i++) frame.add(k.box(MATS.chrome, [-0.62 + i * 0.08, y0 + 0.49, 0.45], [0.02, 0.05, 0.24]));
+      break;
+    }
   }
 }
 
@@ -392,18 +442,18 @@ export function buildCarModel(shape: CarShape, color: number, tuning: CarTuning,
     return inner;
   };
   const inner = lifted(body);
-  // Mud flaps hang next to the wheels: they stay put when the body tips, or they would dip into the ground.
+  // Mud flaps hang next to the wheels: they stay put when the body tips, or they would dip into the ground. So does all of a kart but its driver.
   const chassis = lifted(group);
 
-  if (detail === "showroom") showroomBody(shape, A, bodyMat, inner);
-  else raceBody(shape, A, bodyMat, inner);
+  if (detail === "showroom") showroomBody(shape, A, bodyMat, inner, chassis);
+  else raceBody(shape, A, bodyMat, inner, chassis);
 
   const parts = new Map<string, THREE.Object3D>();
   const flames: THREE.Mesh[] = [];
   for (const p of look.parts) {
     if (p.showroom && detail !== "showroom") continue;
     const m = buildPart(p, detail, bodyMat);
-    (p.id.startsWith("flap") ? chassis : inner).add(m);
+    (p.id.startsWith("flap") || shape === "kart" ? chassis : inner).add(m);
     parts.set(p.id, m);
     if (p.flame) flames.push(m);
   }

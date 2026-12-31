@@ -101,6 +101,29 @@ it("Weihnachten: jeder fährt alles, danach gilt wieder nur das Eigene", async (
   expect(host2.lobby!.members[1]).toMatchObject({ carId: "flitzer", ready: false });
 });
 
+it("Schumi-Ring: alle fahren ihr Kart, danach steht wieder das gewählte Auto da", async () => {
+  const a = new Browser("Anna");
+  const [host] = await lobbyOf(a);
+  const [me, other] = host.lobby!.members.map((m) => m.id);
+  db.prepare("UPDATE cars SET tuning = ?, paint = 0x2d6cdf WHERE user_id = ? AND car = 'kart'").run(JSON.stringify({ ...NO_TUNING, engine: 2 }), other);
+  const cars = () => host.lobby!.members.map((m) => m.carId);
+  expect(cars()).toEqual(["flitzer", "flitzer"]);
+  host.say({ t: "track", trackId: "schumiring" });
+  await host.until(() => host.lobby!.trackId === "schumiring");
+  expect(host.lobby!.members).toMatchObject([{ id: me, carId: "kart", tuning: 0 }, { id: other, carId: "kart", tuning: 2, color: 0x2d6cdf }]);
+  // Picked now, but not for this track.
+  a.say({ t: "car", carId: "flitzer" });
+  // A grand prix that starts elsewhere and ends here.
+  host.say({ t: "cup", tracks: ["kinderzimmer", "kinderzimmer", "schumiring"] });
+  await host.until(() => host.lobby!.cup);
+  expect(cars()).toEqual(["flitzer", "flitzer"]);
+  host.say({ t: "track", trackId: "schumiring" });
+  await host.until(() => !host.lobby!.cup);
+  await go(host, a);
+  expect(a.race!.start.entrants.map((e) => e.carId)).toEqual(["kart", "kart"]);
+  expect(a.race!.start.entrants.find((e) => e.userId === other)).toMatchObject({ tuning: { engine: 2 }, color: 0x2d6cdf });
+});
+
 it("Monaco: der Host braucht die Strecke, Gäste nicht", async () => {
   const a = new Browser("Anna");
   const [host] = await lobbyOf(a);

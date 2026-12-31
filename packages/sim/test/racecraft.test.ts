@@ -3,6 +3,7 @@ import {
   buildTrack,
   CARS,
   carById,
+  carOn,
   createWorld,
   DT,
   headingAt,
@@ -113,7 +114,7 @@ describe("racecraft", () => {
         track,
         totalLaps: Math.min(3, raceLaps(def)),
         seed: 11,
-        racers: CARS.map((c, i) => ({ name: c.name, isPlayer: false, car: c, color: 0, aiSkill: 0.4 + i * 0.1 })),
+        racers: CARS.map((c, i) => ({ name: c.name, isPlayer: false, car: carById(carOn(def, c.id)), color: 0, aiSkill: 0.4 + i * 0.1 })),
       });
       let swaps = 0;
       let order = "";

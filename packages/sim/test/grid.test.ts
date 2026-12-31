@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxBoxContact, buildTrack, carBody, carHitbox, CARS, gridSlots, lateralOffset, nearestSample, NO_TUNING, projectOnPath, TRACKS } from "../src";
+import { boxBoxContact, buildTrack, carBody, carById, carHitbox, carOn, CARS, gridSlots, lateralOffset, nearestSample, NO_TUNING, projectOnPath, TRACKS } from "../src";
 
 const full = { ...NO_TUNING, engine: 5, gearbox: 5, tires: 5 };
 
@@ -25,7 +25,7 @@ describe("starting grid", () => {
     });
 
     it(`${def.name}: every slot is on the road and no two fully tuned cars overlap`, () => {
-      const bodies = slots.map((s, i) => carBody(s.x, s.y, s.heading, carHitbox(CARS[i].shape, full), 1));
+      const bodies = slots.map((s, i) => carBody(s.x, s.y, s.heading, carHitbox(carById(carOn(def, CARS[i].id)).shape, full), 1));
       slots.forEach((s) => {
         const i = nearestSample(t, s.x, s.y);
         expect(Math.abs(lateralOffset(t, i, s.x, s.y))).toBeLessThan(t.hw[i]);

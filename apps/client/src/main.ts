@@ -10,6 +10,7 @@ import { adoptOldSave, connect, getProfile, isOutdated, isSignedIn, setProfile, 
 import { getRecord, loadGhost } from "./records";
 import { finishRun, sendPending, startRun, type Run } from "./runs";
 import { dropOldRecords } from "./storage";
+import { carFor } from "./tracks";
 import { TvPage } from "./tv/tvPage";
 import { showAccount, showWelcome } from "./ui/account";
 import { button, dialog, notice } from "./ui/dialog";
@@ -38,6 +39,11 @@ let closeMenu: (() => void) | null = null;
 /** The single-player run on the track and how things stood before it. */
 let current: { run: Run; record: number | null; xp: number; sent: Promise<FinishedRun> | null; rival?: LeaderboardEntry } | null = null;
 
+/** What a new driver starts with, straight after typing in a name. The menu comes afterwards. */
+const FIRST_RACE: RaceSettings = { mode: "race", trackId: "schumiring", carId: "kart", difficulty: "normal" };
+/** The run on the track is that first race. */
+let firstRace = false;
+
 function menu(): void {
   openMenu();
 }
@@ -63,7 +69,10 @@ function showMenuOnly(place?: MenuPlace): void {
       if (!isSignedIn()) return void enter();
       goOnline(null);
     },
-    onDuel: ({ trackId, carId }) => startDuel({ trackId, carId, tuning: tuningOf(carId), seed: Date.now() & 0xffff, swapped: false }),
+    onDuel: ({ trackId, ...s }) => {
+      const carId = carFor(trackId, s.carId);
+      startDuel({ trackId, carId, tuning: tuningOf(carId), seed: Date.now() & 0xffff, swapped: false });
+    },
     onLeaderboard: (trackId, carId) =>
       showLeaderboard(ui, trackId, async (rival) => {
         // Against a ghost you drive the car picked in the menu.
@@ -122,11 +131,13 @@ announceBadges(ui);
 
 let starting = false;
 /** Starts a single-player run. False when the server says no. */
-async function start(s: RaceSettings, wanted?: LeaderboardEntry): Promise<boolean> {
+async function start(wish: RaceSettings, wanted?: LeaderboardEntry): Promise<boolean> {
+  const s = { ...wish, carId: carFor(wish.trackId, wish.carId) };
   // Your own ghost is the normal case: it changes when you beat it.
   const rival = wanted?.userId === getProfile().id && wanted.car === s.carId ? undefined : wanted;
   if (starting) return false;
   starting = true;
+  firstRace = false;
   try {
     const run = await startRun(s);
     const record = getRecord(s.trackId, s.carId);
@@ -224,6 +235,8 @@ game.onRaceEnd = () => {
   // A race nobody finished in time ends too.
   submit();
   if (game.isTimeTrial) showTimeTrial(() => undefined);
+  // Next up is the menu, that is where the big button leads.
+  else if (firstRace) showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), menu, () => void restart(), { again: "Zum Hauptmenü", menu: "Nochmal", unfinished: "noch unterwegs" }, () => openMenu({ step: "track", kind: "race" }));
   else showResults(ui, game.debugWorld!, game.currentRun!.run.playerId, earned(), () => void restart(), menu, undefined, () => openMenu({ step: "track", kind: "race" }));
 };
 
@@ -288,8 +301,17 @@ async function collect(): Promise<void> {
   await redeem();
 }
 
-/** Finds out who is playing: known browser, new guest, or offline with the last known state. */
-async function enter(): Promise<void> {
+/** Straight onto the track with a new driver; the menu only if that does not work. */
+async function welcomeRace(): Promise<void> {
+  // The race would cover the messages.
+  await collect();
+  saveSettings(FIRST_RACE);
+  if (await start(FIRST_RACE)) firstRace = true;
+  else showMenuOnly();
+}
+
+/** Finds out who is playing: known browser, new guest, or offline with the last known state. `isNew`: just typed in a name for the first time. */
+async function enter(isNew = false): Promise<void> {
   let known = true;
   try {
     known = await connect();
@@ -299,7 +321,7 @@ async function enter(): Promise<void> {
   if (!known) {
     closeMenu?.();
     closeMenu = null;
-    showWelcome(ui, () => void enter(), invitation !== null);
+    showWelcome(ui, (born) => void enter(born), invitation !== null);
     return;
   }
   if (isOutdated()) askReload();
@@ -310,6 +332,8 @@ async function enter(): Promise<void> {
     // The lobby would cover the message.
     await collect();
     goOnline(code);
+  } else if (isNew && isSignedIn()) {
+    await welcomeRace();
   } else {
     showMenuOnly();
     void collect();

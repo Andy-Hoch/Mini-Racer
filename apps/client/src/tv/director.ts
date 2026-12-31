@@ -154,7 +154,12 @@ export class Director {
     const next = Math.min(Infinity, ...driving.map((id) => this.form[id].eta));
     if (shot.kind === "finish") {
       // Everybody gets a moment on the line before the next one is due.
-      if (!over && next < FINISH_NEXT && (this.time - this.finishAt > 0.5 || next < 0.4)) shot.cars = this.closeBehind(driving);
+      if (!over && next < FINISH_NEXT) {
+        const due = this.closeBehind(driving);
+        if (this.time - this.finishAt > 0.5) shot.cars = due;
+        // A photo finish: whoever has just crossed the line stays in the picture.
+        else if (next < 0.4) shot.cars = [...new Set([...shot.cars, ...due])];
+      }
       if (this.time - this.finishAt < FINISH_HOLD || (!over && next < FINISH_NEXT)) return;
     }
     if (this.winner >= 0 && !this.winnerShown) {
@@ -165,7 +170,10 @@ export class Director {
     if (shot.kind === "photo" && !this.photoShown) return;
     const ideas = this.ideas(w, driving, next);
     if (over || !driving.length) {
-      if (photo && !this.photoShown) this.cut("photo", [this.winner]);
+      if (photo && !this.photoShown) {
+        // The last car home gets its time on air, too.
+        if ((shot.kind !== "duel" && shot.kind !== "solo") || shot.age >= MIN_SHOT) this.cut("photo", [this.winner]);
+      }
       else if (over) {
         this.finished = true;
         // Behind the results the winner goes on celebrating.

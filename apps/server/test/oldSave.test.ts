@@ -27,7 +27,7 @@ it("übernimmt Autos, Tuning und Lack, aber keine Münzen und EP", async () => {
   const { status, body } = await adopt({ ...SAVE, coins: 99999, xp: 99999 });
   expect(status).toBe(200);
   expect(body).toMatchObject({ coins: START_COINS, xp: 0, tuning: { flitzer: { engine: 5, tires: 2 }, muscle: { gearbox: 3 } }, paint: SAVE.paint });
-  expect(body.owned.sort()).toEqual(["flitzer", "muscle"]);
+  expect(body.owned.sort()).toEqual(["flitzer", "kart", "muscle"]);
   expect(body.maxTuning).toEqual(body.tuning);
   // Bought is bought: down and up again costs nothing, and races use it.
   expect((await p.call("POST", "/cars/flitzer/workshop", { tuning: { engine: 0 } })).status).toBe(200);
@@ -51,7 +51,7 @@ it("geht nur einmal pro Konto, ein leerer Stand zählt nicht", async () => {
   expect((await adopt()).status).toBe(200);
   const again = await adopt({ owned: CARS.map((c) => c.id) });
   expect(again.status).toBe(409);
-  expect((await p.call("GET", "/me")).body.profile.owned.sort()).toEqual(["flitzer", "muscle"]);
+  expect((await p.call("GET", "/me")).body.profile.owned.sort()).toEqual(["flitzer", "kart", "muscle"]);
   expect((await adopt(SAVE, new Player(app))).status).toBe(401);
 });
 

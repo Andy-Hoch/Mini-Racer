@@ -172,6 +172,18 @@ const SHOTS: Record<string, Shot> = {
       { car: "flitzer", t: 0.4165, off: 2.4, drift: 0.25 },
     ],
   },
+  // Karts wheel to wheel through the last corner.
+  schumiring: {
+    from: [44.6, 141.1, 0.85],
+    at: [54.2, 141.9, 1.1],
+    fov: 34,
+    roll: 0.05,
+    cars: [
+      { car: "kart", t: 0.9265, off: 1.4, drift: 0.45, color: 0xd8322a, tuning: 0 },
+      { car: "kart", t: 0.9235, off: -1.2, drift: 0.3, color: 0xf2b134, tuning: 0 },
+      { car: "kart", t: 0.919, off: 0.8, drift: 0.2, tuning: 0 },
+    ],
+  },
 };
 
 /** Takes all photos (or one) and hands them to `save`; without it they land in the downloads folder. */

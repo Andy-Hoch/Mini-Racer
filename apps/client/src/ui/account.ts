@@ -6,21 +6,21 @@ import { el } from "./format";
 
 const nameField = (value = "") => ({ label: "Dein Name", name: "name", value, maxLength: NAME_MAX, autocomplete: "nickname" });
 
-/** First visit: a name is enough to start. */
-export function showWelcome(root: HTMLElement, onDone: () => void, invited = false): void {
+/** First visit: a name is enough to start. `onDone`: whether a new driver was born, or somebody known signed in. */
+export function showWelcome(root: HTMLElement, onDone: (isNew: boolean) => void, invited = false): void {
   const d = dialog(root, "Willkommen!");
   d.panel.append(el("p", "tagline", invited ? "Du bist zu einem Rennen eingeladen. Wie sollen dich die anderen nennen?" : "Wie heißt du auf der Strecke?"));
   const f = form([nameField()], invited ? "Mitfahren" : "Losfahren", async (v) => {
     await joinAsGuest(v.name);
     d.close();
-    onDone();
+    onDone(true);
   });
   if (ACCOUNTS)
     f.append(
       button("Ich habe schon ein Konto", "", () =>
         showLogin(root, () => {
           d.close();
-          onDone();
+          onDone(false);
         }),
       ),
     );

@@ -1,6 +1,6 @@
 import { randomInt, randomUUID } from "node:crypto";
 import type { FinishedRun, StartedRun, StartRunRequest } from "@mini-racer/protocol";
-import { DIFFICULTY, TICK_RATE, trackKey, TRACKS, type RunSetup } from "@mini-racer/sim";
+import { carOn, DIFFICULTY, TICK_RATE, trackKey, TRACKS, type RunSetup } from "@mini-racer/sim";
 import type { Accounts } from "./accounts";
 import { checkBadges } from "./badges";
 import { VERSION } from "./config";
@@ -41,6 +41,7 @@ export class Runs {
     if (!def || (req.mode !== "race" && req.mode !== "timeTrial") || !Object.hasOwn(DIFFICULTY, req.difficulty)) throw new AppError("invalid", "Dieses Rennen gibt es nicht.");
     const car = this.garage.drivable(userId, String(req.carId));
     if (!car) throw new AppError("invalid", "Dieses Auto gehört dir nicht.");
+    if (carOn(def, req.carId) !== req.carId) throw new AppError("invalid", "Dieses Auto ist auf dieser Strecke nicht erlaubt.");
     if (!this.accounts.trackOpen(userId, def.id)) throw new AppError("invalid", "Diese Strecke ist noch gesperrt.");
     const setup: RunSetup = {
       mode: req.mode,
@@ -50,6 +51,8 @@ export class Runs {
       seed: randomInt(1, 2 ** 31),
       tuning: car.tuning,
       color: car.paint,
+      // Finishing brings EP, so this holds until the first race is done, however often it is started.
+      ...(req.mode === "race" && req.difficulty === "normal" && this.accounts.profile(userId).xp === 0 && { stockRivals: true }),
     };
     const id = randomUUID();
     tx(this.db, () => {

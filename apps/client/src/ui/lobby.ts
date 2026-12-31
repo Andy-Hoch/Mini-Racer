@@ -2,6 +2,7 @@ import { CODE_LENGTH, LOBBY_SIZE, type ClientMessage, type LobbyState, type Publ
 import { CARS, carById, CUP_MAX_RACES, CUP_MIN_RACES, drawTracks, MAX_TUNING_LEVEL, TRACKS, TUNING_PARTS } from "@mini-racer/sim";
 import { api } from "../net/api";
 import { canDrive, getProfile, owns, trackUnlocked } from "../profile";
+import { KARTS_ONLY, nextTrack, oneCar } from "../tracks";
 import { CupPanel, cupTracks, FINAL_NOTE, FUEL_STOP, hasFuelStop } from "./cup";
 import { button, dialog, form, type Dialog } from "./dialog";
 import { el, esc, hex } from "./format";
@@ -107,8 +108,9 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
       select.append(o);
     }
     select.onchange = () => onPick(select.value);
-    box.append(el("span", "field-label", label), select);
-    return { box, select };
+    const caption = el("span", "field-label", label);
+    box.append(caption, select);
+    return { box, select, label: caption };
   };
   const car = picker("Dein Auto", CARS.filter((c) => canDrive(c.id)).map((c) => [c.id, owns(c.id) ? c.name : `🎁 ${c.name}`, false]), (carId) => send({ t: "car", carId }));
   const trackOptions = TRACKS.map((t): [string, string, boolean] => [t.id, trackUnlocked(t.id) ? t.name : `🔒 ${t.name}`, !trackUnlocked(t.id)]);
@@ -238,6 +240,10 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
       }),
     );
     car.select.value = me.carId;
+    // The server puts everybody into a kart there and remembers what they had picked.
+    const karts = oneCar(nextTrack(lobby));
+    car.select.disabled = karts;
+    car.label.textContent = karts ? `Dein Auto · ${KARTS_ONLY}` : "Dein Auto";
     // The host's track may still be locked for you; you may drive along anyway.
     track.select.value = lobby.trackId;
     track.select.disabled = !host;
@@ -259,7 +265,7 @@ export function showLobby(root: HTMLElement, first: LobbyState, send: (m: Client
       go.disabled = false;
       const all = [...waiting, ...(me.ready ? [] : [me])];
       hint.textContent = !me.ready
-        ? "Such dir ein Auto für die nächste Strecke aus. Sind alle bereit, geht es früher los."
+        ? `${karts ? "Auf der nächsten Strecke fahren alle Kart." : "Such dir ein Auto für die nächste Strecke aus."} Sind alle bereit, geht es früher los.`
         : all.length
           ? `Es fehlt noch: ${all.map((m) => m.name).join(", ")}`
           : "Alle bereit!";

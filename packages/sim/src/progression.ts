@@ -8,16 +8,18 @@ import { RACE_LAPS } from "./economy";
  */
 
 /**
- * Total EP needed to unlock each track. The gaps grow about ×2 per track:
+ * Total EP needed to unlock each track. The gaps grow about ×1.5 per track:
  * the last one takes roughly 80 average races (see `npm run balance`).
  */
 export const TRACK_UNLOCK_XP: Record<string, number> = {
   kinderzimmer: 0,
-  kueche: 200,
-  schreibtisch: 500,
-  bad: 1100,
-  weihnachten: 2100,
-  waldpark: 4000,
+  kueche: 120,
+  schreibtisch: 300,
+  bad: 570,
+  weihnachten: 980,
+  sandkasten: 1600,
+  waldpark: 2540,
+  bauernhof: 4000,
   monaco: 4000,
   beachcity: 4000,
   eifelgp: 4000,
@@ -102,7 +104,9 @@ export const DRIVER_TITLES = [
   "Radiergummi-Rowdy",
   "Quietscheenten-Kapitän",
   "Lametta-Legende",
-  "Waldpark-Champion",
+  "Sandburg-Baumeister",
+  "Waldpark-Ranger",
+  "Bauernhof-Champion",
 ] as const;
 
 /** The driver's title for this many EP. */

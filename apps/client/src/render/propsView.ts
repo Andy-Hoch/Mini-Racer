@@ -4,7 +4,7 @@ import { isScatterDecor } from "./decorLayout";
 import { inClearing } from "./themeDecor";
 import { lerp, lerpAngle, mulberry32, PROP_DYNAMICS, PROP_ROOFS, PROP_SHAPES, propExtent, type DynProp, type PlacedProp, type PropKind, type Track } from "@mini-racer/sim";
 
-type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus" | "ring";
+type GeoKey = "cyl" | "hex" | "cone" | "ico" | "ball" | "dodeca" | "box" | "torus" | "ring" | "pail" | "taper" | "star" | "gable";
 type MatKey = "matte" | "shiny" | "metal" | "glow";
 type V3 = [number, number, number];
 
@@ -36,7 +36,27 @@ const GEOS: Record<GeoKey, THREE.BufferGeometry> = {
   box: new THREE.BoxGeometry(1, 1, 1),
   torus: new THREE.TorusGeometry(1, 0.3, 6, 14),
   ring: new THREE.TorusGeometry(1, 0.12, 6, 28),
+  /** Wider at the top; upside down it is a sandcastle tower. */
+  pail: new THREE.CylinderGeometry(1, 0.78, 1, 16),
+  /** A limb: much thinner at the bottom. */
+  taper: new THREE.CylinderGeometry(1, 0.6, 1, 14),
+  star: starGeometry(),
+  /** A triangle across z, as long as one unit of x: the end of a pitched roof. */
+  gable: new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-1, 0), new THREE.Vector2(1, 0), new THREE.Vector2(0, 1)]), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(Math.PI / 2),
 };
+
+/** A five-pointed star lying flat, radius and height 1. */
+function starGeometry(): THREE.BufferGeometry {
+  const s = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    const r = i % 2 ? 0.55 : 1;
+    if (i) s.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    else s.moveTo(r, 0);
+  }
+  s.closePath();
+  return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateX(-Math.PI / 2);
+}
 
 function material(key: MatKey, color: number): THREE.Material {
   switch (key) {
@@ -62,11 +82,28 @@ const PALETTES: Partial<Record<PropKind, number[]>> = {
   ornament: [0xc0392b, 0xd4af37, 0x2d6cdf, 0xc8c8d0, 0x27ae60],
   books: [0xc0392b, 0x2d6cdf, 0x27ae60, 0xf2b134, 0x8e44ad, 0x34495e],
   present: [0xc0392b, 0x27ae60, 0x2d6cdf, 0xf2b134, 0xf4f1ea, 0x8e44ad],
+  bucket: [0xe8452c, 0x2d6cdf, 0xf2b134, 0x3f9b4b],
+  shovel: [0xe8452c, 0x2d6cdf, 0xf2b134],
+  sandMould: [0xe8452c, 0x2fb3c0, 0xf2b134, 0x9b59d0, 0xf28fa6, 0x3f9b4b],
+  wateringCan: [0x3f9b4b],
+  hen: [0xfaf6ec, 0xfaf6ec, 0xb5693a, 0x4a3a32],
+  pumpkin: [0xe8822a, 0xdd7420, 0xf0963a],
+  tractor: [0x3f8f3a],
 };
 
 const WOOD = 0xc99a62;
 const DARK = 0x2a2a2e;
 const GOLD = 0xd4af37;
+const SAND = 0xe0bd78;
+const SAND_DARK = 0xc99f5c;
+
+/** Position, size and turn of a limb from joint `a` down to joint `b`, `r` thick at the top. */
+function limb(a: V3, b: V3, r: number): { pos: V3; scale: V3; rot: V3 } {
+  const up = new THREE.Vector3(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const len = up.length();
+  const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up.normalize()));
+  return { pos: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], scale: [r, len, r], rot: [e.x, e.y, e.z] };
+}
 
 function partsFor(kind: PropKind): Part[] {
   const P = (geo: GeoKey, color: Part["color"], pos: V3, scale: V3, extra: Partial<Part> = {}): Part => ({
@@ -409,6 +446,246 @@ function partsFor(kind: PropKind): Part[] {
         P("cyl", DARK, [0, 9, 0], [1.15, 2.6, 1.15], { canopy: true }),
         P("box", GOLD, [1.2, 4.8, 0], [0.2, 2.4, 1.6], { mat: "metal", canopy: true }),
         P("box", 0xffffff, [1.05, 6.6, 0], [0.4, 0.5, 1.4], { canopy: true }),
+      ];
+
+    case "bucket":
+      return [
+        P("pail", "accent", [0, 1.45, 0], [1.6, 2.9, 1.6], { mat: "shiny" }),
+        P("torus", "accent", [0, 2.85, 0], [1.56, 1.56, 0.5], { rot: [HALF_PI, 0, 0], mat: "shiny" }),
+        P("cyl", SAND, [0, 2.78, 0], [1.42, 0.3, 1.42]),
+        P("ball", SAND, [0.2, 2.8, 0.1], [1.15, 0.55, 1.15]),
+        // The handle has folded down to one side.
+        P("ring", 0xf4f1ea, [0, 2.95, 0.55], [1.62, 1.62, 0.9], { rot: [1.15, 0, 0], mat: "shiny" }),
+        P("star", 0xf4f1ea, [1.42, 1.6, 0], [0.55, 0.12, 0.55], { rot: [0, 0, -1.43], mat: "shiny" }),
+      ];
+    case "shovel":
+      return [
+        P("cyl", "accent", [-2.4, 0.75, 0], [0.42, 6.4, 0.42], { rot: [0, 0, HALF_PI - 0.05], mat: "shiny" }),
+        P("torus", "accent", [-6.1, 0.9, 0], [1, 1, 0.9], { rot: [HALF_PI, 0, 0], mat: "shiny" }),
+        P("box", "accent", [2.7, 0.62, 0], [3.6, 0.3, 3], { rot: [0, 0, -0.06], mat: "shiny" }),
+        P("box", "accent", [2.5, 0.95, 1.5], [3.4, 0.7, 0.25], { rot: [0, 0, -0.06], mat: "shiny" }),
+        P("box", "accent", [2.5, 0.95, -1.5], [3.4, 0.7, 0.25], { rot: [0, 0, -0.06], mat: "shiny" }),
+        P("cyl", "accent", [4.5, 0.52, 0], [1.5, 0.3, 1.5], { mat: "shiny" }),
+        P("ball", SAND, [3.4, 0.8, 0.2], [2, 0.9, 1.25]),
+        P("ball", SAND, [5.6, 0.1, -0.4], [1.6, 0.6, 1.9]),
+      ];
+    case "sandMould":
+      return [
+        P("star", "accent", [0, 0.45, 0], [1.35, 0.9, 1.35], { mat: "shiny" }),
+        P("star", "accent", [0, 0.95, 0], [0.95, 0.35, 0.95], { mat: "shiny" }),
+        P("ball", 0xf4f1ea, [0, 1.15, 0], [0.34, 0.2, 0.34], { mat: "shiny" }),
+      ];
+    case "sandTower": {
+      const parts = [
+        P("ball", SAND_DARK, [0, 0.1, 0], [2.7, 0.8, 2.7]),
+        P("pail", SAND, [0, 1.7, 0], [1.85, 3.2, 1.85], { rot: [Math.PI, 0.3, 0] }),
+        // One side has slid down.
+        P("ball", SAND, [1.5, 0.5, 1.2], [1.1, 0.8, 1.2]),
+        P("ball", SAND_DARK, [2.3, 0.2, 0.3], [0.7, 0.5, 0.7]),
+        P("cyl", 0xc99a62, [0.1, 4.2, 0], [0.09, 2.4, 0.09]),
+        P("box", 0xe8452c, [0.65, 5, 0], [1.1, 0.75, 0.06]),
+      ];
+      for (let i = 0; i < 5; i++) parts.push(P("box", SAND, [Math.cos(i * 1.05) * 1.1, 3.5, Math.sin(i * 1.05) * 1.1], [0.6, 0.6, 0.6], { rot: [0, -i * 1.05, 0] }));
+      return parts;
+    }
+    case "wateringCan": {
+      const tin = { mat: "metal" as const };
+      return [
+        P("cyl", "accent", [-0.6, 2, 0], [2.4, 4, 2.4], tin),
+        P("torus", "accent", [-0.6, 4, 0], [2.35, 2.35, 0.6], { ...tin, rot: [HALF_PI, 0, 0] }),
+        P("cyl", 0x2f5a78, [-0.6, 3.85, 0], [2.1, 0.1, 2.1], { mat: "shiny" }),
+        P("cyl", "accent", [3.1, 2.6, 0], [0.42, 4.6, 0.42], { ...tin, rot: [0, 0, -0.85] }),
+        P("cyl", 0xd9a441, [5, 4.3, 0], [1.15, 0.5, 1.15], { ...tin, rot: [0, 0, -0.85] }),
+        P("ring", "accent", [-2.9, 2.6, 0], [1.5, 1.7, 2], tin),
+      ];
+    }
+    case "sandGate": {
+      const parts: Part[] = [];
+      for (const z of [6, -6]) {
+        for (const x of [5, -5]) {
+          parts.push(P("ball", SAND_DARK, [x, 0, z], [2.5, 0.7, 2.5]));
+          parts.push(P("pail", SAND, [x, 4, z], [2, 8, 2], { rot: [Math.PI, 0, 0] }));
+          for (let i = 0; i < 6; i++) parts.push(P("box", SAND, [x + Math.cos(i * 1.05) * 1.25, 8.35, z + Math.sin(i * 1.05) * 1.25], [0.7, 0.8, 0.6], { rot: [0, -i * 1.05, 0] }));
+          parts.push(P("box", 0x8a6636, [x + Math.sign(x) * 1.72, 5.4, z], [0.12, 1.3, 0.55]));
+        }
+        // The walls beside the passage, decorated with shells.
+        parts.push(P("box", SAND, [0, 2.9, z], [8, 5.8, 1.7]));
+        for (const x of [-2.4, -0.2, 2]) parts.push(P("ball", x < -1 ? 0xf6cdb8 : 0xfdf6e8, [x, 3.4, z + Math.sign(z) * 0.9], [0.55, 0.5, 0.2]));
+      }
+      // The deck over it: this is what gives way.
+      parts.push(P("box", SAND, [0, 6.3, 0], [9.2, 1.2, 10.6], { roof: true }));
+      for (const x of [4.3, -4.3]) for (const z of [-3.2, -1.1, 1.1, 3.2]) parts.push(P("box", SAND, [x, 7.3, z], [0.8, 0.9, 1], { roof: true }));
+      parts.push(P("cyl", 0xc99a62, [0, 9.4, 0], [0.12, 5.2, 0.12], { roof: true }));
+      parts.push(P("box", 0x2d6cdf, [1.15, 11.2, 0], [2.2, 1.4, 0.08], { roof: true }));
+      return parts;
+    }
+
+    case "cow": {
+      const white = 0xfaf7f0;
+      const black = 0x2b2828;
+      const pink = 0xf0a9a6;
+      const R = { roof: true };
+      const parts = [
+        P("ball", white, [0, 11.6, 0], [13.2, 5.6, 7], R),
+        P("ball", white, [8.6, 12, 0], [5.4, 5.3, 6.6], R),
+        P("ball", white, [-8.6, 12, 0], [5.4, 5.3, 6.6], R),
+        // Her patches.
+        P("ball", black, [2.6, 12.6, 2.1], [5.2, 4.85, 5.2], R),
+        P("ball", black, [-6.4, 12.5, -2], [4.6, 4.95, 4.9], R),
+        P("ball", black, [-10.4, 12.3, 2.1], [3.9, 4.3, 4.4], R),
+        P("ball", black, [9, 12.6, -2.4], [3.9, 4.85, 4.4], R),
+        // The udder, high enough for a truck.
+        P("ball", pink, [-5.6, 6.4, 0], [3, 1.5, 2.5], R),
+        ...[[-6.6, 1], [-6.6, -1], [-4.6, 1], [-4.6, -1]].map(([x, z]) => P("cyl", 0xe58f8c, [x, 5, z], [0.32, 1, 0.32], R)),
+        // Neck and head: she has turned round to see who is tickling her.
+        P("ball", white, [14.2, 13.6, 1.6], [4, 3.6, 3.2], { ...R, rot: [0, -0.5, 0.35] }),
+        P("ball", black, [17.2, 15.4, 4.2], [2.9, 2.6, 2.5], { ...R, rot: [0, -0.7, 0] }),
+        P("ball", white, [18, 15.2, 5], [2.4, 2.1, 1.6], { ...R, rot: [0, -0.7, 0] }),
+        P("ball", pink, [18.9, 14.2, 6.4], [1.8, 1.45, 1.6], { ...R, rot: [0, -0.7, 0] }),
+        ...[-0.55, 0.55].map((o) => P("ball", 0x8a4a4a, [19.9 + o * 0.6, 14.5, 7.4 - o * 0.7], [0.28, 0.28, 0.28], R)),
+        // Eyes, ears, horns.
+        ...[[19.2, 4.2], [17, 6.4]].flatMap(([x, z]) => [
+          P("ball", 0xffffff, [x, 16.4, z], [0.75, 0.85, 0.75], R),
+          P("ball", 0x1e1f24, [x + 0.35, 16.45, z + 0.35], [0.5, 0.58, 0.5], R),
+        ]),
+        P("ball", black, [18.6, 17, 1.2], [1.1, 0.6, 1.9], { ...R, rot: [0, -0.5, 0] }),
+        P("ball", black, [14.6, 17, 5.6], [1.9, 0.6, 1.1], { ...R, rot: [0, -0.9, 0] }),
+        P("cone", 0xe8dcc0, [17.9, 18.4, 2.8], [0.55, 2.2, 0.55], { ...R, rot: [0.3, 0, -0.2] }),
+        P("cone", 0xe8dcc0, [15.9, 18.4, 4.8], [0.55, 2.2, 0.55], { ...R, rot: [0.5, 0, 0.2] }),
+        // Her bell.
+        P("torus", 0xb5382c, [14.6, 13.2, 2], [3.5, 3.5, 1.4], { ...R, rot: [0.2, 1.1, 0] }),
+        P("pail", 0xf0bd3c, [14, 9.2, 2.5], [1.1, 1.6, 1.1], { ...R, mat: "shiny", rot: [Math.PI, 0, 0] }),
+        // The tail swishes to one side.
+        P("cyl", white, [-14.4, 10.6, -0.8], [0.4, 7, 0.4], { ...R, rot: [0.15, 0, -0.18] }),
+        P("ball", black, [-15.1, 6.8, -1.4], [0.9, 1.7, 0.9], R),
+      ];
+      const bone = (geo: GeoKey, color: number, a: V3, b: V3, r: number, extra: Partial<Part> = {}) => {
+        const l = limb(a, b, r);
+        parts.push(P(geo, color, l.pos, l.scale, { ...extra, rot: l.rot }));
+      };
+      for (const s of [1, -1]) {
+        // Front legs: shoulder, forearm, knee, and a slim shin straight down.
+        parts.push(P("ball", s > 0 ? white : black, [8.9, 11, s * 4.3], [3.1, 4.4, 2.4], { ...R, rot: [0, 0, -0.15] }));
+        bone("taper", s > 0 ? white : black, [8.7, 11.4, s * 4.5], [9.5, 5.3, s * 5.9], 2.05, R);
+        parts.push(P("ball", white, [9.58, 5.35, s * 5.92], [1.2, 1.5, 1.14]));
+        bone("pail", white, [9.55, 5.2, s * 5.95], [9.35, 1.9, s * 6], 0.96);
+        // Hind legs: a heavy haunch, the hock bent backwards, the shin slanting forward again.
+        parts.push(P("ball", s > 0 ? black : white, [-8.9, 10.9, s * 4.1], [3.9, 5, 2.8], { ...R, rot: [0, 0, 0.2] }));
+        bone("taper", s > 0 ? black : white, [-7.9, 11.2, s * 4.2], [-10.8, 5.5, s * 5.8], 2.5, R);
+        parts.push(P("ball", white, [-10.75, 5.55, s * 5.82], [1.28, 1.6, 1.08]));
+        parts.push(P("ball", white, [-11.5, 6.2, s * 5.8], [0.55, 1.15, 0.55], { rot: [0, 0, 0.35] }));
+        bone("pail", white, [-10.75, 5.4, s * 5.85], [-9.85, 1.9, s * 6], 1);
+        for (const x of [9.35, -9.85]) {
+          // Fetlock, pastern, the two dewclaws behind, and a cloven hoof.
+          parts.push(P("ball", white, [x, 1.95, s * 6], [0.92, 0.95, 0.9]));
+          bone("cyl", white, [x, 1.9, s * 6], [x + 0.4, 1, s * 6], 0.8);
+          for (const o of [0.52, -0.52]) {
+            parts.push(P("ball", black, [x - 0.85, 1.5, s * 6 + o * 0.75], [0.24, 0.34, 0.22]));
+            parts.push(P("pail", black, [x + 0.42, 0.55, s * 6 + o], [0.98, 1.1, 0.5], { rot: [Math.PI, o * 0.16, 0] }));
+            parts.push(P("ball", black, [x + 1.1, 0.34, s * 6 + o * 0.9], [0.66, 0.34, 0.42]));
+          }
+        }
+      }
+      return parts;
+    }
+    case "barn": {
+      const red = 0xc4402f;
+      const dark = 0x9c3226;
+      const trim = 0xf7f2e6;
+      const slate = 0x59606a;
+      const parts: Part[] = [];
+      for (const z of [9, -9]) {
+        parts.push(P("box", red, [0, 3.6, z], [22, 7.2, 0.5]));
+        for (let x = -10; x <= 10; x += 2.5) parts.push(P("box", dark, [x, 3.6, z * 1.032], [0.14, 7.2, 0.1]));
+        parts.push(P("box", trim, [0, 7, z * 1.035], [22.4, 0.4, 0.2]));
+        for (const x of [-6, 0, 6]) {
+          parts.push(P("box", 0xfff2b0, [x, 4.4, z * 1.03], [2.2, 2, 0.1], { mat: "glow" }));
+          for (const y of [3.3, 5.5]) parts.push(P("box", trim, [x, y, z * 1.04], [2.7, 0.3, 0.14]));
+          for (const o of [-1.2, 0, 1.2]) parts.push(P("box", trim, [x + o, 4.4, z * 1.04], [0.24, 2.4, 0.14]));
+        }
+      }
+      for (const x of [11, -11]) {
+        const out = Math.sign(x);
+        for (const z of [9, -9]) {
+          parts.push(P("box", trim, [x, 3.6, z], [1, 7.2, 1]));
+          parts.push(P("box", red, [x, 3.6, z * 0.915], [0.5, 7.2, 1.1]));
+          // The doors are wide open, with the white cross every barn has.
+          parts.push(P("box", dark, [x + out * 2.6, 3, z * 1.01], [4.2, 5.8, 0.3]));
+          for (const a of [0.94, -0.94]) parts.push(P("box", trim, [x + out * 2.6, 3, z * 1.035], [6.6, 0.35, 0.12], { rot: [0, 0, a] }));
+          for (const y of [0.3, 5.8]) parts.push(P("box", trim, [x + out * 2.6, y, z * 1.035], [4.2, 0.35, 0.14]));
+        }
+        // Above the door: the lintel, the gable, the hatch of the hayloft.
+        parts.push(P("box", red, [x, 7.1, 0], [0.5, 1.6, 17], { roof: true }));
+        parts.push(P("gable", red, [x, 7.8, 0], [0.5, 6.4, 9], { roof: true }));
+        parts.push(P("box", trim, [x + out * 0.3, 6.4, 0], [0.2, 0.4, 16.4], { roof: true }));
+        parts.push(P("box", DARK, [x + out * 0.3, 9.9, 0], [0.16, 2.2, 2.2], { roof: true }));
+        parts.push(P("box", 0xe0b84c, [x + out * 0.42, 9.3, 0], [0.2, 1, 2], { roof: true }));
+        parts.push(P("box", trim, [x + out * 0.4, 11.2, 0], [0.2, 0.35, 2.7], { roof: true }));
+      }
+      // Two slopes of slate and a weathercock.
+      for (const s of [1, -1]) parts.push(P("box", slate, [0, 10.9, s * 5], [25.5, 0.6, 12.4], { rot: [s * 0.62, 0, 0], roof: true }));
+      parts.push(P("box", 0x454b54, [0, 14.45, 0], [25.7, 0.5, 1], { roof: true }));
+      parts.push(P("cyl", DARK, [8, 15.8, 0], [0.12, 2.6, 0.12], { roof: true }));
+      parts.push(P("ball", GOLD, [8, 17.3, 0], [0.9, 0.7, 0.2], { roof: true, mat: "metal" }));
+      parts.push(P("cone", GOLD, [7, 17.8, 0], [0.5, 1, 0.2], { roof: true, mat: "metal", rot: [0, 0, 0.7] }));
+      parts.push(P("ball", GOLD, [8.8, 17.9, 0], [0.4, 0.45, 0.2], { roof: true, mat: "metal" }));
+      return parts;
+    }
+    case "hen":
+      return [
+        P("ball", "accent", [0, 1.55, 0], [1.4, 1.15, 1.05]),
+        P("cone", "accent", [-1.35, 2.2, 0], [0.8, 1.5, 0.6], { rot: [0, 0, 0.75] }),
+        P("ball", "accent", [0.95, 2.4, 0], [0.6, 0.95, 0.55]),
+        P("ball", "accent", [1.15, 3.1, 0], [0.55, 0.55, 0.5]),
+        ...[0.85, 1.15, 1.45].map((x, i) => P("ball", 0xd8322a, [x, 3.68 - Math.abs(i - 1) * 0.1, 0], [0.22, 0.3, 0.14])),
+        P("ball", 0xd8322a, [1.55, 2.65, 0], [0.18, 0.32, 0.16]),
+        P("cone", 0xf2a62e, [1.85, 3.05, 0], [0.2, 0.6, 0.2], { rot: [0, 0, -HALF_PI] }),
+        ...[0.4, -0.4].map((z) => P("ball", 0x1e1f24, [1.4, 3.25, z], [0.11, 0.13, 0.11])),
+        ...[1, -1].map((s) => P("ball", "accent", [-0.1, 1.65, s * 0.95], [0.85, 0.6, 0.25], { rot: [0, 0, 0.25] })),
+        ...[0.45, -0.45].flatMap((z) => [P("cyl", 0xf2a62e, [0.1, 0.3, z], [0.1, 0.7, 0.1]), P("box", 0xf2a62e, [0.3, 0.06, z], [0.7, 0.1, 0.45])]),
+      ];
+    case "hayBale":
+      return [
+        P("cyl", 0xdcb552, [0, 1.3, 0], [1.3, 3, 1.3], { rot: [0, 0, HALF_PI] }),
+        ...[1.52, -1.52].flatMap((x) => [
+          P("cyl", 0xe9cb76, [x, 1.3, 0], [1.1, 0.06, 1.1], { rot: [0, 0, HALF_PI] }),
+          P("cyl", 0xc79c3c, [x * 1.02, 1.3, 0], [0.72, 0.06, 0.72], { rot: [0, 0, HALF_PI] }),
+          P("cyl", 0xe9cb76, [x * 1.04, 1.3, 0], [0.36, 0.06, 0.36], { rot: [0, 0, HALF_PI] }),
+        ]),
+        ...[0.8, -0.8].map((x) => P("cyl", 0xb58a32, [x, 1.3, 0], [1.33, 0.12, 1.33], { rot: [0, 0, HALF_PI] })),
+      ];
+    case "milkCan":
+      return [
+        P("cyl", 0xc9d0d6, [0, 0.95, 0], [0.85, 1.9, 0.85], { mat: "metal" }),
+        P("cone", 0xc9d0d6, [0, 2.3, 0], [0.85, 1.1, 0.85], { mat: "metal" }),
+        P("cyl", 0xc9d0d6, [0, 2.45, 0], [0.45, 0.7, 0.45], { mat: "metal" }),
+        P("cyl", 0xe3e8ec, [0, 2.85, 0], [0.62, 0.22, 0.62], { mat: "metal" }),
+        P("cyl", 0x2d6cdf, [0, 1.1, 0], [0.87, 0.3, 0.87], { mat: "shiny" }),
+        ...[0.95, -0.95].map((z) => P("torus", 0xaab2ba, [0, 1.75, z], [0.3, 0.4, 0.3], { mat: "metal", rot: [0, HALF_PI, 0] })),
+      ];
+    case "tractor":
+      return [
+        P("box", "accent", [1.7, 2.5, 0], [4.2, 1.7, 1.9], { mat: "shiny" }),
+        P("box", 0x26262b, [3.85, 2.4, 0], [0.16, 1.3, 1.5]),
+        ...[0.55, -0.55].map((z) => P("ball", 0xfff2b0, [3.9, 2.9, z], [0.2, 0.28, 0.28], { mat: "glow" })),
+        P("box", 0x34383f, [0.2, 1.5, 0], [6.4, 0.6, 1.2]),
+        P("box", "accent", [-1.7, 2.4, 0], [2.6, 1.3, 2.3], { mat: "shiny" }),
+        P("box", 0xbfe0ee, [-1.5, 4.1, 0], [2.3, 2.1, 2.1], { mat: "shiny" }),
+        P("box", "accent", [-1.5, 5.3, 0], [2.9, 0.35, 2.7], { mat: "shiny" }),
+        P("cyl", 0x3a4048, [2.4, 4.2, 0.55], [0.16, 2, 0.16]),
+        ...[1, -1].flatMap((s) => [
+          P("cyl", 0x26262b, [-1.8, 2, s * 1.9], [2, 1, 2], { rot: [HALF_PI, 0, 0] }),
+          P("cyl", 0xf2c230, [-1.8, 2, s * 2.2], [1.1, 0.5, 1.1], { rot: [HALF_PI, 0, 0] }),
+          P("cyl", 0x26262b, [2.9, 1.2, s * 1.5], [1.2, 0.7, 1.2], { rot: [HALF_PI, 0, 0] }),
+          P("cyl", 0xf2c230, [2.9, 1.2, s * 1.7], [0.65, 0.4, 0.65], { rot: [HALF_PI, 0, 0] }),
+        ]),
+      ];
+    case "pumpkin":
+      return [
+        P("ball", "accent", [0, 1, 0], [1.1, 1, 1.1]),
+        ...[0, 1, 2, 3, 4, 5].map((i) => P("ball", "accent", [Math.cos(i * 1.047) * 0.55, 1, Math.sin(i * 1.047) * 0.55], [0.68, 0.96, 0.68])),
+        P("cyl", 0x5d7a34, [0.05, 2.1, 0], [0.17, 0.6, 0.17], { rot: [0, 0, -0.25] }),
+        P("ball", 0x5a8f3a, [0.5, 1.95, 0.35], [0.6, 0.1, 0.45]),
       ];
 
     case "bridge": {

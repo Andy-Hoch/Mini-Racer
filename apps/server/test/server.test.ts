@@ -279,14 +279,14 @@ describe("Premium-Strecke", () => {
     expect((await drive("kart", "kinderzimmer")).status).toBe(200);
   });
 
-  it.each(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: allein ist die Boxengasse zu, und die Runde zählt", async (trackId) => {
+  it.each(["bauernhof", "monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"])("%s: allein ist die Boxengasse zu, und die Runde zählt", async (trackId) => {
     const { id: user } = await p.join();
     db.prepare("INSERT INTO tracks (user_id, track) VALUES (?, ?)").run(user, trackId);
     const { id, setup } = (await p.call("POST", "/runs", { ...RACE, mode: "timeTrial", trackId })).body;
     const run = new SoloRun(setup, getTrack(trackId));
     const bot = botDriver();
     const log = new CommandLog();
-    const pit = run.world.track.shortcuts[0];
+    const pit = run.world.track.shortcuts.find((s) => s.def.pit)!;
     while (run.player.lapTimes.length < 1 && log.length < 60 * 150) {
       const { state: s, lap, nearest } = run.player;
       let c = bot(run.world, run.playerId);
@@ -300,7 +300,7 @@ describe("Premium-Strecke", () => {
       }
       log.push(c);
       run.step(c);
-      expect(run.player.shortcut).toBe(-1);
+      expect(run.player.shortcut).not.toBe(pit.index);
     }
     expect(run.player.fuel).toBe(1);
     pass((log.length / 60) * 1000);

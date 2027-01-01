@@ -42,6 +42,8 @@ const COAT_COLOURS: Record<ZoneLook, [number, number]> = {
   coffee: [0x4a2a12, 0.9],
   soap: [0xd8ecff, 0.9],
   water: [0x1d3040, 0.55],
+  mud: [0x4a3018, 1],
+  sand: [0xf0d9a4, 0.9],
 };
 
 interface Stamp {

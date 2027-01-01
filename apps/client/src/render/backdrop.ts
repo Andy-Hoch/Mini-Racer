@@ -431,6 +431,149 @@ const LOOKS: Record<Lighting, Look> = {
       }
     },
   },
+  // A garden seen from far down: a picket fence as high as a house, the house itself, a swing.
+  sandpit: {
+    haze: "#d5e6c0",
+    reach: [80, 230],
+    top: "#63b4ea",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 13);
+      // Trees and hedges behind the fence.
+      for (let i = 0; i < 46; i++) {
+        const r = 40 + rng() * 60;
+        ctx.fillStyle = ["#7fb56c", "#8fc179", "#6fa75e"][Math.floor(rng() * 3)];
+        wrapped(rng() * W, r * 2, (x0) => {
+          ctx.beginPath();
+          ctx.arc(x0 + r, HORIZON - 70 - r * 0.7, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      // The house, with a terrace door that stands open.
+      const hx = W * 0.16;
+      ctx.fillStyle = "#f6e6c8";
+      ctx.fillRect(hx, HORIZON - 300, 360, 302);
+      ctx.fillStyle = "#c0593f";
+      ctx.beginPath();
+      ctx.moveTo(hx - 36, HORIZON - 296);
+      ctx.lineTo(hx + 180, HORIZON - 440);
+      ctx.lineTo(hx + 396, HORIZON - 296);
+      ctx.fill();
+      for (const [x, y, w, h] of [[40, 250, 70, 80], [150, 250, 70, 80], [260, 250, 70, 80], [40, 130, 80, 80]]) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(hx + x - 7, HORIZON - y - 7, w + 14, h + 14);
+        ctx.fillStyle = "#9fc6da";
+        ctx.fillRect(hx + x, HORIZON - y, w, h);
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(hx + 176, HORIZON - 168, 150, 170);
+      ctx.fillStyle = "#86b2c8";
+      ctx.fillRect(hx + 186, HORIZON - 158, 62, 160);
+      ctx.fillStyle = "#5c4a3c";
+      ctx.fillRect(hx + 256, HORIZON - 158, 62, 160);
+      // The swing.
+      const sx = W * 0.62;
+      ctx.strokeStyle = "#a8703c";
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.moveTo(sx, HORIZON);
+      ctx.lineTo(sx + 52, HORIZON - 250);
+      ctx.lineTo(sx + 104, HORIZON);
+      ctx.moveTo(sx + 250, HORIZON);
+      ctx.lineTo(sx + 302, HORIZON - 250);
+      ctx.lineTo(sx + 354, HORIZON);
+      ctx.moveTo(sx + 44, HORIZON - 250);
+      ctx.lineTo(sx + 310, HORIZON - 250);
+      ctx.stroke();
+      ctx.strokeStyle = "#5a5f66";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (const x of [150, 206]) {
+        ctx.moveTo(sx + x, HORIZON - 250);
+        ctx.lineTo(sx + x + 22, HORIZON - 72);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "#e8452c";
+      ctx.fillRect(sx + 164, HORIZON - 76, 74, 11);
+      // The fence.
+      for (let x = 0; x < W; x += 32) {
+        ctx.fillStyle = (x / 32) % 3 ? "#fbf7ec" : "#f1ead9";
+        ctx.beginPath();
+        ctx.moveTo(x + 3, HORIZON + 2);
+        ctx.lineTo(x + 3, HORIZON - 82);
+        ctx.lineTo(x + 14, HORIZON - 98);
+        ctx.lineTo(x + 25, HORIZON - 82);
+        ctx.lineTo(x + 25, HORIZON + 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#e6dcc4";
+      ctx.fillRect(0, HORIZON - 70, W, 8);
+      ctx.fillRect(0, HORIZON - 30, W, 8);
+      ridge(ctx, "#86b765", 10, [[9, 3, 0.4], [21, 2, 1.2]]);
+    },
+  },
+  // Rolling fields, a village with its church, wind turbines on the ridge.
+  farm: {
+    haze: "#d3e4c2",
+    reach: [90, 270],
+    top: "#62b0e8",
+    paint(ctx, rng) {
+      clouds(ctx, rng, 15);
+      ridge(ctx, "#b3cfc0", 74, [[3, 20, 0.9], [7, 8, 2.2]]);
+      for (const u of [0.12, 0.19, 0.27, 0.71, 0.79]) {
+        const x = u * W;
+        const h = 150 + ((u * 1000) % 40);
+        ctx.strokeStyle = "#f4f7f8";
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(x, HORIZON - 60);
+        ctx.lineTo(x, HORIZON - h);
+        ctx.stroke();
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        for (let b = 0; b < 3; b++) {
+          const a = u * 40 + (b * Math.PI * 2) / 3;
+          ctx.moveTo(x, HORIZON - h);
+          ctx.lineTo(x + Math.cos(a) * 52, HORIZON - h + Math.sin(a) * 52);
+        }
+        ctx.stroke();
+      }
+      ridge(ctx, "#c3cf8c", 50, [[4, 12, 1.7], [9, 5, 0.3]]);
+      ridge(ctx, "#a3c47c", 34, [[5, 10, 0.2], [11, 4, 1.4]]);
+      // The village.
+      const vx = W * 0.46;
+      for (let i = 0; i < 15; i++) {
+        const x = vx + i * 24 - 170 + rng() * 10;
+        const h = 18 + rng() * 10;
+        ctx.fillStyle = "#f4ead6";
+        ctx.fillRect(x, HORIZON - 30 - h, 26, h + 4);
+        ctx.fillStyle = rng() < 0.7 ? "#bf6248" : "#8d6a58";
+        ctx.beginPath();
+        ctx.moveTo(x - 4, HORIZON - 29 - h);
+        ctx.lineTo(x + 13, HORIZON - 47 - h);
+        ctx.lineTo(x + 30, HORIZON - 29 - h);
+        ctx.fill();
+      }
+      ctx.fillStyle = "#f7efdd";
+      ctx.fillRect(vx, HORIZON - 104, 24, 78);
+      ctx.fillStyle = "#6d7a86";
+      ctx.beginPath();
+      ctx.moveTo(vx - 5, HORIZON - 102);
+      ctx.lineTo(vx + 12, HORIZON - 168);
+      ctx.lineTo(vx + 29, HORIZON - 102);
+      ctx.fill();
+      // Hedges and trees between the fields.
+      for (let i = 0; i < 150; i++) {
+        const r = 7 + rng() * 13;
+        ctx.fillStyle = ["#7fae66", "#8aba6f", "#739f5b"][Math.floor(rng() * 3)];
+        wrapped(rng() * W, r * 2, (x0) => {
+          ctx.beginPath();
+          ctx.arc(x0 + r, HORIZON - r * 0.9 - 6, r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+      ridge(ctx, "#93bf68", 12, [[6, 4, 0.7], [15, 2, 0.1]]);
+    },
+  },
   indoor: wall("#e3ddd2", "#c9d8de", "rgba(255,255,255,0.22)", "#f8f5ee", "#eaf6fb", "#f8f5ee"),
   cozy: wall("#8c5f4b", "#5f3a35", "rgba(255,214,160,0.07)", "#b98560", "#2b3558", "#c79a6e"),
 };

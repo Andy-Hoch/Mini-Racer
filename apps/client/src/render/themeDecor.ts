@@ -2,12 +2,12 @@ import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { planDecor, type DecorPlan, type Spot } from "./decorLayout";
 import { ambientAfloat, ambientRadii, buildAmbient, TREE_TRAIN, type Ambient } from "./ambientView";
-import { builtOn, coastOf } from "./coast";
-import { builtCircles } from "./circuitLayout";
+import { builtInland, builtOn, coastOf } from "./coast";
+import { POND } from "./farmLayout";
 import { seaCircles } from "./plots";
 import { planAmbient, type ActorSpot } from "./ambientLayout";
 import { bakeStill, Kit, pickOf, TOY, type Rng } from "./kit";
-import { fanCamp, grill, MORE_SCENES, tipis } from "./scenes";
+import { eggBasket, fanCamp, grill, hayCart, juiceBreak, MORE_SCENES, sandCakes, scarecrow, shells, tipis, toyDigger, well } from "./scenes";
 import { waterCircles, type GroundWater } from "./water";
 
 /**
@@ -462,6 +462,114 @@ const MOTIFS: Record<string, Motif> = {
       ctx.globalCompositeOperation = "source-over";
     },
   },
+  // Drawn into the sand with a finger: a sun, a face, a heart, a small hand.
+  sandkasten: {
+    aspect: 1,
+    round: true,
+    paint(ctx, S) {
+      const line = (width: number, draw: () => void) => {
+        // A furrow: dark in the middle, the sand it threw up beside it.
+        for (const [color, w] of [["#f6e6bd", width * 1.7], ["#a87f47", width]] as const) {
+          ctx.strokeStyle = color;
+          ctx.lineWidth = w;
+          ctx.lineCap = ctx.lineJoin = "round";
+          ctx.beginPath();
+          draw();
+          ctx.stroke();
+        }
+      };
+      const at = (x: number, y: number) => [x * S, y * S] as const;
+      const circle = (x: number, y: number, r: number) => {
+        ctx.moveTo((x + r) * S, y * S);
+        ctx.arc(x * S, y * S, r * S, 0, PI * 2);
+      };
+      line(15, () => {
+        circle(0.34, 0.36, 0.15);
+        for (let i = 0; i < 11; i++) {
+          const a = (i / 11) * PI * 2;
+          ctx.moveTo(...at(0.34 + Math.cos(a) * 0.19, 0.36 + Math.sin(a) * 0.19));
+          ctx.lineTo(...at(0.34 + Math.cos(a) * 0.26, 0.36 + Math.sin(a) * 0.26));
+        }
+        circle(0.29, 0.32, 0.012);
+        circle(0.39, 0.32, 0.012);
+        ctx.moveTo(...at(0.26, 0.39));
+        ctx.quadraticCurveTo(...at(0.34, 0.49), ...at(0.42, 0.39));
+      });
+      line(15, () => {
+        ctx.moveTo(...at(0.72, 0.5));
+        ctx.bezierCurveTo(...at(0.5, 0.36), ...at(0.64, 0.2), ...at(0.72, 0.31));
+        ctx.bezierCurveTo(...at(0.8, 0.2), ...at(0.94, 0.36), ...at(0.72, 0.5));
+      });
+      ctx.fillStyle = "#b58a50";
+      ctx.beginPath();
+      ctx.ellipse(...at(0.66, 0.78), S * 0.055, S * 0.06, 0, 0, PI * 2);
+      ctx.fill();
+      for (const [a, r] of [[-2.9, 0.1], [-2.1, 0.125], [-1.65, 0.135], [-1.2, 0.125], [-0.35, 0.1]]) {
+        ctx.beginPath();
+        ctx.ellipse((0.66 + Math.cos(a) * r) * S, (0.78 + Math.sin(a) * r) * S, S * 0.045, S * 0.015, a, 0, PI * 2);
+        ctx.fill();
+      }
+      // Noughts and crosses.
+      line(12, () => {
+        for (const k of [0.27, 0.35]) {
+          ctx.moveTo(...at(k, 0.7));
+          ctx.lineTo(...at(k, 0.92));
+          ctx.moveTo(...at(0.2, k + 0.5));
+          ctx.lineTo(...at(0.42, k + 0.5));
+        }
+      });
+      line(9, () => {
+        circle(0.31, 0.81, 0.022);
+        circle(0.23, 0.74, 0.022);
+        ctx.moveTo(...at(0.37, 0.72));
+        ctx.lineTo(...at(0.41, 0.76));
+        ctx.moveTo(...at(0.41, 0.72));
+        ctx.lineTo(...at(0.37, 0.76));
+      });
+    },
+  },
+  // The kitchen garden: beds side by side, every row something else.
+  bauernhof: {
+    aspect: 1.5,
+    round: false,
+    paint(ctx, S, rng) {
+      const H = S / 1.5;
+      ctx.fillStyle = "#c9ab78";
+      ctx.fillRect(0, 0, S, H);
+      const crops: [leaf: string, fruit: string, size: number][] = [
+        ["#7fc14b", "#b7e07a", 17],
+        ["#4f8f3a", "#e8822a", 9],
+        ["#3f7f45", "#8e3f74", 15],
+        ["#6fae3f", "#e23a2c", 11],
+        ["#5f9f52", "#dfe9c8", 18],
+        ["#8abf45", "#f2c230", 12],
+      ];
+      for (let bx = 0; bx < 3; bx++)
+        for (let by = 0; by < 2; by++) {
+          const [x, y, w, h] = [S * (0.035 + bx * 0.322), H * (0.05 + by * 0.475), S * 0.286, H * 0.425];
+          ctx.fillStyle = "#8a5f38";
+          ctx.fillRect(x - 7, y - 7, w + 14, h + 14);
+          ctx.fillStyle = "#5f4128";
+          ctx.fillRect(x, y, w, h);
+          const [leaf, fruit, size] = crops[bx * 2 + by];
+          for (let ry = y + 24; ry < y + h - 10; ry += 42)
+            for (let rx = x + 24; rx < x + w - 12; rx += 36) {
+              const [px, py] = [rx + (rng() - 0.5) * 7, ry + (rng() - 0.5) * 7];
+              ctx.fillStyle = leaf;
+              for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * PI * 2 + rng();
+                ctx.beginPath();
+                ctx.ellipse(px + Math.cos(a) * size * 0.55, py + Math.sin(a) * size * 0.55, size * 0.6, size * 0.32, a, 0, PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = fruit;
+              ctx.beginPath();
+              ctx.arc(px, py, size * 0.45, 0, PI * 2);
+              ctx.fill();
+            }
+        }
+    },
+  },
   // The pond is painted by the ground shader (it moves); this only marks its place.
   waldpark: { aspect: 1, round: true, paint: () => undefined },
 };
@@ -637,6 +745,30 @@ const RECIPES: Record<string, Recipe> = {
     scenesIn: 6,
     scenesOut: 12,
   },
+  sandkasten: {
+    details: [
+      { geo: GEO.crumb, colors: [0xfdf6e8, 0xd9b8a0, 0x9c9078], y: 0.06, where: "both" },
+      { geo: GEO.leaf, colors: [0x8cbf58, 0xd9a441], y: 0.016, where: "floor" },
+      { geo: GEO.confetti, colors: [0xe8452c, 0x2fb3c0, 0xf2b134], y: 0.016, where: "floor" },
+    ],
+    scenes: [sandCakes, toyDigger, shells, juiceBreak],
+    runoff: 120,
+    floor: 180,
+    scenesIn: 6,
+    scenesOut: 12,
+  },
+  bauernhof: {
+    details: [
+      { geo: GEO.strip, colors: [0xe6c766, 0xd3ad48, 0xf0dc96], y: 0.016, where: "both" },
+      { geo: GEO.flower, colors: [0xf6d23c, 0xffffff, 0xe2402e], y: 0.016, where: "floor" },
+      { geo: GEO.clover, colors: [0x4c8f35, 0x5a9e3e], y: 0.016, where: "both" },
+    ],
+    scenes: [scarecrow, hayCart, well, eggBasket, picnic],
+    runoff: 300,
+    floor: 420,
+    scenesIn: 9,
+    scenesOut: 18,
+  },
   waldpark: {
     details: [
       { geo: GEO.flower, colors: [0xffffff, 0xf2c94c, 0xf6a6c8, 0xb69cf0], y: 0.016, where: "both" },
@@ -752,13 +884,19 @@ function motifMesh(m: Motif, spot: Spot, rng: Rng): THREE.Mesh {
   return mesh;
 }
 
-/** The decoration plan plus the moving actors and the water (park only). */
+/** The decoration plan plus the moving actors and the water (park and farm only). */
 export interface ThemePlan extends DecorPlan {
   actors: ActorSpot[];
   water: GroundWater | null;
 }
 
 const plans = new WeakMap<Track, ThemePlan>();
+
+/** Where the motif lies if the roomiest spot of the infield is taken by something built. */
+const MOTIF_AT: Record<string, { x: number; y: number }> = {
+  sandkasten: { x: -28, y: -28 },
+  bauernhof: { x: 22, y: -32 },
+};
 
 /** The decoration plan of a track (computed once, shared with the props view). */
 export function decorPlan(t: Track): ThemePlan {
@@ -767,7 +905,7 @@ export function decorPlan(t: Track): ThemePlan {
   const recipe = RECIPES[t.def.id];
   const seed = t.def.id.length * 131 + 17;
   const tree = t.props.find((p) => p.kind === "xmasTree");
-  const centre = tree ? { x: tree.x, y: tree.y } : undefined;
+  const centre = tree ? { x: tree.x, y: tree.y } : MOTIF_AT[t.def.id];
   if (recipe) {
     // The stream needs to know the pond first; scenes then keep out of both.
     const water = waterFor(t, planDecor(t, { runoff: 0, floor: 0, scenesIn: 0, scenesOut: 0 }, mulberry32(seed), centre).motif);
@@ -806,8 +944,9 @@ export function decorPlan(t: Track): ThemePlan {
   return plan;
 }
 
-/** The pond (where the motif would lie) and the bridge its stream runs under. */
+/** The pond (where the motif would lie) and the bridge its stream runs under; on the farm the duck pond. */
 function waterFor(t: Track, motif: Spot | null): GroundWater | null {
+  if (t.def.id === "bauernhof") return { pond: POND, bridge: null };
   const bridge = t.props.find((p) => p.kind === "bridge");
   return bridge && motif ? { pond: { x: motif.x, y: motif.y, r: motif.r * 0.62 }, bridge: { x: bridge.x, y: bridge.y } } : null;
 }
@@ -815,7 +954,7 @@ function waterFor(t: Track, motif: Spot | null): GroundWater | null {
 /** True if a scatter prop at (x, y) would stand on a motif, scene or actor's playground (it is left out then). */
 export function inClearing(t: Track, x: number, y: number, r: number): boolean {
   const blocked = (c: { x: number; y: number; r: number }) => Math.hypot(c.x - x, c.y - y) < c.r + r;
-  return decorPlan(t).clearings.some(blocked) || builtCircles(t).some(blocked);
+  return decorPlan(t).clearings.some(blocked) || builtInland(t).some(blocked);
 }
 
 export interface ThemeDecor {
@@ -859,7 +998,7 @@ export function buildThemeDecor(t: Track): ThemeDecor {
   });
 
   const motif = MOTIFS[t.def.id];
-  if (motif && plan.motif && !plan.water) g.add(motifMesh(motif, plan.motif, rng));
+  if (motif && plan.motif && !plan.water?.bridge) g.add(motifMesh(motif, plan.motif, rng));
 
   // Scenes: every kind once before any repeats, all merged into a few meshes.
   const kinds = [...recipe.scenes, ...(MORE_SCENES[t.def.id] ?? [])];

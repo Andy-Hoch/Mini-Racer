@@ -49,18 +49,18 @@ describe("track unlocks", () => {
   });
 
   it("nextUnlock counts down and ends with null", () => {
-    expect(nextUnlock(0)).toMatchObject({ at: 200, missing: 200, from: 0 });
+    expect(nextUnlock(0)).toMatchObject({ at: 120, missing: 120, from: 0 });
     expect(nextUnlock(0)!.track.id).toBe("kueche");
-    expect(nextUnlock(620)).toMatchObject({ at: 1100, missing: 480, from: 500 });
-    expect(nextUnlock(620)!.track.id).toBe("bad");
+    expect(nextUnlock(320)).toMatchObject({ at: 570, missing: 250, from: 300 });
+    expect(nextUnlock(320)!.track.id).toBe("bad");
     expect(nextUnlock(4000)).toBeNull();
     expect(driverLevel(4000)).toBe(tracksByUnlock().length);
   });
 
   it("tracks a save kept from older thresholds stay open and are skipped", () => {
     expect(isTrackUnlocked("bad", 0, ["bad"])).toBe(true);
-    expect(nextUnlock(620, ["bad"])!.track.id).toBe("weihnachten");
-    expect(newlyUnlocked(1000, 200, ["bad"])).toEqual([]);
+    expect(nextUnlock(320, ["bad"])!.track.id).toBe("weihnachten");
+    expect(newlyUnlocked(500, 200, ["bad"])).toEqual([]);
   });
 
   it("premium tracks need EP first, then coins", () => {
@@ -79,16 +79,16 @@ describe("track unlocks", () => {
       expect(trackAccess(id, 4000, ["monaco"]), id).toBe("buyable");
       expect(trackAccess(id, 4000, [id]), id).toBe("open");
     }
-    expect(trackAccess("waldpark", 4000, [])).toBe("open");
-    expect(trackAccess("waldpark", 3999, [])).toBe("locked");
+    expect(trackAccess("waldpark", 2540, [])).toBe("open");
+    expect(trackAccess("waldpark", 2539, [])).toBe("locked");
     // The banner after a race announces only what is really open.
-    expect(newlyUnlocked(3990, 30).map((t) => t.id)).toEqual(["waldpark"]);
+    expect(newlyUnlocked(3990, 30).map((t) => t.id)).toEqual(["bauernhof"]);
   });
 
   it("newlyUnlocked reports only the tracks crossed by this gain", () => {
-    expect(newlyUnlocked(100, 30)).toEqual([]);
-    expect(newlyUnlocked(180, 30).map((t) => t.id)).toEqual(["kueche"]);
-    expect(newlyUnlocked(0, 550).map((t) => t.id)).toEqual(["kueche", "schreibtisch"]);
+    expect(newlyUnlocked(80, 30)).toEqual([]);
+    expect(newlyUnlocked(100, 30).map((t) => t.id)).toEqual(["kueche"]);
+    expect(newlyUnlocked(0, 350).map((t) => t.id)).toEqual(["kueche", "schreibtisch"]);
   });
 });
 

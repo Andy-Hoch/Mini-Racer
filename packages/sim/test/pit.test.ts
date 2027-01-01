@@ -34,8 +34,8 @@ const speed = (r: Racer) => Math.hypot(r.state.vx, r.state.vy);
 /** The tracks with a pit lane. */
 const PITS = TRACKS.filter((d) => d.shortcuts?.some((s) => s.pit));
 
-it("the race circuits have a pit lane, on the Karl-May-Ring on the left", () => {
-  expect(PITS.map((d) => d.id)).toEqual(["monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"]);
+it("the race circuits and the farm have a pit lane, on the Karl-May-Ring on the left", () => {
+  expect(PITS.map((d) => d.id)).toEqual(["bauernhof", "monaco", "beachcity", "eifelgp", "deutschlandring", "karlmayring"]);
   for (const d of PITS) {
     const t = buildTrack(d);
     const pit = t.shortcuts.find((s) => s.def.pit)!;
@@ -217,7 +217,7 @@ describe.each(PITS.map((def) => ({ name: def.name, def })))("$name", ({ def }) =
       let inside = 0;
       while (race.phase !== "done" && race.tick < 60 * 60 * 4) {
         stepWorld(race, {}, DT);
-        inside += race.racers.filter((r) => r.shortcut >= 0 && !r.finished).length;
+        inside += race.racers.filter((r) => r.shortcut === pit.index && !r.finished).length;
       }
       expect(race.phase).toBe("done");
       expect(inside).toBe(0);

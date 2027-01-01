@@ -95,6 +95,17 @@ const SHOTS: Record<string, Shot> = {
       { car: "brummi", t: 0.122, off: 4, drift: 0.3 },
     ],
   },
+  // Out through the gateway of the sandcastle.
+  sandkasten: {
+    from: [30.2, 64.2, 1.9],
+    at: [39.6, 49.6, 3.7],
+    fov: 54,
+    roll: 0.05,
+    cars: [
+      { car: "flitzer", x: 36.2, y: 57.4, yaw: 2, drift: 0.5 },
+      { car: "seifenkiste", x: 40.6, y: 48, yaw: 1.85, drift: 0.1 },
+    ],
+  },
   // Off the wooden bridge.
   waldpark: {
     from: [-151.5, 11, 1.9],
@@ -104,6 +115,18 @@ const SHOTS: Record<string, Shot> = {
     cars: [
       { car: "muscle", t: 0.7815, off: -1.2, drift: 0.6 },
       { car: "flitzer", t: 0.768, off: 1.6, drift: 0.1 },
+    ],
+  },
+  // Between the legs of the cow.
+  bauernhof: {
+    from: [-79.5, -7.6, 2],
+    at: [-110, -0.6, 7.6],
+    fov: 42,
+    roll: -0.03,
+    light: 1.1,
+    cars: [
+      { car: "muscle", x: -90.4, y: -6.4, yaw: -0.2, drift: 0.55 },
+      { car: "eiswagen", x: -101, y: -2.2, yaw: -0.36, drift: 0.2 },
     ],
   },
   // Through the harbour chicane, yachts and the open sea behind.

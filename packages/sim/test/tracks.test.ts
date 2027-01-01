@@ -18,6 +18,7 @@ import {
 const WIDEST_CAR_RADIUS = 1.9;
 // Pit lanes and detours are no shortcuts, see pit.test.ts and detour.test.ts.
 const withShortcuts = TRACKS.filter((d) => d.shortcuts?.some((s) => !s.pit && !s.detour));
+const realShortcuts = (t: Track) => t.shortcuts.filter((s) => !s.def.pit && !s.def.detour);
 
 /** True if main sample i lies strictly inside the stretch a shortcut skips. */
 function skipped(t: Track, sc: Shortcut, i: number): boolean {
@@ -59,7 +60,7 @@ describe("shortcuts", () => {
   for (const def of withShortcuts) {
     it(`${def.name}: shortcuts are shorter than what they skip, and wide enough for every car`, () => {
       const t = buildTrack(def);
-      for (const sc of t.shortcuts) {
+      for (const sc of realShortcuts(t)) {
         expect(sc.length, sc.def.id).toBeLessThan(sc.span * t.spacing);
         expect(sc.length, sc.def.id).toBeGreaterThan(sc.span * t.spacing * 0.6);
         expect(2 * Math.min(...sc.hw), sc.def.id).toBeGreaterThan(2 * WIDEST_CAR_RADIUS + 1);
@@ -68,7 +69,7 @@ describe("shortcuts", () => {
 
     it(`${def.name}: no checkpoint gate lies in a stretch a shortcut skips`, () => {
       const t = buildTrack(def);
-      for (const sc of t.shortcuts) for (const g of t.gates) expect(skipped(t, sc, g.sample), `gate ${g.sample}`).toBe(false);
+      for (const sc of realShortcuts(t)) for (const g of t.gates) expect(skipped(t, sc, g.sample), `gate ${g.sample}`).toBe(false);
     });
 
     it(`${def.name}: driving through the shortcut counts the lap and keeps progress moving`, () => {
@@ -80,7 +81,7 @@ describe("shortcuts", () => {
         racers: [{ name: "P", isPlayer: true, car: carById("flitzer"), color: 0 }],
       });
       const r = world.racers[0];
-      const sc = t.shortcuts[0];
+      const sc = realShortcuts(t)[0];
       // Path for one lap: main road up to the fork, the side road, then main road to the start.
       const pts: { x: number; y: number }[] = [];
       for (let i = 0; i <= sc.from; i++) pts.push({ x: t.xs[i], y: t.ys[i] });
@@ -123,7 +124,7 @@ describe("shortcuts", () => {
       let onShortcut = 0;
       while (world.phase !== "done" && world.tick < 60 * 60 * 7) {
         stepWorld(world, {}, DT);
-        for (const r of world.racers) if (r.shortcut >= 0) onShortcut++;
+        for (const r of world.racers) if (r.shortcut >= 0 && !t.shortcuts[r.shortcut].def.pit) onShortcut++;
       }
       expect(world.racers.every((r) => r.finished)).toBe(true);
       expect(onShortcut).toBeGreaterThan(0);

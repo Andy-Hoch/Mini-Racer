@@ -11,8 +11,9 @@ import type { World, WorldPhase } from "./world";
  */
 
 const PHASES: WorldPhase[] = ["countdown", "racing", "done"];
-const SURFACE_IDS: SurfaceId[] = ["road", "grass", "carpet", "mat", "tiles", "wood", "slick", "flour", "dirt"];
-const LOOKS: (ZoneLook | null)[] = [null, "milk", "coffee", "water", "soap", "flour"];
+// Both lists are part of the message: new entries only at the end.
+const SURFACE_IDS: SurfaceId[] = ["road", "grass", "carpet", "mat", "tiles", "wood", "slick", "flour", "dirt", "sand"];
+const LOOKS: (ZoneLook | null)[] = [null, "milk", "coffee", "water", "soap", "flour", "mud", "sand"];
 
 const HEADER = 12;
 const CAR = 76;

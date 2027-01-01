@@ -103,7 +103,7 @@ export interface BankDef {
   to: [number, number];
 }
 
-export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour";
+export type ZoneLook = "milk" | "coffee" | "water" | "soap" | "flour" | "mud" | "sand";
 
 export interface ZoneDef extends Placement {
   surface: SurfaceId;
@@ -125,8 +125,8 @@ export interface Zone {
 
 export type GroundStyle = "grass" | "carpet" | "checker" | "smallTiles" | "wood" | "parquet";
 export type RoadStyle = "asphalt" | "painted" | "tape";
-export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
-export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen" | "erft";
+export type BarrierStyle = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco" | "sandWall" | "fence";
+export type Lighting = "outdoor" | "indoor" | "cozy" | "riviera" | "beach" | "eifel" | "kurpfalz" | "sachsen" | "erft" | "sandpit" | "farm";
 
 export interface TrackTheme {
   grass: number;
@@ -143,8 +143,8 @@ export interface TrackTheme {
   /** Colour of the strip between road and barrier; omit to show the ground. */
   runoff?: number;
   roadStyle?: RoadStyle;
-  /** Centre dashes. */
-  lineColor?: number;
+  /** Centre dashes (null: none). */
+  lineColor?: number | null;
   /** Edge lines (painted) or tape colour (tape). */
   edgeColor?: number;
   barrierStyle?: BarrierStyle;
@@ -412,6 +412,15 @@ export function roundCornersW(corners: TrackPoint[], r: number, hw: number, ro: 
     const c = corners[best];
     return [x, y, c[2] ?? hw, c[3] ?? ro] as TrackPoint;
   });
+}
+
+/** A corner with everything of its own: x, y, road half-width, runoff, radius. */
+export type Corner = [number, number, number, number, number];
+
+/** Like roundCornersW for tracks where no two corners are alike: each one brings its own radius. */
+export function roundEachCorner(corners: Corner[]): TrackPoint[] {
+  const radii = Object.fromEntries(corners.map((c, i) => [i, c[4]]));
+  return roundCornersW(corners.map(([x, y, hw, ro]): TrackPoint => [x, y, hw, ro]), 0, 0, 0, radii);
 }
 
 interface CP {

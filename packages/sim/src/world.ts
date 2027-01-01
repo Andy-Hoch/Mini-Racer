@@ -603,7 +603,7 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
       r.coat.look = zone.look;
       r.coat.amount = 1;
     } else if (r.coat.amount > 0) {
-      const flour = r.coat.look === "flour";
+      const flour = r.coat.look === "flour" || r.coat.look === "sand";
       r.coat.amount = Math.max(0, r.coat.amount - dt / (flour ? T.coatFlourTime : T.coatSlickTime));
       const loss = (flour ? T.coatFlourGrip : T.coatSlickGrip) * r.coat.amount;
       surf = { ...surf, grip: surf.grip * (1 - loss) };

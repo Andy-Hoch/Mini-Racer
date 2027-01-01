@@ -4,11 +4,11 @@ import type { Vec2, WallRun } from "@mini-racer/sim";
  * Where the visible barrier pieces stand along a track's (invisible, solid)
  * barrier lines. Pure data, so it can be tested without Three.js.
  *
- * Kerbs, planks, tile edges and guard rails run on without gaps. Blocks, books, presents
+ * Kerbs, planks, tile edges, guard rails, sand walls and farm fences run on without gaps. Blocks, books, presents
  * and stones stand apart with natural gaps; the wall behind them is still
  * there, so driving into a gap bounces off it.
  */
-export type BarrierLook = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco";
+export type BarrierLook = "kerb" | "blocks" | "planks" | "books" | "tileEdge" | "presents" | "stones" | "armco" | "sandWall" | "fence";
 
 export interface BarrierItem {
   /** Centre on the ground (sim coordinates). */
@@ -122,7 +122,7 @@ function settle(items: BarrierItem[], nx: number, ny: number, clearance?: (x: nu
   return [];
 }
 
-/** One piece per wall segment, end to end (kerbs, planks, tile edges, guard rails). */
+/** One piece per wall segment, end to end (kerbs, planks, tile edges, guard rails, sand walls, farm fences). */
 function continuous(run: WallRun, ri: number, style: BarrierLook, palette: number): BarrierItem[] {
   const out: BarrierItem[] = [];
   const pts = run.points;
@@ -167,6 +167,20 @@ function continuous(run: WallRun, ri: number, style: BarrierLook, palette: numbe
       item.depth = boards ? 0.3 : 0.34;
       item.h = boards ? 1.05 : 0.92;
       item.color = boards ? 2 + ((stretch * 3) % (palette - 2)) : i % 2;
+    } else if (style === "sandWall") {
+      // Patted into shape by hand: never quite even, with battlements on top.
+      item.depth = 1.25 + ((i * 7919) % 5) * 0.06;
+      item.h = 0.95 + ((i * 104729) % 7) * 0.04;
+      item.color = (i * 31) % palette;
+      if (i % 2 === 0) out.push({ ...item, len: Math.min(0.95, len * 0.5), depth: 0.9, h: 0.5, base: item.h, color: (i * 31 + 1) % palette });
+    } else if (style === "fence") {
+      // Two rails from post to post, a post every other piece.
+      item.depth = 0.16;
+      item.h = 0.3;
+      item.base = 0.95;
+      item.color = (i * 31) % palette;
+      out.push({ ...item, base: 0.4, color: (i * 31 + 1) % palette });
+      if (i % 2 === 0) out.push({ ...item, x: a.x, y: a.y, len: 0.36, depth: 0.36, h: 1.5, base: 0, color: (i + 1) % palette });
     }
     out.push(item);
     at += len;
@@ -191,7 +205,7 @@ export function barrierLayout(
   const out: BarrierItem[] = [];
   runs.forEach((run, ri) => {
     if (run.hidden || run.oldFence) return;
-    if (style === "kerb" || style === "planks" || style === "tileEdge" || style === "armco") {
+    if (style === "kerb" || style === "planks" || style === "tileEdge" || style === "armco" || style === "sandWall" || style === "fence") {
       out.push(...continuous(run, ri, style, palette));
       return;
     }

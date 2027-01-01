@@ -42,6 +42,12 @@ export const PROP_DYNAMICS: Partial<Record<PropKind, PropDynamics>> = {
   catBowl: { mass: 1.4, friction: 12, bounce: 0.3, spinDamp: 3 },
   nutcracker: { mass: 0.6, friction: 10, bounce: 0.3, spinDamp: 3, tipSpeed: 6, tippedFriction: 8 },
   present: { mass: 1.6, friction: 16, bounce: 0.25, spinDamp: 4 },
+  sandMould: { mass: 0.15, friction: 8, bounce: 0.45, spinDamp: 2 },
+  bucket: { mass: 0.5, friction: 9, bounce: 0.35, spinDamp: 2.5, tipSpeed: 6, tippedFriction: 4 },
+  hen: { mass: 0.4, friction: 7, bounce: 0.5, spinDamp: 1.5 },
+  hayBale: { mass: 2, friction: 9, bounce: 0.25, spinDamp: 4, rolls: "log" },
+  milkCan: { mass: 0.7, friction: 11, bounce: 0.35, spinDamp: 3, tipSpeed: 6, tippedFriction: 3 },
+  pumpkin: { mass: 0.5, friction: 4.5, bounce: 0.35, spinDamp: 1.5, rolls: "ball" },
   tires: { mass: 2.5, friction: 18, bounce: 0.35, spinDamp: 4 },
 };
 

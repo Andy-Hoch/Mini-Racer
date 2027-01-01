@@ -49,6 +49,21 @@ export type PropKind =
   | "trainTrack"
   | "pineBranches"
   | "nutcracker"
+  // sandpit
+  | "bucket"
+  | "shovel"
+  | "sandMould"
+  | "sandTower"
+  | "wateringCan"
+  | "sandGate"
+  // farm
+  | "cow"
+  | "barn"
+  | "hen"
+  | "hayBale"
+  | "milkCan"
+  | "tractor"
+  | "pumpkin"
   // park extras
   | "bridge"
   | "stream"
@@ -182,6 +197,60 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
   pineBranches: [],
   nutcracker: [[0, 0, 1.5]],
 
+  bucket: [[0, 0, 1.6]],
+  // Lying flat: a long handle with a grip and the blade.
+  shovel: [
+    [-6, 0, 1.1],
+    [-4.4, 0, 0.5],
+    [-3.2, 0, 0.5],
+    [-2, 0, 0.5],
+    [-0.8, 0, 0.5],
+    [0.4, 0, 0.5],
+    [2.6, 0, 1.7],
+    [4.6, 0, 1.5],
+  ],
+  sandMould: [[0, 0, 1.2]],
+  sandTower: [[0, 0, 1.9]],
+  wateringCan: [
+    [-0.6, 0, 2.5],
+    [3, 0, 0.8],
+    [4.6, 0, 0.8],
+  ],
+  // Gateway of the sandcastle: you drive through between its four towers.
+  sandGate: [
+    [5, 6, 1.9],
+    [5, -6, 1.9],
+    [-5, 6, 1.9],
+    [-5, -6, 1.9],
+  ],
+
+  // The cow stands astride the road: only her hooves collide.
+  cow: [
+    [9.5, 6, 1.5],
+    [9.5, -6, 1.5],
+    [-9.5, 6, 1.5],
+    [-9.5, -6, 1.5],
+  ],
+  // Doors at both ends, the road runs through: only the corner posts collide.
+  barn: [
+    [11, 9, 1],
+    [11, -9, 1],
+    [-11, 9, 1],
+    [-11, -9, 1],
+  ],
+  hen: [[0, 0, 1.3]],
+  hayBale: [
+    [-0.8, 0, 1.3],
+    [0.8, 0, 1.3],
+  ],
+  milkCan: [[0, 0, 0.9]],
+  tractor: [
+    [-1.8, 0, 2.7],
+    [1.2, 0, 2],
+    [3.2, 0, 1.9],
+  ],
+  pumpkin: [[0, 0, 1.2]],
+
   bridge: [],
   stream: [],
   oak: [[0, 0, 2.4]],
@@ -191,7 +260,7 @@ export const PROP_SHAPES: Record<PropKind, [number, number, number][]> = {
  * Trimmed sizes: some things read as too big next to the cars. The factor goes
  * into the placed prop's scale, so the model and its collision shape always
  * shrink together. Roofs you drive under (table, tub, doll's house, tape
- * tunnel) keep their size: the road has to fit between their legs.
+ * tunnel, sandcastle, cow, barn) keep their size: the road has to fit between their legs.
  */
 export const PROP_SIZE: Partial<Record<PropKind, number>> = {
   // kids' room
@@ -233,6 +302,9 @@ export const PROP_ROOFS: Partial<Record<PropKind, { opacity: number; under?: num
   tapeTunnel: { opacity: 1 },
   bathtub: { opacity: 1, under: 0.45 },
   pineBranches: { opacity: 0.78 },
+  sandGate: { opacity: 1, under: 0.3 },
+  cow: { opacity: 1, under: 0.16 },
+  barn: { opacity: 1, under: 0.2 },
 };
 
 /** How far a prop reaches from its centre at its final scale (for placing it away from the road). */

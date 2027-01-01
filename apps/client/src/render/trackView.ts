@@ -5,7 +5,9 @@ import { buildGround, type Ground } from "./groundShader";
 import { buildBanks } from "./banking";
 import { buildBeach } from "./beach";
 import { buildCircuit } from "./circuit";
+import { buildFarm } from "./farm";
 import { buildMonaco } from "./monaco";
+import { buildSandpit } from "./sandpit";
 import { buildThemeDecor, decorPlan, type ThemeDecor } from "./themeDecor";
 import { corridorClearance, mulberry32, projectOnPath, type Path, type Shortcut, type Track, type TrackTheme, type Vec2, type Zone } from "@mini-racer/sim";
 import { Tunnels } from "./tunnel";
@@ -314,6 +316,8 @@ const ZONE_LOOK: Record<Zone["look"], THREE.MeshStandardMaterialParameters> = {
   water: { color: 0x9fd6f0, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.55 },
   soap: { color: 0xf4fbff, roughness: 0.3, transparent: true, opacity: 0.8 },
   flour: { color: 0xf6f1e4, roughness: 1 },
+  mud: { color: 0x5b3d22, roughness: 0.22, transparent: true, opacity: 0.94 },
+  sand: { color: 0xeed7a2, roughness: 1 },
 };
 
 function buildZones(t: Track): THREE.Group {
@@ -353,8 +357,28 @@ function buildZones(t: Track): THREE.Group {
       }
       g.add(bubbles);
     }
-    if (z.look === "flour") {
-      const mound = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), std(0xf8f4ea, { flatShading: false, roughness: 1 }));
+    if (z.look === "mud") {
+      // Shiny puddles in it, and clods that were thrown out.
+      const puddle = new THREE.Mesh(blobGeometry(idx * 13 + 3), new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.04, metalness: 0.15, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+      puddle.position.set(z.x, H.zone + 0.006, -z.y);
+      puddle.scale.set(z.rx * 0.5, 1, z.ry * 0.45);
+      puddle.rotation.y = z.rot;
+      puddle.renderOrder = 2;
+      g.add(puddle);
+      const clods = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.3, 0), std(0x4d321a, { roughness: 1 }), 26);
+      for (let i = 0; i < 26; i++) {
+        const a = rng() * Math.PI * 2;
+        const r = 0.92 + rng() * 0.28;
+        const [lx, ly] = [Math.cos(a) * r * z.rx, Math.sin(a) * r * z.ry];
+        const [c, s] = [Math.cos(z.rot), Math.sin(z.rot)];
+        const s1 = 0.5 + rng() * 0.7;
+        clods.setMatrixAt(i, tmpM.compose(tmpP.set(z.x + lx * c - ly * s, 0.05, -(z.y + lx * s + ly * c)), tmpQ.setFromAxisAngle(UP, a), tmpS.set(s1, s1 * 0.5, s1)));
+      }
+      clods.receiveShadow = true;
+      g.add(clods);
+    }
+    if (z.look === "flour" || z.look === "sand") {
+      const mound = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), std(z.look === "sand" ? 0xe3c183 : 0xf8f4ea, { flatShading: false, roughness: 1 }));
       mound.position.set(z.x, 0, -z.y);
       mound.scale.set(z.rx * 0.55, 0.9, z.ry * 0.55);
       mound.receiveShadow = true;
@@ -388,6 +412,8 @@ function kerbSamples(t: Track, side: number): boolean[] {
 
 /** Tracks with a whole place built around them. */
 const SURROUNDINGS: Record<string, (t: Track) => THREE.Group> = {
+  sandkasten: buildSandpit,
+  bauernhof: buildFarm,
   monaco: buildMonaco,
   beachcity: buildBeach,
   eifelgp: buildCircuit,
@@ -432,7 +458,7 @@ export class TrackView {
         add(strip(t, (i) => s * (t.hw[i] - 0.15), (i) => s * (t.hw[i] + 0.8), H.curb, (i) => (bend[i] ? (Math.floor(i / 2) % 2 ? ca : cb) : null)));
       }
     }
-    if (roadStyle !== "tape") {
+    if (roadStyle !== "tape" && th.lineColor !== null) {
       // Dashed centre line.
       const line = new THREE.Color(roadStyle === "asphalt" ? 0xf2f2ee : (th.lineColor ?? 0xffffff));
       const [half, every] = roadStyle === "asphalt" ? [0.18, 3] : [0.22, 2];

@@ -391,12 +391,168 @@ export const tipis: Scene = (rng) => {
   return k.g;
 };
 
+// ---------- Sandpit ----------
+
+/** Turned out of moulds, one of them still standing there. */
+export const sandCakes: Scene = (rng) => {
+  const k = new Kit();
+  k.box(6.4, 0.25, 2.4, 0xb57f48, 0, -0.6);
+  for (let i = 0; i < 4; i++) {
+    const x = (i - 1.5) * 1.55;
+    k.add(new THREE.CylinderGeometry(0.52, 0.68, 0.85, i % 2 ? 6 : 14), 0xd2a866, x, 0.67, -0.6);
+    k.ball(0.17, pickOf(rng, [0xe23a2c, 0xfdf6e8, 0x6fae3f]), x, 1.18, -0.6);
+  }
+  const c = pickOf(rng, TOY);
+  k.add(new THREE.CylinderGeometry(1.15, 0.85, 1.7, 14), c, 1.6, 0.85, 2.1);
+  k.cyl(1, 0.1, 0xe0bd78, 1.6, 2.1, 1.66, {}, 14);
+  k.ball(1, 0xe0bd78, -1.5, 0, 2.1).scale.set(1.9, 0.9, 1.4);
+  // A small spade stuck in the heap.
+  k.cyl(0.12, 2.4, pickOf(rng, TOY), -1.5, 2.1, 0.7, {}, 6).rotation.z = 0.3;
+  return k.g;
+};
+
+export const toyDigger: Scene = () => {
+  const k = new Kit();
+  const yellow = 0xf2b92c;
+  for (const z of [-1.1, 1.1]) {
+    k.box(3.6, 0.95, 0.7, 0x2b2c31, -1, z);
+    for (const x of [-2.2, -1, 0.2]) k.add(new THREE.CylinderGeometry(0.34, 0.34, 0.76, 10), 0x8b9299, x, 0.48, z, 0, {}, PI / 2);
+  }
+  k.box(3, 1.1, 2.1, yellow, -1.2, 0, 1);
+  k.box(1.3, 1.5, 1.2, 0xbfe0ee, -0.4, -0.45, 2.1);
+  k.box(1.5, 0.2, 1.4, yellow, -0.4, -0.45, 3.6);
+  // Boom, arm and bucket, biting into a heap.
+  k.box(3.4, 0.45, 0.5, yellow, 1.3, 0.5, 2.9).rotation.z = 0.5;
+  k.box(2.6, 0.38, 0.42, yellow, 3.3, 0.5, 2.3).rotation.z = -1.1;
+  k.box(1.1, 0.9, 1.3, 0x4a4f57, 3.7, 0.5, 0.5);
+  k.ball(1, 0xe0bd78, 4.2, 0, 0.6).scale.set(1.9, 1, 1.8);
+  return k.g;
+};
+
+export const shells: Scene = (rng) => {
+  const k = new Kit();
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * PI * 2 + rng() * 0.4;
+    const r = 1 + (i % 3) * 0.9;
+    const c = pickOf(rng, [0xfdf6e8, 0xf6cdb8, 0xe9a58c, 0xd9c6e0]);
+    const s = 0.5 + rng() * 0.35;
+    // A fan of ribs.
+    for (let j = -2; j <= 2; j++) k.add(new THREE.CylinderGeometry(0.06, 0.26 * s, 1.3 * s, 6), c, Math.cos(a) * r + j * 0.2 * s, 0.16, Math.sin(a) * r, a, {}, PI / 2 - 0.15, j * 0.28);
+  }
+  // A starfish and a round pebble or two.
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * PI * 2;
+    k.add(new THREE.ConeGeometry(0.34, 1.3, 5), 0xe8713c, 2.6 + Math.cos(a) * 0.6, 0.18, 1.9 + Math.sin(a) * 0.6, -a, {}, 0, -PI / 2);
+  }
+  k.ball(0.3, 0xe8713c, 2.6, 0.24, 1.9);
+  for (const [x, z] of [[-2.4, 1.8], [-3, 1.2]]) k.ball(0.55, 0x9c9a94, x, 0.25, z).scale.y = 0.6;
+  return k.g;
+};
+
+/** A carton of juice, a biscuit with a bite out of it, somebody's sandals. */
+export const juiceBreak: Scene = () => {
+  const k = new Kit();
+  k.box(1.9, 3, 1.3, 0xf2892c, -1.6, -0.6, 0, 0.3);
+  k.box(1.94, 0.9, 1.34, 0xfdf6e8, -1.6, -0.6, 1.1, 0.3);
+  k.ball(0.42, 0xf2b134, -1.5, 1.6, 0.1);
+  k.cyl(0.09, 1.7, 0xffffff, -1.3, -0.7, 2.7, {}, 6).rotation.z = -0.25;
+  k.cyl(1, 0.3, 0xd9a35b, 1.1, -1.8, 0, {}, 14);
+  for (let i = 0; i < 5; i++) k.ball(0.13, 0x4a2c17, 1.1 + Math.cos(i * 1.3) * 0.55, 0.32, -1.8 + Math.sin(i * 1.3) * 0.55);
+  for (const s of [0, 1]) {
+    const [x, z, a] = [1 + s * 1.9, 1.7 + s * 0.4, 1.3 - s * 0.5];
+    k.add(new THREE.CylinderGeometry(0.8, 0.8, 0.35, 16), 0x2fb3c0, x, 0.18, z, a).scale.set(1.9, 1, 0.9);
+    for (const o of [-1, 1]) k.box(1.3, 0.16, 0.22, 0xe8452c, x + Math.cos(a) * 0.5 + Math.sin(a) * o * 0.3, z - Math.sin(a) * 0.5 + Math.cos(a) * o * 0.3, 0.42, a + o * 0.5);
+  }
+  return k.g;
+};
+
+// ---------- Farm ----------
+
+export const scarecrow: Scene = () => {
+  const k = new Kit();
+  k.cyl(0.16, 5, 0x7a5636, 0, 0, 0, {}, 6);
+  k.box(0.22, 0.22, 4.4, 0x7a5636, 0, 0, 3.3);
+  k.box(0.8, 1.9, 1.6, 0x3f6fae, 0, 0, 2);
+  for (const s of [1, -1]) {
+    k.box(0.6, 0.62, 1.4, 0xd8322a, 0, s * 1.3, 3.1);
+    for (let i = 0; i < 4; i++) k.cyl(0.05, 0.8, 0xe6c766, (i - 1.5) * 0.12, s * (2.1 + i * 0.05), 2.9, {}, 4).rotation.x = s * 1.2;
+    k.box(0.6, 1.5, 0.6, 0x4a5a72, 0, s * 0.42, 0.7);
+  }
+  k.ball(0.75, 0xf0d9a8, 0, 4.7, 0);
+  for (const s of [1, -1]) k.ball(0.11, 0x1e1f24, 0.66, 4.85, s * 0.27);
+  k.add(new THREE.ConeGeometry(0.13, 0.7, 6), 0xe8822a, 0.95, 4.65, 0, 0, {}, 0, -PI / 2);
+  k.cyl(1.35, 0.14, 0xb98a3c, 0, 0, 5.15, {}, 14);
+  k.cone(0.75, 1.1, 0xc99a48, 0, 0, 5.25, 12);
+  // The crow does not mind.
+  k.ball(0.34, 0x26262b, 0, 3.85, 1.8).scale.x = 1.5;
+  k.ball(0.24, 0x26262b, 0.45, 4.15, 1.8);
+  k.add(new THREE.ConeGeometry(0.08, 0.34, 5), 0xf2a62e, 0.78, 4.13, 1.8, 0, {}, 0, -PI / 2);
+  for (const [x, z] of [[2.4, 1.6], [2.8, -1.2], [-2.2, -2]]) {
+    k.ball(0.75, 0xe8822a, x, 0.6, z).scale.y = 0.8;
+    k.cyl(0.1, 0.35, 0x5d7a34, x, z, 1.1, {}, 5);
+  }
+  return k.g;
+};
+
+export const hayCart: Scene = () => {
+  const k = new Kit();
+  k.box(5, 0.3, 2.8, 0x8a5f38, 0, 0, 1.5);
+  for (const s of [1, -1]) {
+    k.box(5, 0.7, 0.18, 0xa8763f, 0, s * 1.4, 1.8);
+    k.add(new THREE.TorusGeometry(1, 0.15, 6, 18), 0x6b4a2c, 0, 1.15, s * 1.7);
+    for (let i = 0; i < 4; i++) k.add(new THREE.BoxGeometry(0.12, 2, 0.12), 0x6b4a2c, 0, 1.15, s * 1.7, 0, {}, 0, (i * PI) / 4);
+    k.box(2.6, 0.16, 0.16, 0x8a5f38, 3.4, s * 0.8, 1.4).rotation.z = -0.25;
+  }
+  k.ball(1, 0xdcb552, -0.2, 2.5, 0).scale.set(2.6, 1.5, 1.6);
+  k.ball(1, 0xe9cb76, 0.7, 3.1, 0.2).scale.set(1.5, 1, 1.1);
+  // The fork.
+  k.cyl(0.08, 3, 0x9a6c3e, -1.6, 0.3, 2.9, {}, 5).rotation.z = 0.35;
+  return k.g;
+};
+
+export const well: Scene = () => {
+  const k = new Kit();
+  k.cyl(1.7, 1.6, 0x9c968a, 0, 0, 0, {}, 14);
+  for (let i = 0; i < 12; i++) k.box(0.7, 0.45, 0.35, i % 2 ? 0xb3ac9e : 0x8a8478, Math.cos(i * 0.524) * 1.62, Math.sin(i * 0.524) * 1.62, 1.35, -i * 0.524 + PI / 2);
+  k.cyl(1.35, 0.06, 0x2f6f8f, 0, 0, 1.58, {}, 14);
+  for (const s of [1, -1]) {
+    k.box(0.25, 3.6, 0.25, 0x7a5636, 0, s * 1.5, 0.9);
+    k.add(new THREE.BoxGeometry(2, 0.2, 4), 0xb5473a, s * 0.75, 4.75, 0, 0, {}, 0, -s * 0.65);
+  }
+  k.add(new THREE.CylinderGeometry(0.2, 0.2, 3, 8), 0x8a5f38, 0, 3.7, 0, 0, {}, PI / 2);
+  k.cyl(0.04, 1.2, 0xd9c49a, 0, 0, 2.5, {}, 4);
+  k.add(new THREE.CylinderGeometry(0.45, 0.36, 0.7, 10), 0xa8763f, 0, 2.3, 0);
+  k.add(new THREE.CylinderGeometry(0.55, 0.42, 0.9, 10), 0x8b9299, 2.6, 0.45, 1.2, 0, { metalness: 0.4 });
+  return k.g;
+};
+
+export const eggBasket: Scene = (rng) => {
+  const k = new Kit();
+  k.add(new THREE.CylinderGeometry(1.9, 1.4, 1.3, 14), 0xb98a4c, 0, 0.65, 0);
+  for (const y of [0.35, 0.85, 1.3]) k.ring(1.5 + y * 0.35, 0.13, 0x9a6c34, 0, 0, y, 18);
+  k.add(new THREE.TorusGeometry(1.75, 0.13, 6, 16, PI), 0x9a6c34, 0, 1.3, 0);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.4;
+    const r = i ? 0.45 + (i % 2) * 0.6 : 0;
+    k.ball(0.5, pickOf(rng, [0xfdf6e8, 0xe9c9a0, 0xd9a878]), Math.cos(a) * r, 1.5 + (i ? 0 : 0.35), Math.sin(a) * r).scale.y = 1.25;
+  }
+  k.ball(0.5, 0xfdf6e8, 2.8, 0.45, 1.3).scale.x = 1.25;
+  // One has just hatched.
+  k.ball(0.55, 0xf6d23c, 2.3, 0.55, -1.7);
+  k.ball(0.38, 0xf6d23c, 2.6, 1.15, -1.7);
+  k.cone(0.1, 0.3, 0xf28c28, 3, -1.7, 1.02, 5).rotation.z = -PI / 2;
+  for (const s of [1, -1]) k.ball(0.06, 0x1e1f24, 2.88, 1.25, -1.7 + s * 0.2);
+  k.add(new THREE.SphereGeometry(0.55, 8, 5, 0, PI * 2, PI / 2, PI / 2), 0xfdf6e8, 1.5, 0.5, -2.4);
+  return k.g;
+};
+
 export const MORE_SCENES: Record<string, Scene[]> = {
   kinderzimmer: [kidsDrawing, ringStacker, xylophone],
   kueche: [cuttingBoard, eggCarton, doughAndCutters],
   schreibtisch: [graphSheets, calculator, glasses],
   bad: [towelStack, spongeAndBrush, bucketAndMop],
   weihnachten: [adventWreath, gingerbreadHouse, candyCanes],
+  bauernhof: [flowerBed, benchAndHive],
   waldpark: [camp, flowerBed, benchAndHive],
   eifelschleife: [camp, benchAndHive],
   deutschlandring: [camp, benchAndHive],

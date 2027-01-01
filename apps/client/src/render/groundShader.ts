@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mulberry32, type Track } from "@mini-racer/sim";
 import { buildGroundField } from "./groundField";
 import { coastOf } from "./coast";
+import { FRAME } from "./sandpitLayout";
 import { groundTexture } from "./textures";
 import { STREAM_GLSL, type GroundWater } from "./water";
 
@@ -58,6 +59,20 @@ const gravelTraps = (keep?: string) => `
     gravel *= 0.94 + 0.09 * smoothstep(0.3, 0.7, 0.5 + 0.5 * sin(d * 5.2 + nC.b * 1.5));
     gravel = mix(gravel, lawn, smoothstep(1.3, 0.5, d + (nB.g - 0.5) * 0.8) * 0.9);
     col = mix(gravel, col, ${keep ? `max(${keep}, smoothstep(0.2, 0.7, wl))` : "smoothstep(0.2, 0.7, wl)"});`;
+
+/** Pond and stream with a sandy bank. Needs `blade`. */
+const WATER = `// Water: the pond and the stream share one distance.
+    float bank = pondStream(w) + (nB.r - 0.5) * 2.6 + (nC.g - 0.5) * 0.8;
+    vec3 sand = mix(${rgb(0xb79a63)}, ${rgb(0xdcc593)}, blade);
+    col = mix(col, sand, smoothstep(2.0, 0.8, bank + (blade - 0.5)));
+    vec2 rip = vec2(uTime * 0.05, uTime * 0.008);
+    float r1 = texture2D(uNoise, w / 9.0 + rip).r;
+    float r2 = texture2D(uNoise, w / 7.0 + rip * 0.6 + 0.4).b;
+    float glint = pow(1.0 - min(abs(r1 - r2) * 4.0, 1.0), 6.0);
+    vec3 water = mix(${rgb(0x6fbcd6)}, ${rgb(0x2f789f)}, smoothstep(-0.2, -7.0, bank));
+    water += ${rgb(0xe6fbff)} * glint * 0.3;
+    water = mix(water, ${rgb(0xf2fbff)}, 0.6 * (1.0 - smoothstep(0.0, 0.3, abs(bank + 0.12 + 0.12 * sin(uTime * 1.1 + nB.b * 9.0)))));
+    col = mix(col, water, smoothstep(0.12, -0.12, bank));`;
 
 /**
  * Theme snippets. They get: `w` position in metres, `dm`/`ds`/`d` distance to
@@ -256,6 +271,97 @@ const THEMES: Record<string, string> = {
     col += ${rgb(0xfff2c0)} * twinkle * (0.35 + 0.65 * cover) * step(0.6, d);
   `,
 
+  // Fine sand, raked beside the barriers, damp here and there. The track is patted
+  // firm, with ruts in it and a loose ridge at the edge. Lawn beyond the wooden frame.
+  sandkasten: `
+    float grain = texture2D(uNoise, w / 1.3).a;
+    vec3 sand = mix(${rgb(0xddbb7c)}, ${rgb(0xf3deaf)}, clamp(nB.r * 0.6 + (grain - 0.5) * 0.45 + 0.2, 0.0, 1.0));
+    float damp = smoothstep(0.58, 0.7, nA.g + (nC.r - 0.5) * 0.08);
+    sand = mix(sand, ${rgb(0xc49c60)}, 0.5 * damp);
+    // Ripples, and the lines of a rake that follow the track.
+    float ripple = 0.5 + 0.5 * sin(dot(w, vec2(0.5, 0.86)) * 2.3 + nB.g * 9.0);
+    sand *= 0.96 + 0.06 * smoothstep(0.3, 0.8, ripple) * (1.0 - damp);
+    float rake = 0.5 + 0.5 * sin(wl * 5.2 + (nC.b - 0.5) * 1.4);
+    sand *= 1.0 - 0.13 * smoothstep(0.45, 0.85, rake) * smoothstep(1.4, 2.2, wl) * smoothstep(7.5, 5.5, wl + (nB.b - 0.5) * 3.0);
+    // Glittering grains.
+    vec2 gid = floor(w * 2.2);
+    sand += 0.16 * step(0.965, hash(gid)) * smoothstep(0.3, 0.1, length(fract(w * 2.2) - 0.5));
+    // The lawn around the sandpit: daisies and clover.
+    vec3 lawn = mix(${rgb(0x5f9f42)}, ${rgb(0x8cc75c)}, clamp(nB.r * 0.8 + (grain - 0.5) * 0.5 + 0.1, 0.0, 1.0));
+    lawn = mix(lawn, ${rgb(0x4d8a3a)}, 0.5 * smoothstep(0.55, 0.7, nA.b));
+    vec2 fid = floor(w * 0.9);
+    vec2 fo = vec2(hash(fid + 2.3), hash(fid + 8.1)) * 0.5 + 0.25;
+    float fl = length(fract(w * 0.9) - fo);
+    float blooms = step(1.0 - 0.05 - 0.4 * smoothstep(0.55, 0.75, nB.a), hash(fid));
+    lawn = mix(lawn, ${rgb(0xffffff)}, smoothstep(0.26, 0.18, fl) * blooms);
+    lawn = mix(lawn, ${rgb(0xf6c93a)}, smoothstep(0.12, 0.08, fl) * blooms);
+    float beyond = max(max(${FRAME.x0.toFixed(1)} - w.x, w.x - ${FRAME.x1.toFixed(1)}), max(${FRAME.y0.toFixed(1)} - w.y, w.y - ${FRAME.y1.toFixed(1)}));
+    // Sand gets over the edge, whatever you tell them.
+    col = mix(sand, lawn, smoothstep(0.0, 0.6, beyond - 5.5 * smoothstep(0.5, 0.75, nB.b + (nC.g - 0.5) * 0.3)));
+    // The track.
+    float edge = d + (nC.r - 0.5) * 0.9 + (grain - 0.5) * 0.4;
+    vec3 firm = mix(${rgb(0xb78c52)}, ${rgb(0xcba268)}, clamp(nB.a * 0.7 + grain * 0.4 - 0.05, 0.0, 1.0));
+    firm = mix(firm, ${rgb(0xa57a44)}, 0.45 * (stripe(d, -2.1 + (nB.g - 0.5) * 0.5, 0.32) + stripe(d, -3.9 + (nB.g - 0.5) * 0.5, 0.32)));
+    // Chevrons of the tyres.
+    firm *= 1.0 - 0.06 * step(0.5, fract(dot(w, vec2(1.3, 0.7)))) * smoothstep(-1.4, -2.0, d);
+    vec3 dry = mix(firm, sand, 0.35);
+    firm = mix(firm, dry, step(ds, dm));
+    col = mix(col, firm, smoothstep(0.3, -0.3, edge));
+    col = mix(col, ${rgb(0xf8e8c2)}, 0.75 * stripe(edge, 0.25, 0.28));
+    col = mix(col, ${rgb(0x94703f)}, 0.3 * stripe(edge, -0.25, 0.16));
+  `,
+
+  // A farm track with two ruts, pasture on both sides, fields beyond, cobbles
+  // in the yard and a concrete lane past the diesel pump.
+  bauernhof: `
+    float blade = texture2D(uNoise, w / 1.7).a;
+    float fuzz = (nB.b - 0.5) * 0.25 + (blade - 0.5) * 0.18;
+    vec3 lawn = mix(${rgb(0x68a444)}, ${rgb(0x93c95a)}, clamp(nB.r * 0.8 + (blade - 0.5) * 0.45 + 0.1, 0.0, 1.0));
+    vec3 clover = mix(${rgb(0x4b8f3c)}, ${rgb(0x64a548)}, blade);
+    col = mix(lawn, clover, smoothstep(0.5, 0.66, nA.b + fuzz) * 0.8);
+    // Buttercups, daisies and poppies in drifts.
+    vec2 fid = floor(w * 0.9);
+    vec2 fo = vec2(hash(fid + 2.3), hash(fid + 8.1)) * 0.5 + 0.25;
+    float bloom = smoothstep(0.24, 0.17, length(fract(w * 0.9) - fo)) * step(1.0 - 0.03 - 0.42 * smoothstep(0.58, 0.78, nB.a), hash(fid));
+    float fk = hash(fid + 4.4);
+    col = mix(col, fk < 0.45 ? ${rgb(0xf6d23c)} : fk < 0.8 ? ${rgb(0xffffff)} : ${rgb(0xe2402e)}, bloom * smoothstep(1.5, 3.0, wl));
+    // Fields: stubble and ploughed earth, each with its rows, well away from the track.
+    vec2 plot = floor(mat2(0.94, 0.34, -0.34, 0.94) * w / 62.0 + 0.3);
+    float crop = hash(plot + 3.7);
+    float turn = hash(plot + 9.2) * 3.14;
+    float row = 0.5 + 0.5 * sin(dot(w, vec2(cos(turn), sin(turn))) * 2.9);
+    vec3 stubble = mix(${rgb(0xcfae58)}, ${rgb(0xe9cf85)}, clamp(blade * 0.7 + row * 0.35, 0.0, 1.0));
+    vec3 earth = mix(${rgb(0x6f4f33)}, ${rgb(0x94704a)}, clamp(row * 0.7 + blade * 0.3, 0.0, 1.0));
+    vec3 sprout = mix(earth, ${rgb(0x7fb648)}, smoothstep(0.62, 0.85, row + (blade - 0.5) * 0.4));
+    float far = smoothstep(26.0, 30.0, wl + (nB.g - 0.5) * 3.0);
+    col = mix(col, crop < 0.34 ? stubble : crop < 0.55 ? earth : crop < 0.75 ? sprout : col, far);
+    // The maize stands in bare earth.
+    float maize = smoothstep(2.0, -1.0, max(abs(w.x + 112.0) - 45.0, max(118.0 - w.y, w.y - 181.0)) + (nB.r - 0.5) * 3.0) * smoothstep(0.6, 1.6, wl);
+    col = mix(col, mix(earth, ${rgb(0x7a9440)}, 0.25 * blade), maize);
+    // The yard: rounded cobbles, moss in the joints.
+    float yard = smoothstep(1.5, -1.5, max(abs(w.x + 46.0) - 104.0, max(w.y + 148.0, -176.0 - w.y)) + (nB.r - 0.5) * 5.0 + (nC.g - 0.5) * 2.0);
+    vec3 cobble = mix(${rgb(0x8d8678)}, ${rgb(0xb8b0a0)}, hash(floor(w * 1.15)) * 0.6 + 0.4 * nC.r);
+    float joint = smoothstep(0.34, 0.5, cells(w * 1.15));
+    col = mix(col, mix(cobble, ${rgb(0x6c7a48)}, joint * 0.8), yard);
+    ${WATER}
+    // Dusty shoulder, then the track: gravelly earth, two ruts on each side, grass where nobody drives.
+    float shoulder = d + (nB.g - 0.5) * 2.4 + (nC.b - 0.5) * 1.2 + (blade - 0.5) * 0.8;
+    vec3 dust = mix(${rgb(0xa88c5e)}, ${rgb(0xcbb48a)}, smoothstep(0.2, 0.7, cells(w * 1.9)));
+    col = mix(col, dust, smoothstep(1.6, 0.3, shoulder) * 0.8);
+    float rim = d + (nC.r - 0.5) * 0.9 + (blade - 0.5) * 0.5;
+    vec3 track = mix(${rgb(0xa58560)}, ${rgb(0xc4a67e)}, clamp(nB.a * 0.6 + nC.a * 0.4, 0.0, 1.0));
+    track = mix(track, ${rgb(0xd6c09c)}, 0.5 * smoothstep(0.42, 0.25, cells(w * 1.5)));
+    float ruts = stripe(d, -2.0 + (nB.g - 0.5) * 0.6, 0.45) + stripe(d, -4.0 + (nB.g - 0.5) * 0.6, 0.45);
+    track = mix(track, ${rgb(0x86684a)}, 0.5 * ruts);
+    vec3 path = mix(${rgb(0x7f6140)}, ${rgb(0x9f7f58)}, clamp(nC.b * 0.6 + blade * 0.5, 0.0, 1.0));
+    // Side roads: the earth between the maize, and the concrete of the pit lane.
+    float lane = smoothstep(-90.0, -110.0, w.y);
+    vec3 pit = ${rgb(0x9a9c9a)} * (0.94 + 0.1 * nC.b);
+    pit = mix(pit, ${rgb(0xf7f6f0)}, stripe(ds, -0.4, 0.11));
+    track = mix(track, mix(path, pit, lane), smoothstep(0.1, -0.1, ds) * smoothstep(-0.2, 0.6, dm));
+    col = mix(col, track, smoothstep(0.3, -0.3, mix(rim, d, lane * step(ds, dm))));
+  `,
+
   // Tarmac crumbling into a gravel shoulder, then lawn, meadow and leaf litter.
   // A stream winds from the pond under the wooden bridge out of the picture.
   waldpark: `
@@ -280,18 +386,7 @@ const THEMES: Record<string, string> = {
     float shoulder = d + (nB.g - 0.5) * 3.4 + (nC.b - 0.5) * 1.5 + (blade - 0.5) * 0.9;
     vec3 gravel = mix(${rgb(0x9a8660)}, ${rgb(0xc4b48e)}, smoothstep(0.2, 0.7, cells(w * 1.9)));
     col = mix(col, gravel, smoothstep(2.3, 0.7, shoulder) * 0.92);
-    // Water: the pond and the stream share one distance.
-    float bank = pondStream(w) + (nB.r - 0.5) * 2.6 + (nC.g - 0.5) * 0.8;
-    vec3 sand = mix(${rgb(0xb79a63)}, ${rgb(0xdcc593)}, blade);
-    col = mix(col, sand, smoothstep(2.0, 0.8, bank + (blade - 0.5)));
-    vec2 rip = vec2(uTime * 0.05, uTime * 0.008);
-    float r1 = texture2D(uNoise, w / 9.0 + rip).r;
-    float r2 = texture2D(uNoise, w / 7.0 + rip * 0.6 + 0.4).b;
-    float glint = pow(1.0 - min(abs(r1 - r2) * 4.0, 1.0), 6.0);
-    vec3 water = mix(${rgb(0x6fbcd6)}, ${rgb(0x2f789f)}, smoothstep(-0.2, -7.0, bank));
-    water += ${rgb(0xe6fbff)} * glint * 0.3;
-    water = mix(water, ${rgb(0xf2fbff)}, 0.6 * (1.0 - smoothstep(0.0, 0.3, abs(bank + 0.12 + 0.12 * sin(uTime * 1.1 + nB.b * 9.0)))));
-    col = mix(col, water, smoothstep(0.12, -0.12, bank));
+    ${WATER}
     // Roads: tarmac with a nibbled rim; the forest path merges into it.
     float rimM = dm + (nC.r - 0.5) * 0.9 + (blade - 0.5) * 0.4;
     float rimS = ds + (nC.r - 0.5) * 1.4 + (blade - 0.5) * 0.7 + (nB.b - 0.5) * 0.8;
@@ -609,9 +704,9 @@ export function buildGround(t: Track, water: GroundWater | null): Ground {
     uFieldRect: { value: rect },
     uNoise: { value: noiseTexture() },
     uTime: { value: 0 },
-    uPond: { value: water ? new THREE.Vector4(water.pond.x, water.pond.y, water.pond.r, 0) : new THREE.Vector4() },
+    uPond: { value: water ? new THREE.Vector4(water.pond.x, water.pond.y, water.pond.r, water.bridge ? 1 : 0) : new THREE.Vector4() },
     uSlope: { value: new THREE.Vector2(...(coastOf(t)?.slope ?? [0, 0])) },
-    uBridge: { value: water ? new THREE.Vector2(water.bridge.x, water.bridge.y) : new THREE.Vector2() },
+    uBridge: { value: water?.bridge ? new THREE.Vector2(water.bridge.x, water.bridge.y) : new THREE.Vector2() },
   };
   const floor = groundTexture(th.groundStyle ?? "grass", th.ground ?? [th.grass, th.grassPatch]);
   if (floor) floor.texture.repeat.set(w / floor.period, h / floor.period);

@@ -36,7 +36,7 @@ describe("moving decoration", () => {
 
     it(`${def.name}: actors and scenes do not stand on each other`, () => {
       for (const a of actors) for (const s of scenes) expect(Math.hypot(a.x - s.x, a.y - s.y)).toBeGreaterThan(a.r + s.r - 0.01);
-      if (water) for (const s of scenes) if (s.x < water.pond.x) expect(Math.abs(s.y - streamY(water, s.x))).toBeGreaterThan(s.r + 3);
+      if (water?.bridge) for (const s of scenes) if (s.x < water.pond.x) expect(Math.abs(s.y - streamY(water, s.x))).toBeGreaterThan(s.r + 3);
     });
 
     it(`${def.name}: the ground field knows where the road and the barrier are`, () => {

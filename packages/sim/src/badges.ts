@@ -28,7 +28,7 @@ export const BADGES: BadgeDef[] = [
   { id: "seriensieger", name: "Seriensieger", goals: [1, 10, 50], unit: "Siegen", task: (g) => `Gewinne ${n(g, "ein Online-Rennen", "Online-Rennen")}.` },
   { id: "sammler", name: "Sammler", goals: [CARS.length], unit: "Autos", task: (g) => `Hol alle ${g} Autos in deine Garage.` },
   { id: "schrauber", name: "Schrauber", goals: [TUNING_PARTS.length * MAX_TUNING_LEVEL], unit: "Tuningstufen", task: () => "Bau in ein Auto jedes Tuningteil in der höchsten Stufe ein." },
-  { id: "champion", name: "Waldpark-Champion", goals: [Math.max(...tracksByUnlock().map((t) => trackUnlockXp(t.id)))], unit: "EP", task: (g) => `Sammle ${g.toLocaleString("de-DE")} EP und damit den höchsten Fahrertitel.` },
+  { id: "champion", name: "Bauernhof-Champion", goals: [Math.max(...tracksByUnlock().map((t) => trackUnlockXp(t.id)))], unit: "EP", task: (g) => `Sammle ${g.toLocaleString("de-DE")} EP und damit den höchsten Fahrertitel.` },
   { id: "maschinenstuermer", name: "Maschinenstürmer", goals: [1, 6, TRACKS.length], unit: "Strecken", task: (g) => `Schlag die Computergegner auf „Schwer“, auf ${g === TRACKS.length ? `allen ${g} Strecken` : n(g, "einer Strecke", "Strecken")}.` },
   { id: "durchmarsch", name: "Durchmarsch", goals: [1], unit: "Grand Prix", task: () => "Gewinne jedes Rennen eines Grand Prix." },
 ];

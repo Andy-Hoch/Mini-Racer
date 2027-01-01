@@ -487,6 +487,85 @@ const kitesurfer = () => {
   return k.g;
 };
 
+/** A toy digger that has been wound up. */
+const windUpDigger = () => {
+  const k = new Kit();
+  for (const z of [-0.85, 0.85]) k.box(2.8, 0.8, 0.55, 0x2b2c31, 0, z);
+  k.box(2.3, 0.85, 1.6, 0xf2b92c, -0.1, 0, 0.8);
+  k.box(1, 1.2, 1, 0xbfe0ee, -0.2, -0.2, 1.6);
+  k.box(1.2, 0.18, 1.2, 0xf2b92c, -0.2, -0.2, 2.8);
+  k.box(2, 0.3, 0.35, 0xf2b92c, 1.3, 0.45, 2).rotation.z = 0.4;
+  k.box(1.5, 0.26, 0.3, 0xf2b92c, 2.4, 0.45, 1.5).rotation.z = -1;
+  k.box(0.8, 0.6, 1, 0x4a4f57, 2.6, 0.45, 0.5);
+  k.cyl(0.1, 0.7, 0xd4af37, -1.2, 0, 1.6);
+  k.box(0.14, 0.5, 1, 0xd4af37, -1.2, 0, 2.3);
+  return k.g;
+};
+
+const henModel = (c: number) => () => {
+  const k = new Kit();
+  k.ball(1, c, 0, 1.15, 0).scale.set(1.2, 0.95, 0.9);
+  k.cone(0.55, 1.2, c, -1.1, 0, 1.2, 6).rotation.z = 0.7;
+  k.ball(0.45, c, 0.85, 1.9, 0);
+  for (const x of [0.7, 0.95]) k.ball(0.16, 0xd8322a, x, 2.4, 0);
+  k.add(new THREE.ConeGeometry(0.15, 0.45, 5), 0xf2a62e, 1.4, 1.9, 0, 0, {}, 0, -PI / 2);
+  for (const s of [1, -1]) {
+    k.ball(0.09, 0x1e1f24, 1.15, 2.05, s * 0.3);
+    k.cyl(0.07, 0.5, 0xf2a62e, 0, s * 0.35, 0, {}, 5);
+  }
+  return k.g;
+};
+
+const chick = () => {
+  const k = new Kit();
+  k.ball(0.45, 0xf6d23c, 0, 0.5, 0);
+  k.ball(0.3, 0xf6d23c, 0.3, 0.98, 0);
+  k.add(new THREE.ConeGeometry(0.09, 0.28, 5), 0xf28c28, 0.65, 0.95, 0, 0, {}, 0, -PI / 2);
+  return k.g;
+};
+
+const pig = (s: number) => () => {
+  const k = new Kit();
+  const c = 0xf2a7a8;
+  k.ball(s, c, 0, 1.2 * s, 0).scale.set(1.7, 1, 1.05);
+  k.ball(0.72 * s, c, 1.6 * s, 1.5 * s, 0);
+  k.add(new THREE.CylinderGeometry(0.34 * s, 0.34 * s, 0.35 * s, 10), 0xe58a8e, 2.3 * s, 1.4 * s, 0, 0, {}, 0, PI / 2);
+  for (const z of [1, -1]) {
+    k.cone(0.26 * s, 0.5 * s, 0xe58a8e, 1.5 * s, z * 0.45 * s, 2 * s, 4).rotation.x = z * 0.4;
+    k.ball(0.1 * s, 0x1e1f24, 2.1 * s, 1.75 * s, z * 0.32 * s);
+    for (const x of [-0.95, 0.95]) k.cyl(0.24 * s, 0.7 * s, 0xe58a8e, x * s, z * 0.5 * s, 0, {}, 7);
+  }
+  k.add(new THREE.TorusGeometry(0.24 * s, 0.07 * s, 5, 10), c, -1.75 * s, 1.5 * s, 0);
+  // Been in the mud.
+  k.ball(0.55 * s, 0x6b4a2c, -0.7 * s, 0.8 * s, 0.68 * s).scale.z = 0.6;
+  return k.g;
+};
+
+const littleTractor = () => {
+  const k = new Kit();
+  k.box(2.4, 1, 1.1, 0xffffff, 0.9, 0, 1.1);
+  k.box(1.3, 1.4, 1.3, 0xbfe0ee, -0.8, 0, 1.9);
+  k.box(1.6, 0.2, 1.6, 0xffffff, -0.8, 0, 3.3);
+  k.box(1.6, 0.8, 1.4, 0xffffff, -0.9, 0, 1.1);
+  k.cyl(0.1, 1.2, 0x3a4048, 1.4, 0.3, 2.1);
+  k.ball(0.34, 0xf0c39c, -0.7, 2.7, 0);
+  for (const s of [1, -1]) {
+    k.add(new THREE.CylinderGeometry(1.2, 1.2, 0.6, 14), 0x26262b, -1, 1.2, s * 1.05, 0, {}, PI / 2);
+    k.add(new THREE.CylinderGeometry(0.6, 0.6, 0.64, 10), 0xf2c230, -1, 1.2, s * 1.05, 0, {}, PI / 2);
+    k.add(new THREE.CylinderGeometry(0.7, 0.7, 0.45, 12), 0x26262b, 1.5, 0.7, s * 0.85, 0, {}, PI / 2);
+  }
+  return k.g;
+};
+
+const hayTrailer = () => {
+  const k = new Kit();
+  k.box(3, 0.3, 1.9, 0x8a5f38, 0, 0, 0.9);
+  k.box(1.1, 0.14, 0.14, 0x3a4048, 2, 0, 0.9);
+  for (const x of [-0.75, 0.75]) k.add(new THREE.CylinderGeometry(0.7, 0.7, 1.7, 12), 0xdcb552, x, 1.9, 0, 0, {}, PI / 2);
+  for (const s of [1, -1]) k.add(new THREE.CylinderGeometry(0.6, 0.6, 0.35, 12), 0x26262b, -0.2, 0.6, s * 1, 0, {}, PI / 2);
+  return k.g;
+};
+
 const CLEAR: THREE.MeshStandardMaterialParameters = { transparent: true, opacity: 0.6, depthWrite: false, roughness: 0.1 };
 
 const PAPER: THREE.MeshStandardMaterialParameters = { side: THREE.DoubleSide, roughness: 0.9 };
@@ -527,6 +606,21 @@ const ACTORS: Record<string, ActorDef[]> = {
     { r: 4, count: 1, motion: { type: "spin", speed: 0.16 }, models: [pyramidRotor], stage: pyramidStage },
     { r: 7, count: 5, motion: { type: "loop", speed: 2.4, gap: 2.7, hop: 0.35 }, models: [toySoldier] },
     { r: 8, count: 16, motion: { type: "rise", speed: 0.1, lift: -9 }, models: [puff(0xffffff)], scale: 0.42 },
+  ],
+  sandkasten: [
+    { r: 8, count: 11, motion: { type: "loop", speed: 2.4, gap: 2.6 }, models: [ant(false), ant(true), ant(false)] },
+    { r: 7, count: 1, motion: { type: "wander", speed: 3.5 }, models: [windUpDigger] },
+    { r: 6.5, count: 3, motion: { type: "wander", speed: 4, gap: 5, height: 2.4, bob: 0.5, flap: 3 }, models: [butterfly], tints: [0xf6c945, 0xf28fb4, 0x7fb8f0, 0xffffff] },
+    { r: 5, count: 1, motion: { type: "loop", speed: 4, hop: 3 }, models: [beachBall] },
+    { r: 4.5, count: 2, motion: { type: "wander", speed: 2.5, gap: 5 }, models: [ladybug] },
+  ],
+  bauernhof: [
+    { r: 6, count: 6, motion: { type: "loop", speed: 2.2, gap: 2.1 }, models: [henModel(0xfaf6ec), chick] },
+    { r: 7.5, count: 3, motion: { type: "wander", speed: 3, gap: 5 }, models: [pig(1.15), pig(0.65)] },
+    { r: 11, count: 2, motion: { type: "loop", speed: 5, gap: 4.6 }, models: [littleTractor, hayTrailer], tints: [0xd8322a, 0x3f8f3a, 0x2d6cdf] },
+    { r: 10, count: 5, motion: { type: "loop", speed: 10, gap: 4.6, height: 8, flap: 1.8 }, models: [bird] },
+    { r: 6.5, count: 3, motion: { type: "wander", speed: 4, gap: 5, height: 2.4, bob: 0.5, flap: 3 }, models: [butterfly], tints: [0xf6c945, 0x7fb8f0, 0xffffff, 0xf28c3a] },
+    { r: 5, count: 3, motion: { type: "wander", speed: 2, gap: 4 }, models: [henModel(0xb5693a), henModel(0xfaf6ec), henModel(0x4a3a32)] },
   ],
   waldpark: [
     { r: 6.5, count: 3, motion: { type: "wander", speed: 4, gap: 5, height: 2.4, bob: 0.5, flap: 3 }, models: [butterfly], tints: [0xf6c945, 0xf28fb4, 0x7fb8f0, 0xffffff, 0xf28c3a] },
@@ -585,6 +679,7 @@ const ACTORS: Record<string, ActorDef[]> = {
 /** Regulars with a fixed place, added by the plan after the spread-out ones. */
 const FIXED: Record<string, ActorDef> = {
   weihnachten: { r: 21, count: 5, motion: { type: "loop", speed: 7, gap: 3.6, height: 0.62 }, models: [loco(0xb3262b, 0xf2c94c), wagon(0x2f6e3b, 0xd8322a), wagon(0xb3262b, 0xf4f1ea)] },
+  bauernhof: { r: 10, count: 5, motion: { type: "loop", speed: 1.8, gap: 3, bob: 0.06 }, models: [mallard(1.3, 0x2f7a4d), mallard(0.7, 0xd9c07a)] },
   waldpark: { r: 10, count: 5, motion: { type: "loop", speed: 1.8, gap: 3, bob: 0.06 }, models: [mallard(1.1, 0x2f7a4d), mallard(0.6, 0xd9c07a)] },
 };
 

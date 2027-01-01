@@ -22,9 +22,9 @@ export interface HudActions {
 export type HudSide = "left" | "right";
 
 const HELP: Record<HudSide | "full", string> = {
-  full: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause",
-  left: "<b>W</b> Gas · <b>A D</b> Drehen · <b>S</b> Handbremse · <b>R</b> zurück auf die Strecke",
-  right: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse · <b>Enter</b> zurück auf die Strecke",
+  full: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Bremse · <b>↑ ↓</b> Drift · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause",
+  left: "<b>W</b> Gas · <b>A D</b> Drehen · <b>S</b> Bremse · <b>W S</b> Drift · <b>R</b> zurück auf die Strecke",
+  right: "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Bremse · <b>↑ ↓</b> Drift · <b>Enter</b> zurück auf die Strecke",
 };
 
 /** Metres before the way into the pit lane at which the display points to it. */

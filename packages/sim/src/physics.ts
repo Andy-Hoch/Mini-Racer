@@ -5,7 +5,7 @@ import { wrapAngle } from "./math";
 
 export interface Input {
   throttle: boolean;
-  /** Handbrake: brakes and kills grip; reverses when nearly stopped. */
+  /** Foot brake: brakes hard and stays on line; reverses when nearly stopped. With gas it is the handbrake: kills grip, for drifts. */
   brake: boolean;
   /** +1 = turn left (counter-clockwise), -1 = turn right. */
   steer: -1 | 0 | 1;
@@ -59,12 +59,21 @@ export const physicsTuning = {
   gripScale: 1,
   /** How much lost sideways speed is turned into forward speed (keeps drifts fun, not punishing). */
   driftConserve: 0.55,
-  /** Grip multiplier while the handbrake is held. */
+  /** Grip multiplier while the handbrake (gas and brake together) is held. */
   handbrakeGrip: 0.3,
-  brakeDecel: 14,
+  /** How hard the handbrake slows the car (m/s²). */
+  handbrakeDecel: 14,
+  /** The foot brake on a road with full grip (m/s²); less on slippery ground. Coasting resistance comes on top. */
+  brakeDecel: 16,
   reverseAccel: 9,
   reverseMax: 9,
-  rolling: 2.5,
+  /** Off the gas: tyres and engine braking (m/s²), the same at any speed. */
+  rolling: 4,
+  /**
+   * Off the gas: air resistance (m/s² per (m/s)²), so a fast car loses speed much quicker
+   * than a slow one. Never applies on the gas: top speed is `maxSpeed` alone.
+   */
+  airDrag: 0.005,
   /**
    * Speed (m/s) from which steering turns the car at its full rate. Below it the
    * turn rate grows in step with the speed, so a standing car cannot rotate.
@@ -133,9 +142,11 @@ export function stepCar(
   /** What the engine pulls up to. */
   const reach = Math.min(maxSpeed, limit);
 
-  // 2. Throttle, handbrake, reverse.
+  // 2. Throttle, foot brake, handbrake, reverse.
+  const handbrake = input.brake && input.throttle;
+  const coasting = !input.throttle && !(input.brake && vf <= 0.5);
   if (input.brake) {
-    if (vf > 0.5) vf = Math.max(0, vf - T.brakeDecel * dt);
+    if (vf > 0.5) vf = Math.max(0, vf - (handbrake ? T.handbrakeDecel : T.brakeDecel * surf.grip) * dt);
     else if (!input.throttle) vf = Math.max(-T.reverseMax, vf - T.reverseAccel * dt);
   }
   if (input.throttle && !(input.brake && vf > 0.5)) {
@@ -143,13 +154,13 @@ export function stepCar(
       const headroom = 1 - Math.max(0, vf) / reach;
       vf += p.accel * T.accelScale * dt * (0.35 + 0.65 * headroom);
     }
-  } else if (input.throttle && input.brake) {
+  } else if (handbrake) {
     // Gas + handbrake: power-slide, keep some push.
     vf += p.accel * T.accelScale * dt * 0.3;
   }
 
-  // 3. Rolling resistance and surface drag.
-  const resist = (input.throttle || input.brake ? 0 : T.rolling) + surf.drag;
+  // 3. Coasting (also under the foot brake) and surface drag.
+  const resist = (coasting ? T.rolling + T.airDrag * vf * vf : 0) + surf.drag;
   if (resist > 0) {
     const d = Math.min(Math.abs(vf), resist * dt);
     vf -= Math.sign(vf) * d;
@@ -159,7 +170,7 @@ export function stepCar(
   if (vf > maxSpeed) vf = maxSpeed + (vf - maxSpeed) * dexp(-3 * dt);
 
   // 5. Sideways grip: the drift.
-  const sliding = p.grip * (input.brake ? T.handbrakeGrip : 1);
+  const sliding = p.grip * (handbrake ? T.handbrakeGrip : 1);
   const g = (sliding + back * Math.max(0, T.reverseGrip - sliding)) * T.gripScale * surf.grip;
   const newVl = vl * dexp(-g * dt);
   const lost = Math.abs(vl) - Math.abs(newVl);

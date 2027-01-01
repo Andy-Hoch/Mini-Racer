@@ -159,7 +159,7 @@ describe("computer drivers", () => {
         seed: 7,
         racers: CARS.map((c) => ({ name: c.name, isPlayer: false, car: carById(carOn(def, c.id)), color: 0, aiSkill: 0.6 })),
       });
-      const maxTicks = 60 * 60 * 6; // 6 minutes of game time
+      const maxTicks = 60 * 60 * 7; // 7 minutes of game time: the kart needs 6 for three laps of the Eifel Grand Prix
       let ticks = 0;
       while (world.phase !== "done" && ticks < maxTicks) {
         stepWorld(world, {}, DT);

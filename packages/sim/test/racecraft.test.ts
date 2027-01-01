@@ -119,7 +119,7 @@ describe("racecraft", () => {
       let swaps = 0;
       let order = "";
       let ticks = 0;
-      while (world.phase !== "done" && ticks < 60 * 60 * 6) {
+      while (world.phase !== "done" && ticks < 60 * 60 * 7) {
         stepWorld(world, {}, DT);
         ticks++;
         // Ignore the start scramble; count overtakes after the first 10 s.

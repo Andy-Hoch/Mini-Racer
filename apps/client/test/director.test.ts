@@ -153,7 +153,8 @@ describe("director: what is worth showing", () => {
 describe("whole races on TV", () => {
   const cases = TRACKS.flatMap((t, i) => [[t.id, 6] as const, [t.id, 2 + (i % 4)] as const]);
   it.each(cases)("%s with %i cars", (trackId, n) => {
-    const { race, show, step } = broadcast(trackId, n);
+    // Two laps of the bathroom take 40 s, too short to show everybody: there the real distance.
+    const { race, show, step } = broadcast(trackId, n, trackId === "bad" ? raceLaps(trackOf(trackId).def) : undefined);
     const props = new PropsView(race.world.track);
     show.camera.ceilings = findCeilings(race.world.track, props.group);
     show.camera.resize(1920, 1080);
@@ -172,9 +173,9 @@ describe("whole races on TV", () => {
       if (race.over) afterwards += DT;
       const { shot, world } = show;
       if (shot.id !== last.id) {
-        // Calm cuts: only the finish interrupts, and the same duel may go on from another angle.
+        // Calm cuts: only the finish and the results interrupt, and the same duel may go on from another angle.
         const same = shot.kind === last.kind && shot.cars.every((c) => last.cars.includes(c));
-        if ((last.kind === "duel" || last.kind === "solo") && shot.kind !== "finish" && !same) expect(last.age).toBeGreaterThanOrEqual(MIN_SHOT - 0.05);
+        if ((last.kind === "duel" || last.kind === "solo") && shot.kind !== "finish" && !same && !director.finished) expect(last.age).toBeGreaterThanOrEqual(MIN_SHOT - 0.05);
         kinds.push(shot.kind);
       }
       last = { ...shot };

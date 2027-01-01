@@ -61,7 +61,8 @@ Ein Neustart beendet laufende Online-Rennen und offene Lobbys. Wer die Seite noc
 |---|---|
 | ↑ | Gas in die Richtung, in die das Auto zeigt |
 | ← → | Auto drehen, rückwärts gegenläufig wie bei einem echten Auto (Zusammenstöße drehen nur leicht mit) |
-| ↓ | Handbremse (mehr Drift), im Stand rückwärts |
+| ↓ | Bremse, im Stand rückwärts. Auf glattem Boden ist der Bremsweg länger. |
+| ↑ ↓ zugleich | Handbremse: weniger Grip, für lange Drifts |
 | R | zurück auf die Strecke |
 | C | Ansicht wechseln: Draufsicht oder Verfolger (auch über den Kamera-Knopf im Rennen und ⚙ auf der Startseite) |
 | Esc | Pause (online: Menü, das Rennen läuft weiter). Wechselst du Fenster oder Tab, pausiert das Spiel von selbst, außer online. |
@@ -75,8 +76,8 @@ Auf Geräten mit Touchscreen erscheinen im Rennen zwei Flächen, hochkant und qu
 | Berührung | Wirkung |
 |---|---|
 | Fläche links | links oder rechts drehen |
-| Fläche rechts | **Bremse** (Handbremse, im Stand rückwärts) oder **Gas** |
-| Daumen zwischen Bremse und Gas | beides zugleich, für lange Drifts |
+| Fläche rechts | **Bremse** (im Stand rückwärts) oder **Gas** |
+| Daumen zwischen Bremse und Gas | beides zugleich: Handbremse, für lange Drifts |
 | Knöpfe oben rechts | Pause, zurück auf die Strecke, Ansicht wechseln |
 
 An Geräten mit Touchscreen und Tastatur blendet eine Berührung die Flächen ein und eine Pfeiltaste sie wieder aus. Code: `apps/client/src/touch.ts`.
@@ -91,7 +92,7 @@ Controller lenken zusätzlich zu Tastatur und Touch, am Computer in Chrome und S
 |---|---|---|
 | Lenken | Stick | linker Stick oder Richtungstasten |
 | Gas | untere oder rechte Taste | A, B oder ZR |
-| Handbremse | linke Taste, SL oder SR | Y, L, R oder ZL |
+| Bremse (mit Gas: Handbremse) | linke Taste, SL oder SR | Y, L, R oder ZL |
 | Zurück auf die Strecke | obere Taste | X |
 | Pause | + oder − | + oder − |
 

@@ -15,7 +15,10 @@ export function setupDebug(): void {
   p.add(physicsTuning, "gripScale", 0.2, 3, 0.01).name("Grip × (weniger = mehr Drift)");
   p.add(physicsTuning, "driftConserve", 0, 1, 0.01).name("Drift-Schwung behalten");
   p.add(physicsTuning, "handbrakeGrip", 0, 1, 0.01).name("Grip mit Handbremse");
-  p.add(physicsTuning, "rolling", 0, 8, 0.1).name("Rollwiderstand");
+  p.add(physicsTuning, "brakeDecel", 0, 40, 0.5).name("Fußbremse m/s²");
+  p.add(physicsTuning, "handbrakeDecel", 0, 40, 0.5).name("Handbremse m/s²");
+  p.add(physicsTuning, "rolling", 0, 8, 0.1).name("Motorbremse m/s²");
+  p.add(physicsTuning, "airDrag", 0, 0.03, 0.001).name("Luftwiderstand");
   p.add(physicsTuning, "fullTurnSpeed", 0.5, 15, 0.1).name("Volle Lenkung ab m/s");
   p.add(physicsTuning, "reverseFullTurnSpeed", 5, 30, 0.5).name("Volle Lenkung rückwärts ab m/s");
   p.add(physicsTuning, "reverseGrip", 0, 20, 0.5).name("Grip rückwärts");

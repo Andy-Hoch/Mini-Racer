@@ -11,7 +11,9 @@ import {
   ROAD,
   slipSpeed,
   stepCar,
+  SURFACES,
   type CarState,
+  type Input,
 } from "../src";
 
 const flitzer = carParams(carById("flitzer"));
@@ -162,6 +164,43 @@ describe("driving physics", () => {
     const c = car({ vx: 20 });
     for (let i = 0; i < 60 * 20; i++) stepCar(c, NO_INPUT, flitzer, ROAD, 1 / 60);
     expect(Math.hypot(c.vx, c.vy)).toBeLessThan(0.01);
+  });
+
+  /** Seconds and metres until the car, going `from` straight ahead, is down to `to`. */
+  const slowDown = (input: Partial<Input>, from: number, to: number, surf = ROAD) => {
+    const c = car({ vx: from });
+    let n = 0;
+    while (c.vx > to && n++ < 60 * 60) stepCar(c, { ...NO_INPUT, ...input }, flitzer, surf, 1 / 60);
+    return { seconds: n / 60, metres: c.x };
+  };
+
+  it("off the gas it slows down noticeably, and the more the faster it goes", () => {
+    const top = flitzer.maxSpeed;
+    const half = slowDown({}, top, top / 2).seconds;
+    expect(half).toBeGreaterThan(2);
+    expect(half).toBeLessThan(3);
+    const stop = slowDown({}, top, 0.01).seconds;
+    expect(stop).toBeGreaterThan(5);
+    expect(stop).toBeLessThan(7);
+    expect(slowDown({}, 34, 30).seconds).toBeLessThan(slowDown({}, 14, 10).seconds * 0.7);
+  });
+
+  it("the brake stops the car much sooner than coasting, and later on slippery ground", () => {
+    const road = slowDown({ brake: true }, flitzer.maxSpeed, 0.5).metres;
+    expect(road).toBeGreaterThan(22);
+    expect(road).toBeLessThan(28);
+    expect(slowDown({}, flitzer.maxSpeed, 0.5).metres).toBeGreaterThan(road * 3);
+    expect(slowDown({ brake: true }, flitzer.maxSpeed, 0.5, SURFACES.slick).metres).toBeGreaterThan(road * 2);
+  });
+
+  it("the brake alone keeps the tyres gripping, gas and brake together let the car drift", () => {
+    const slip = (input: Partial<Input>) => {
+      const c = car({ vx: 25, vy: 10 });
+      for (let i = 0; i < 30; i++) stepCar(c, { ...NO_INPUT, ...input }, flitzer, ROAD, 1 / 60);
+      return Math.abs(slipSpeed(c));
+    };
+    expect(slip({ brake: true })).toBeCloseTo(slip({}));
+    expect(slip({ brake: true, throttle: true })).toBeGreaterThan(slip({ brake: true }) * 1.5);
   });
 
   it("respects top speed", () => {

@@ -50,7 +50,7 @@ export class TouchControls {
   constructor() {
     const steer = this.makePad("steer", "Lenken");
     steer.append(this.keys.left, this.keys.right);
-    const pedals = this.makePad("pedals", "Handbremse und Gas");
+    const pedals = this.makePad("pedals", "Bremse und Gas");
     pedals.append(this.keys.brake, this.keys.gas);
     this.root.append(steer, pedals);
 

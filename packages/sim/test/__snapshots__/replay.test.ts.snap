@@ -1,31 +1,31 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"b67062e4"`;
+exports[`Replay > Badezimmer: die Nachrechnung trifft jedes Bit 1`] = `"fcff8cd4"`;
 
-exports[`Replay > Bauernhof: die Nachrechnung trifft jedes Bit 1`] = `"7dfb27fc"`;
+exports[`Replay > Bauernhof: die Nachrechnung trifft jedes Bit 1`] = `"feeb482e"`;
 
-exports[`Replay > Beach-City: die Nachrechnung trifft jedes Bit 1`] = `"b8f956f4"`;
+exports[`Replay > Beach-City: die Nachrechnung trifft jedes Bit 1`] = `"edd7e422"`;
 
-exports[`Replay > Deutschlandring: die Nachrechnung trifft jedes Bit 1`] = `"d0f7e6f"`;
+exports[`Replay > Deutschlandring: die Nachrechnung trifft jedes Bit 1`] = `"701506f6"`;
 
-exports[`Replay > Eifel Grand Prix: die Nachrechnung trifft jedes Bit 1`] = `"ab6f5255"`;
+exports[`Replay > Eifel Grand Prix: die Nachrechnung trifft jedes Bit 1`] = `"428b8f10"`;
 
-exports[`Replay > Eifel-Schleife: die Nachrechnung trifft jedes Bit 1`] = `"2bffa19d"`;
+exports[`Replay > Eifel-Schleife: die Nachrechnung trifft jedes Bit 1`] = `"bc646a8f"`;
 
-exports[`Replay > Karl-May-Ring: die Nachrechnung trifft jedes Bit 1`] = `"506e3abe"`;
+exports[`Replay > Karl-May-Ring: die Nachrechnung trifft jedes Bit 1`] = `"ba42b007"`;
 
-exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"5a7a2e11"`;
+exports[`Replay > Kinderzimmer: die Nachrechnung trifft jedes Bit 1`] = `"c893075b"`;
 
-exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"65ed4822"`;
+exports[`Replay > Küchenboden: die Nachrechnung trifft jedes Bit 1`] = `"86855fdc"`;
 
-exports[`Replay > Monaco: die Nachrechnung trifft jedes Bit 1`] = `"39ad6e96"`;
+exports[`Replay > Monaco: die Nachrechnung trifft jedes Bit 1`] = `"b62e35b4"`;
 
-exports[`Replay > Sandkasten: die Nachrechnung trifft jedes Bit 1`] = `"6153642c"`;
+exports[`Replay > Sandkasten: die Nachrechnung trifft jedes Bit 1`] = `"932daf1b"`;
 
-exports[`Replay > Schreibtisch-Chaos: die Nachrechnung trifft jedes Bit 1`] = `"4a91cefb"`;
+exports[`Replay > Schreibtisch-Chaos: die Nachrechnung trifft jedes Bit 1`] = `"337e4ef3"`;
 
-exports[`Replay > Schumi-Ring: die Nachrechnung trifft jedes Bit 1`] = `"9864b04f"`;
+exports[`Replay > Schumi-Ring: die Nachrechnung trifft jedes Bit 1`] = `"7ec38c40"`;
 
-exports[`Replay > Unterm Weihnachtsbaum: die Nachrechnung trifft jedes Bit 1`] = `"777a9792"`;
+exports[`Replay > Unterm Weihnachtsbaum: die Nachrechnung trifft jedes Bit 1`] = `"622c840"`;
 
-exports[`Replay > Waldpark: die Nachrechnung trifft jedes Bit 1`] = `"a03ce66b"`;
+exports[`Replay > Waldpark: die Nachrechnung trifft jedes Bit 1`] = `"3314a2f0"`;

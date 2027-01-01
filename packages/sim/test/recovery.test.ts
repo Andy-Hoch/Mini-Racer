@@ -45,6 +45,18 @@ describe("getting going again from a standstill", () => {
     }, 30_000);
   }
 
+  it("a computer driver that slid onto a side road without meaning to follows it instead of pushing against its barrier for ever", () => {
+    const track = buildTrack(TRACKS.find((t) => t.id === "eifelschleife")!);
+    const world = standing(track, track.shortcuts[0].from, 0, 0, false);
+    const r = world.racers[0];
+    // Just behind the fork, nose towards the main road.
+    Object.assign(r.state, { x: 419.5, y: 576.4, heading: 1.1 });
+    Object.assign(r, { nearest: 2127, shortcut: 0 });
+    for (let n = 0; n < 60 * 40 && r.shortcut === 0; n++) stepWorld(world, {}, DT);
+    expect(r.shortcut).toBe(-1);
+    expect(r.nearest).toBeGreaterThan(track.shortcuts[0].to - 30);
+  });
+
   it("the player gets off a wall by reversing with the steering held, then driving on", () => {
     const track = buildTrack(TRACKS[0]);
     const i = 20;

@@ -357,6 +357,8 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
     ai.recoverSteer = headErr > 0 ? -1 : 1;
     ai.stuckTime = 0.4;
     ai.backedOff = true;
+    // Slid onto a side road by accident: follow it instead of aiming through the barrier back to the main road.
+    if (r.shortcut >= 0) ai.route = r.shortcut;
   }
 
   const turn = routeTurn >= 0 ? routeTurn : upcomingTurn(world, r.nearest, 10 + speed * 1.3);
@@ -379,7 +381,7 @@ export function computeAiInput(world: World, r: Racer, ai: AiState): Input {
   }
   const caution = 1.15 - ai.skill * 0.35;
   const top = r.params.maxSpeed * r.speedMul;
-  const targetSpeed = top * clamp(1.2 - turn * 0.75 * caution, 0.42, 1) * narrow;
+  const targetSpeed = top * clamp(1.25 - turn * 0.72 * caution, 0.45, 1) * narrow;
 
   const sideways = speed > 3 ? Math.abs(angleDiff(s.heading, datan2(s.vy, s.vx))) : 0;
   // Facing the wrong way: no gas, unless backing off did not help (something behind).

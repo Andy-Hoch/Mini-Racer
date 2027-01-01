@@ -136,7 +136,7 @@ export function showMenu(
     el(
       "div",
       "controls keys-only",
-      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Handbremse/Rückwärts · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause · Mausrad: Zoom",
+      "<b>↑</b> Gas · <b>← →</b> Drehen · <b>↓</b> Bremse/Rückwärts · <b>↑ ↓</b> zugleich: Drift · <b>R</b> zurück auf die Strecke · <b>C</b> Ansicht · <b>Esc</b> Pause · Mausrad: Zoom",
     ),
     el("div", "controls touch-only", "Links lenken · rechts <b>Gas</b> und <b>Bremse</b> · Daumen in die Mitte: beides zugleich, für lange Drifts"),
   ];

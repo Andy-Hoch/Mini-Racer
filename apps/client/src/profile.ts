@@ -8,16 +8,20 @@ import {
   PAINT_COST,
   START_COINS,
   trackAccess,
+  trackPrice,
   TRACKS,
+  trackUnlockXp,
   upgradeCostBetween,
   type BadgeId,
   type CarDef,
   type CarTuning,
+  type TrackDef,
 } from "@mini-racer/sim";
 import { api, OfflineError, ServerError } from "./net/api";
 import { setToken } from "./net/token";
 import { getPrefs, onPrefsChange, setPrefs } from "./prefs";
 import { OLD_SAVE_KEY, readStored, writeStored } from "./storage";
+import { getTrack } from "./tracks";
 
 /**
  * The player's progress. It lives on the server; this is the copy the menus
@@ -178,8 +182,12 @@ export function trackBuyable(trackId: string): boolean {
 /** What you can play comes first; apart from that the order stays. */
 const playableFirst = <T extends { id: string }>(all: readonly T[], playable: (id: string) => boolean): T[] => [...all.filter((x) => playable(x.id)), ...all.filter((x) => !playable(x.id))];
 
+/** Cheapest to unlock first: by EP, then coins. Equally expensive ones from short to long. */
+const byUnlockCost = (a: TrackDef, b: TrackDef) =>
+  trackUnlockXp(a.id) - trackUnlockXp(b.id) || trackPrice(a.id) - trackPrice(b.id) || getTrack(a.id).length - getTrack(b.id).length;
+
 /** Every list of tracks and cars to choose from uses this order. */
-export const sortedTracks = () => playableFirst(TRACKS, trackUnlocked);
+export const sortedTracks = () => playableFirst([...TRACKS].sort(byUnlockCost), trackUnlocked);
 /** At Christmas your own cars still come before the borrowed ones. */
 export const sortedCars = (cars: readonly CarDef[] = CARS) => playableFirst(cars, owns);
 

@@ -20,6 +20,7 @@ export * from "./christmas";
 export * from "./carLook";
 export * from "./hitbox";
 export * from "./dynamics";
+export * from "./walk";
 export * from "./replay";
 export * from "./raceSetup";
 export * from "./raceRun";

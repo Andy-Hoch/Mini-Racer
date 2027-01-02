@@ -7,6 +7,7 @@ import { clamp, mulberry32, segmentsIntersect } from "./math";
 import { NO_INPUT, stepCar, SURFACES, type CarState, type Input, type SurfaceId } from "./physics";
 import { deadEndAt, hasPitLane, headingAt, islandRanges, lateralOffset, nearestSample, projectOnPath, shortcutAt, shortcutToMain, zoneAt, type Track, type ZoneLook } from "./track";
 import { computeAiInput, createAiState, type AiState } from "./ai";
+import { walkDynProp } from "./walk";
 
 export const TICK_RATE = 60;
 export const DT = 1 / TICK_RATE;
@@ -128,6 +129,8 @@ export interface World {
   /** Seconds since GO (negative during countdown). */
   time: number;
   tick: number;
+  /** Same seed, same race: what the dice and the animals go by. */
+  seed: number;
   rng: () => number;
   events: WorldEvent[];
   finishOrder: number[];
@@ -213,7 +216,8 @@ export function gridSlots(track: Track, count: number): GridSlot[] {
 }
 
 export function createWorld(opts: WorldOptions): World {
-  const rng = mulberry32(opts.seed ?? 1);
+  const seed = opts.seed ?? 1;
+  const rng = mulberry32(seed);
   const boxes = opts.racers.map((setup) => carHitbox(setup.car.shape, setup.tuning ?? NO_TUNING));
   const slots = gridSlots(opts.track, opts.racers.length);
   const racers: Racer[] = opts.racers.map((setup, id) => {
@@ -265,6 +269,7 @@ export function createWorld(opts: WorldOptions): World {
     phase: opts.skipCountdown ? "racing" : "countdown",
     time: opts.skipCountdown ? 0 : -COUNTDOWN_SECONDS,
     tick: 0,
+    seed,
     rng,
     events: [],
     finishOrder: [],
@@ -612,7 +617,10 @@ export function stepWorld(world: World, inputs: Record<number, Input>, dt = DT):
     stepCar(r.state, r.input, r.params, surf, dt, r.speedMul, r.shortcut >= 0 ? t.shortcuts[r.shortcut].def.pit?.speedLimit : undefined);
   }
 
-  for (const d of world.props) stepDynProp(d, dt);
+  for (const d of world.props) {
+    walkDynProp(d, t, world.seed, world.tick, dt);
+    stepDynProp(d, dt);
+  }
 
   // Collisions, a few rounds so a bunched-up field settles: car vs car, then
   // every car against barriers and props (a push never ends inside a wall).

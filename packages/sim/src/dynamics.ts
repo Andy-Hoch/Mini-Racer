@@ -3,6 +3,7 @@ import { boxCircleContact, collideCircle, collisionTuning, resolveContact, type 
 import { closestOnSegment } from "./math";
 import { PROP_SHAPES, type PropKind } from "./props";
 import type { PlacedProp, Track } from "./track";
+import type { Walk } from "./walk";
 
 /**
  * How a loose object behaves when a car (or another object) hits it.
@@ -22,6 +23,8 @@ export interface PropDynamics {
   tipSpeed?: number;
   /** Friction once it lies on its side (a tipped mug or bottle rolls). */
   tippedFriction?: number;
+  /** Alive: walks around by itself (see walk.ts). */
+  walks?: Walk;
 }
 
 export const PROP_DYNAMICS: Partial<Record<PropKind, PropDynamics>> = {
@@ -44,7 +47,7 @@ export const PROP_DYNAMICS: Partial<Record<PropKind, PropDynamics>> = {
   present: { mass: 1.6, friction: 16, bounce: 0.25, spinDamp: 4 },
   sandMould: { mass: 0.15, friction: 8, bounce: 0.45, spinDamp: 2 },
   bucket: { mass: 0.5, friction: 9, bounce: 0.35, spinDamp: 2.5, tipSpeed: 6, tippedFriction: 4 },
-  hen: { mass: 0.4, friction: 7, bounce: 0.5, spinDamp: 1.5 },
+  hen: { mass: 0.4, friction: 7, bounce: 0.5, spinDamp: 1.5, walks: { speed: [1, 5], rest: 0.3, range: 25, mood: [1, 2.5] } },
   hayBale: { mass: 2, friction: 9, bounce: 0.25, spinDamp: 4, rolls: "log" },
   milkCan: { mass: 0.7, friction: 11, bounce: 0.35, spinDamp: 3, tipSpeed: 6, tippedFriction: 3 },
   pumpkin: { mass: 0.5, friction: 4.5, bounce: 0.35, spinDamp: 1.5, rolls: "ball" },

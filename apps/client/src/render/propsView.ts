@@ -767,6 +767,8 @@ interface LooseView {
   half: number;
   drop: number;
   ball: boolean;
+  /** Alive: waddles while it walks. */
+  walks: boolean;
   /** 0 = standing, 1 = lying. */
   fall: number;
   rolled: number;
@@ -775,6 +777,10 @@ interface LooseView {
 
 const tmpAxis = new THREE.Vector3();
 const tmpRoll = new THREE.Quaternion();
+
+/** Waddling: steps per metre (radians) and how far it leans (radians) at a brisk pace. */
+const STEPS = 5;
+const LEAN = 0.13;
 
 export class PropsView {
   readonly group = new THREE.Group();
@@ -915,6 +921,7 @@ export class PropsView {
       half,
       drop: Math.max(0, half - Math.min(radius, half)),
       ball,
+      walks: PROP_DYNAMICS[p.kind]?.walks !== undefined,
       fall: 0,
       rolled: 0,
       radius: Math.max(0.2, radius),
@@ -941,6 +948,10 @@ export class PropsView {
         }
       } else {
         v.outer.rotation.y = lerpAngle(d.prev.yaw, d.yaw, alpha);
+        if (v.walks) {
+          const way = d.rolled - Math.hypot(d.x - d.prev.x, d.y - d.prev.y) * (1 - alpha);
+          v.roll.rotation.x = Math.sin(way * STEPS) * LEAN * Math.min(1, Math.hypot(d.vx, d.vy) / 2);
+        }
       }
       if (d.tipped && v.fall < 1) {
         if (v.fall === 0) {

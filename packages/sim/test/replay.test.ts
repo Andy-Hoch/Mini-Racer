@@ -92,6 +92,24 @@ describe("Snapshots und Online-Rennen", () => {
     });
   });
 
+  it("auch die Hühner auf dem Bauernhof laufen nach einem geladenen Stand denselben Weg weiter", () => {
+    const farm = buildTrack(TRACKS.find((t) => t.id === "bauernhof")!);
+    const race = () => createWorld({ track: farm, totalLaps: 1, seed: 21, racers: [{ name: "P", isPlayer: true, car: CARS[0], color: 0 }] });
+    const a = race();
+    for (let i = 0; i < 900; i++) stepCommands(a, {});
+    const b = race();
+    b.predicted = true;
+    applySnapshot(b, writeSnapshot(a));
+    for (let i = 0; i < 60; i++) {
+      stepCommands(a, {});
+      stepCommands(b, {});
+    }
+    const hens = a.props.map((d, i) => [d, b.props[i]]).filter(([d]) => d.kind === "hen");
+    expect(hens.length).toBe(4);
+    for (const [d, e] of hens) expect(Math.hypot(d.x - e.x, d.y - e.y)).toBeLessThan(0.01);
+    expect(hens.some(([d]) => d.x !== farm.props[d.index].x)).toBe(true);
+  });
+
   it("geparkte Autos zählen nicht als geschlagen", () => {
     const w = make(3);
     const bots = [botDriver(1), botDriver(2)];

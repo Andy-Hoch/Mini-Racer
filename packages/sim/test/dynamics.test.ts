@@ -9,6 +9,7 @@ import {
   collideCarProp,
   createWorld,
   DT,
+  dhypot,
   lateralOffset,
   nearestSample,
   NO_INPUT,
@@ -158,6 +159,82 @@ describe("loose objects", () => {
     expect(w.props.some((d) => d.x !== track.props[d.index].x)).toBe(true);
   });
 
+});
+
+describe("the hens on the farm", () => {
+  const farm = buildTrack(TRACKS.find((t) => t.id === "bauernhof")!);
+  const farmRace = (seed: number) => {
+    const w = createWorld({ track: farm, racers: [{ name: "P", isPlayer: true, car: CARS[0], color: 0 }], totalLaps: 3, seed, skipCountdown: true });
+    w.racers[0].state.x = 1e4;
+    return { w, hens: w.props.filter((d) => d.kind === "hen") };
+  };
+  const along = (d: DynProp) => {
+    const home = farm.props[d.index];
+    const gap = Math.abs(nearestSample(farm, d.x, d.y) - nearestSample(farm, home.x, home.y));
+    return Math.min(gap, farm.count - gap) * farm.spacing;
+  };
+
+  it("walk at all sorts of speeds, stop now and then and stay around their place", () => {
+    for (const seed of [1, 2, 3]) {
+      const { w, hens } = farmRace(seed);
+      expect(hens.length).toBe(4);
+      const seen = hens.map(() => ({ still: 0, slow: 0, fast: 0 }));
+      let [top, far, room] = [0, 0, Infinity];
+      for (let k = 0; k < 120 * 60; k++) {
+        stepWorld(w, {}, DT);
+        hens.forEach((d, n) => {
+          const v = dhypot(d.vx, d.vy);
+          if (v < 0.1) seen[n].still++;
+          else if (v < 2) seen[n].slow++;
+          else if (v > 3.5) seen[n].fast++;
+          top = Math.max(top, v);
+          if (k % 6) return;
+          far = Math.max(far, along(d));
+          const i = nearestSample(farm, d.x, d.y);
+          room = Math.min(room, farm.hw[i] + farm.ro[i] - Math.abs(lateralOffset(farm, i, d.x, d.y)) - d.radius);
+        });
+      }
+      expect(top).toBeLessThan(5.5);
+      expect(far).toBeLessThan(30);
+      expect(room).toBeGreaterThan(0);
+      for (const s of seen) for (const n of Object.values(s)) expect(n).toBeGreaterThan(120);
+    }
+  });
+
+  it("go by the seed of the race: the same again, or other ways", () => {
+    const after = (seed: number) => {
+      const { w, hens } = farmRace(seed);
+      for (let k = 0; k < 20 * 60; k++) stepWorld(w, {}, DT);
+      return hens.map((d) => [d.x, d.y, d.yaw]);
+    };
+    expect(after(7)).toEqual(after(7));
+    expect(after(7)).not.toEqual(after(8));
+  });
+
+  it("slide off when hit, and walk back to their place", () => {
+    const { w, hens } = farmRace(4);
+    for (const d of hens) {
+      const i = nearestSample(farm, d.x, d.y);
+      const far = (i + 40) % farm.count;
+      // Far down the road, still flying.
+      Object.assign(d, { x: farm.xs[far], y: farm.ys[far], vx: farm.tx[far] * 20, vy: farm.ty[far] * 20, asleep: false });
+    }
+    stepWorld(w, {}, DT);
+    for (const d of hens) expect(dhypot(d.vx, d.vy)).toBeGreaterThan(19);
+    for (let k = 0; k < 120 * 60; k++) stepWorld(w, {}, DT);
+    for (const d of hens) expect(along(d)).toBeLessThan(30);
+  });
+
+  it("keep walking when they were knocked into the maze", () => {
+    const { w, hens } = farmRace(4);
+    const maze = farm.shortcuts.find((s) => s.def.id === "maislabyrinth")!;
+    const m = Math.floor(maze.count / 2);
+    const d = hens[0];
+    Object.assign(d, { x: maze.xs[m], y: maze.ys[m], asleep: false });
+    for (let k = 0; k < 20 * 60; k++) stepWorld(w, {}, DT);
+    expect(Number.isFinite(d.x + d.y + d.yaw)).toBe(true);
+    expect(dhypot(d.x - maze.xs[m], d.y - maze.ys[m])).toBeGreaterThan(0.5);
+  });
 });
 
 describe("a sturdy thing pressed against the barrier", () => {
